@@ -141,11 +141,11 @@ impl PlayerAdvancements {
     }
 
     pub fn target_hit(&mut self, signal: i32, projectile: Option<&EntityFacts>, rewards: &mut Rewards) {
-        let (origin, level, random) = (rewards.position, rewards.here, rewards.sound_seeds);
+        let (origin, level) = (rewards.position, rewards.here);
         let matched = self.registered_matching(&self.set.listeners.target_hit, rewards, |trigger| {
             matches!(trigger, Trigger::TargetHit { signal: strength, projectile: wanted }
                 if strength.matches(signal)
-                    && wanted.as_ref().is_none_or(|wanted| projectile.is_some_and(|projectile| entity_conditions_hold(std::slice::from_ref(wanted), (projectile, origin, level), random))))
+                    && wanted.as_ref().is_none_or(|wanted| projectile.is_some_and(|projectile| entity_conditions_hold(std::slice::from_ref(wanted), (projectile, origin, level)))))
         });
         self.award_all(matched, rewards);
     }
@@ -170,13 +170,13 @@ impl PlayerAdvancements {
     }
 
     pub fn fishing_rod_hooked(&mut self, hooked: &Hooked, rewards: &mut Rewards) {
-        let (origin, level, random) = (rewards.position, rewards.here, rewards.sound_seeds);
+        let (origin, level) = (rewards.position, rewards.here);
         let matched = self.matching(&self.registered.fishing, rewards, |trigger| {
             let Trigger::FishingRodHooked { rod, entity, item } = trigger else {
                 return false;
             };
             item_match(rod, hooked.rod)
-                && entity.as_ref().is_none_or(|entity| hooked.entity.is_some_and(|facts| entity_conditions_hold(std::slice::from_ref(entity), (facts, origin, level), random)))
+                && entity.as_ref().is_none_or(|entity| hooked.entity.is_some_and(|facts| entity_conditions_hold(std::slice::from_ref(entity), (facts, origin, level))))
                 && item.as_ref().is_none_or(|test| {
                     hooked.item.is_some_and(|stack| calcite_loot::tool_matches(test, stack)) || hooked.caught.iter().any(|stack| calcite_loot::tool_matches(test, stack))
                 })

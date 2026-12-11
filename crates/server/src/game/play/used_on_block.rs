@@ -39,7 +39,7 @@ impl UsedAt<'_> {
             additional_cost: false,
             enchantment: None,
         };
-        crate::uncaught::uncaught(conditions_hold(std::slice::from_ref(location), &params, &mut *self.level.sound_seeds.borrow_mut()))
+        crate::uncaught::uncaught(self.level.random.draw_shared(|random| conditions_hold(std::slice::from_ref(location), &params, random)))
     }
 }
 

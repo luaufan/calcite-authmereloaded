@@ -1,4 +1,5 @@
 mod catalog;
+mod facts;
 
 use calcite_items::{ItemCost, ItemStack, MerchantOffer, Patch, Value};
 use calcite_loot::{EntityParams, IntProvider, LootFloat, LootParams, LootRandom, computed_float, computed_int, conditions_hold, modified_item};
@@ -6,6 +7,7 @@ use calcite_loot::{EntityParams, IntProvider, LootFloat, LootParams, LootRandom,
 use crate::world::World;
 use crate::world::explorer_maps::Exploring;
 
+pub use facts::{career_regeneration, trader_facts};
 pub use catalog::{Catalog, TradeSet, build as build_catalog, catalog, install as install_catalog};
 use catalog::{TradeCost, VillagerTrade};
 

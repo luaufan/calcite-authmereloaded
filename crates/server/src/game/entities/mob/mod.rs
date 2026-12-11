@@ -205,7 +205,7 @@ pub use pig::Pig;
 pub use steering::{boost, saddle_controller, start_jump, steering_passenger};
 pub use happy_ghast_life::{goggles_on_leaving as happy_ghast_goggles_on_leaving, notify_leash_holder as happy_ghast_notify_leash_holder, passengers_changed as happy_ghast_passengers_changed, player_above as happy_ghast_player_above};
 pub use sniffer::is_sniffer;
-pub use happy_ghast::{flying_vehicle as happy_ghast_flying_vehicle, LEASH_ELASTIC_DISTANCE as HAPPY_GHAST_LEASH_ELASTIC, LEASH_SNAP_DISTANCE as HAPPY_GHAST_LEASH_SNAP, MAX_PASSENGERS as HAPPY_GHAST_PASSENGERS, baby_seat as happy_ghast_baby_seat, collidable as happy_ghast_collidable, controller as happy_ghast_controller, is_happy_ghast, precise as happy_ghast_precise};
+pub use happy_ghast::{flying_vehicle as happy_ghast_flying_vehicle, LEASH_ELASTIC_DISTANCE as HAPPY_GHAST_LEASH_ELASTIC, LEASH_SNAP_DISTANCE as HAPPY_GHAST_LEASH_SNAP, MAX_PASSENGERS as HAPPY_GHAST_PASSENGERS, collidable as happy_ghast_collidable, controller as happy_ghast_controller, is_happy_ghast, precise as happy_ghast_precise};
 pub use rabbit::{set_variant as set_rabbit_variant, variant as rabbit_variant};
 pub use spawn::{
     Circumstances, Jockey, NoHost, Spot, face, SpawnGroup, SpawnHost, SpawnReason, spawns_in_liquid, finalize_spawn, finalize_spawn_grouped, finalize_spawn_in,
@@ -356,17 +356,22 @@ impl MobState {
         }
     }
 
-    pub fn vehicle_attachment(&self, adult: [f64; 3], narrow_vehicle: bool) -> [f64; 3] {
+    pub fn vehicle_attachment(&self, adult: [f64; 3], narrow_vehicle: bool, data: &SynchedData) -> [f64; 3] {
         let scale = f64::from(self.scale());
         if narrow_vehicle
             && let MobKind::Hostile(hostile::Hostile::Spider(spider)) = &self.kind
         {
             return [0.0, spider.narrow_vehicle_lift() * scale, 0.0];
         }
-        self.default_vehicle_attachment(adult).map(|axis| axis * scale)
+        self.default_vehicle_attachment(adult, data).map(|axis| axis * scale)
     }
 
-    fn default_vehicle_attachment(&self, adult: [f64; 3]) -> [f64; 3] {
+    fn default_vehicle_attachment(&self, adult: [f64; 3], data: &SynchedData) -> [f64; 3] {
+        if let MobKind::Hostile(hostile) = &self.kind
+            && let Some(grown) = hostile.grown_by(data)
+        {
+            return adult.map(|axis| axis * f64::from(grown));
+        }
         if !self.baby() {
             return adult;
         }

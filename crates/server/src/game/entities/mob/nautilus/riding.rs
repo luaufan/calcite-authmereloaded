@@ -34,7 +34,6 @@ const MAX_PITCH: f32 = 90.0;
 const BUBBLE_PROBABILITY_MULTIPLIER: f64 = 2.0;
 const BUBBLE_PROBABILITY_MIN: f32 = 0.15;
 const BUBBLE_PROBABILITY_MAX: f64 = 1.0;
-const BABY_SEAT: [f64; 3] = [0.0, 0.5, 0.0];
 const INVENTORY: u32 = 0;
 
 pub fn breath() -> EffectInstance {
@@ -69,11 +68,6 @@ pub fn ride_tried(entity: &mut Entity) {
     if is_nautilus(entity) && entity.passengers.is_empty() {
         mob_mut(&mut entity.behavior).home = None;
     }
-}
-
-pub fn baby_seat(entity: &Entity) -> Option<[f64; 3]> {
-    nautilus(entity)?;
-    state(entity)?.baby().then_some(BABY_SEAT)
 }
 
 pub fn tick_ridden(entity: &mut Entity, [rider_y_rot, rider_x_rot]: [f32; 2]) -> bool {

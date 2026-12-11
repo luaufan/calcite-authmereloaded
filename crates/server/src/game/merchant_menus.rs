@@ -1,12 +1,11 @@
-use calcite_data::effect_ids::REGENERATION;
 use calcite_data::entity_data_ids::{ABSTRACT_VILLAGER_DATA_UNHAPPY_COUNTER, VILLAGER_DATA_VILLAGER_DATA};
 use calcite_protocol::play::EntityValue;
 
-use super::entities::mob::trading::{hero_modifier, update_special_prices};
+use super::entities::mob::trading::{career_regeneration, hero_modifier, update_special_prices};
 use super::entities::mob::wandering_trader::{trader_of, trader_of_mut};
 use super::entities::mob::{self, Held, Interacted, Interactor, Swing, VillagerData};
 use super::entities::{Effect, orb};
-use super::play::{EffectInstance, Scores};
+use super::play::Scores;
 use super::{Game, Listener};
 use crate::game::entities::SILENT;
 use crate::messages::ConnectionId;
@@ -21,7 +20,6 @@ const WANDERER_LEVEL: i32 = 1;
 const TALKED: &str = "minecraft:talked_to_villager";
 const EXPERIENCE_ORB: &str = "minecraft:experience_orb";
 const ORB_LIFT: f64 = 0.5;
-const REGENERATION_TICKS: i32 = 200;
 
 struct Career {
     offers: Option<Vec<calcite_items::MerchantOffer>>,
@@ -189,6 +187,8 @@ impl Game {
             random: entity.random.clone(),
             voice,
             facts: self.villager_trade_facts(level, id)?,
+            effects: mob.living.effects.clone(),
+            regenerates: mob::can_be_affected(entity.kind, career_regeneration().effect),
             reputation: career.reputation,
             hero: hero_modifier(player.hero_amplifier()),
             done: TradesDone::default(),
@@ -252,7 +252,7 @@ impl Game {
         let position = entity.body.position;
         let mut effects = Vec::new();
         for _ in 0..done.levels_gained {
-            mob::add_effect(entity, EffectInstance::new(REGENERATION, REGENERATION_TICKS, 0, false, true), &mut effects);
+            mob::add_effect(entity, career_regeneration(), &mut effects);
         }
         self.apply_entity_effects(level, id, position, effects);
         let kind = calcite_data::entity_type_id(EXPERIENCE_ORB).expect("vanilla has experience orbs");

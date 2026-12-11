@@ -141,8 +141,7 @@ impl PlayListener {
     pub fn trigger_lightning_strike(&mut self, bolt: &calcite_loot::EntityFacts, bystanders: &[calcite_loot::EntityFacts], arena: &mut Arena) {
         let level = &arena.shared.world.levels[self.level];
         let origin = self.movement.body.position;
-        let random = &level.sound_seeds;
-        self.trigger(arena, |advancements, rewards| advancements.lightning_strike((bolt, bystanders), (origin, level), random, rewards));
+        self.trigger(arena, |advancements, rewards| advancements.lightning_strike((bolt, bystanders), (origin, level), rewards));
     }
 
     pub fn trigger_channeled(&mut self, victims: &[calcite_loot::EntityFacts], arena: &mut Arena) {

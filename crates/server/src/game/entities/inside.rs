@@ -1,4 +1,3 @@
-use calcite_data::damage_type_ids::IN_FIRE;
 use super::vibration_source;
 use calcite_data::effect_ids::{POISON, WEAVING};
 use calcite_data::game_rule_ids::MOB_GRIEFING;
@@ -193,13 +192,6 @@ impl Entity {
         self.in_powder_snow && !self.wearing_freeze_immune_wearables()
     }
 
-    fn fire_immune_now(&self) -> bool {
-        match &self.behavior {
-            Behavior::Item(item) => !item.stack.can_be_hurt_by(IN_FIRE.get() as u32) || self.fire_immune(),
-            _ => self.fire_immune(),
-        }
-    }
-
     pub fn projectile_fire(&self) -> Option<bool> {
         matches!(self.behavior, Behavior::Projectile(_) | Behavior::Arrow(_) | Behavior::Hook(_)).then(|| self.on_fire())
     }
@@ -213,7 +205,7 @@ impl Entity {
         {
             return false;
         }
-        !self.fire_immune_now() && self.fire_ticks > 0
+        !self.fire_immune() && self.fire_ticks > 0
     }
 }
 
@@ -300,7 +292,7 @@ impl Insider for EntityInsider<'_> {
     }
 
     fn fire_immune(&self) -> bool {
-        self.entity.fire_immune_now()
+        self.entity.fire_immune()
     }
 
     fn on_fire(&self) -> bool {

@@ -211,6 +211,7 @@ pub fn generation_hooks() -> crate::world::GenerationHooks {
 pub use spawning::check as check_spawning;
 pub use functions::WORKER_THREAD;
 pub(crate) use problems::Problems;
+pub(crate) use play::Effects;
 pub use packs::{LOAD_FAILED, LoadedResources, PACKS, Packs, StartupPacks, failure_with, load_startup_registries, load_startup_resources, select_startup_packs};
 pub use player_files::create_player_folder;
 pub use gametest::{HeadlessRun, Reporter};

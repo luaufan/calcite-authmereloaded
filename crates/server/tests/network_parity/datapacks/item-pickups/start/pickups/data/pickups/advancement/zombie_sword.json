@@ -1,0 +1,27 @@
+{
+  "criteria": {
+    "picked": {
+      "trigger": "minecraft:thrown_item_picked_up_by_entity",
+      "conditions": {
+        "item": {
+          "items": "minecraft:iron_sword"
+        },
+        "entity": {
+          "type": "minecraft:entity_properties",
+          "entity": "this",
+          "predicate": {
+            "entity_type": "minecraft:zombie"
+          }
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:dirt",
+    "background": "minecraft:gui/advancements/backgrounds/adventure",
+    "title": "zombie_sword",
+    "description": "Pickup",
+    "show_toast": false,
+    "announce_to_chat": false
+  }
+}

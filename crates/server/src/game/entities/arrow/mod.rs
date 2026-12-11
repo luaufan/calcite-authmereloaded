@@ -136,7 +136,7 @@ pub struct ArrowState {
     pub glowing_duration: i32,
     pub pierced: Vec<Member>,
     pub last_deflected_by: Option<Member>,
-    pub pierced_and_killed: Vec<Member>,
+    pub pierced_and_killed: Vec<(Member, Option<calcite_loot::EntityFacts>)>,
     pub dealt_damage: bool,
     pub return_ticks: i32,
     pub can_break: Option<calcite_items::Value>,

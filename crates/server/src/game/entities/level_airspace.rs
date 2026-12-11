@@ -33,19 +33,20 @@ pub struct LevelAirspace<'a> {
     store: &'a Entities,
     players: &'a [PlayerMark],
     items: bool,
+    interactions: bool,
     world: Option<(&'a World, usize)>,
 }
 
-pub fn arrow_airspace<'a>(level: &'a Level, store: &'a Entities, players: &'a [PlayerMark]) -> LevelAirspace<'a> {
-    LevelAirspace { level, store, players, items: false, world: None }
+pub fn lance_airspace<'a>(level: &'a Level, store: &'a Entities, players: &'a [PlayerMark]) -> LevelAirspace<'a> {
+    LevelAirspace { level, store, players, items: false, interactions: true, world: None }
 }
 
 pub fn arrow_flight_airspace<'a>((world, level): (&'a World, usize), store: &'a Entities, players: &'a [PlayerMark]) -> LevelAirspace<'a> {
-    LevelAirspace { level: &world.levels[level], store, players, items: false, world: Some((world, level)) }
+    LevelAirspace { level: &world.levels[level], store, players, items: false, interactions: false, world: Some((world, level)) }
 }
 
 pub fn hook_airspace<'a>(level: &'a Level, store: &'a Entities, players: &'a [PlayerMark]) -> LevelAirspace<'a> {
-    LevelAirspace { level, store, players, items: true, world: None }
+    LevelAirspace { level, store, players, items: true, interactions: false, world: None }
 }
 
 fn pickable(entity: &Entity) -> bool {
@@ -162,7 +163,7 @@ impl Airspace for LevelAirspace<'_> {
                 Member::Entity(id) => self
                     .store
                     .get(id)
-                    .filter(|entity| alive(entity) && (hittable(entity) || self.items && matches!(entity.behavior, Behavior::Item(_))))
+                    .filter(|entity| alive(entity) && (hittable(entity) || self.items && matches!(entity.behavior, Behavior::Item(_)) || self.interactions && matches!(entity.behavior, Behavior::Interaction(_))))
                     .map(|entity| (entity.kind, entity.bounding_box(), entity.body.position, entity.no_physics))
                     .filter(|(_, entity_area, _, _)| entity_area.intersects(area))
                     .map(|(kind, entity_area, position, no_physics)| Candidate {

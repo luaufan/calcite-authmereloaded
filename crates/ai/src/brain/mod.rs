@@ -78,6 +78,7 @@ struct Group<B: ?Sized> {
 enum Cursor {
     Starting { group: usize, index: usize, retired: Option<Vec<Activity>> },
     Running { pending: Vec<(usize, usize)>, next: usize },
+    Settled,
 }
 
 pub struct Brain<B: ?Sized, S: ?Sized> {
@@ -200,6 +201,18 @@ impl<B: ?Sized, S: ?Sized> Brain<B, S> {
         self.halted.is_some()
     }
 
+    pub fn halt_settled(&mut self) {
+        self.halted = Some(Cursor::Settled);
+    }
+
+    pub fn take_settled(&mut self) -> bool {
+        let settled = matches!(self.halted, Some(Cursor::Settled));
+        if settled {
+            self.halted = None;
+        }
+        settled
+    }
+
     fn run<C: BrainView + ?Sized>(&mut self, mob: &mut C, cursor: Cursor) -> Option<Cursor>
     where
         B: Behavior<C>,
@@ -213,6 +226,7 @@ impl<B: ?Sized, S: ?Sized> Brain<B, S> {
                 (self.running::<C>(), 0)
             }
             Cursor::Running { pending, next } => (pending, next),
+            Cursor::Settled => return None,
         };
         for position in next..pending.len() {
             let (group, index) = pending[position];

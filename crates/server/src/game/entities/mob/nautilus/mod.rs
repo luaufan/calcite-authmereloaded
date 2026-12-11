@@ -29,7 +29,7 @@ use crate::game::play::DamageSource;
 
 pub use brain::make_brain;
 pub use care::interact;
-pub use riding::{BREATH, baby_seat, breath, controller, handle_start_jump, mount_facts, opens_inventory, ride_tried, tick_end, tick_ridden};
+pub use riding::{BREATH, breath, controller, handle_start_jump, mount_facts, opens_inventory, ride_tried, tick_end, tick_ridden};
 pub use spawn::{finalize_spawn, ride_out};
 pub use view::{after_brain, hurt_by as brain_hurt_by};
 

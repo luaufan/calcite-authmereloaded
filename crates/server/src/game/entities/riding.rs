@@ -46,6 +46,12 @@ pub fn mount(rider: &mut Entity, vehicle: &mut Entity) {
     super::mob::shulker_started_riding(rider);
     rider.vehicle = Some(vehicle.id);
     vehicle.passengers.push(rider.id);
+    if let Some(rotation) = super::mob::equine::mount_snap(vehicle) {
+        rider.body.snap_rotation(rotation);
+        if let Behavior::Mob(mob) = &mut rider.behavior {
+            [mob.living.y_rot_o, mob.living.x_rot_o] = rider.body.rotation;
+        }
+    }
 }
 
 impl Entities {
@@ -173,14 +179,12 @@ impl Entities {
             None if matches!(carrier.behavior, Behavior::Limb(_)) => [0.0, f64::from(carrier.size().height), 0.0],
             None if super::mob::is_cube(carrier) => super::mob::cube_seat(carrier)?,
             None => {
-                let points = carrier.definition().passengers;
-                let point = points[index.min(points.len() - 1)];
-                let point = super::mob::equine::baby_seat(carrier)
-                    .or_else(|| super::mob::nautilus::baby_seat(carrier))
-                    .or_else(|| super::mob::happy_ghast_baby_seat(carrier, point))
-                    .unwrap_or(point);
-                let scale = super::mob::state(carrier).map_or(1.0, |mob| f64::from(mob.scale()));
-                let seat = turned(point.map(|axis| axis * scale), carrier.body.rotation[0]);
+                let definition = carrier.definition();
+                let point = match super::mob::state(carrier) {
+                    Some(mob) => mob.riding_seat(definition, &carrier.data, index),
+                    None => definition.passengers[index.min(definition.passengers.len() - 1)],
+                };
+                let seat = turned(point, carrier.body.rotation[0]);
                 match super::mob::equine::rider_offset(carrier) {
                     Some(offset) => [0, 1, 2].map(|axis| seat[axis] + offset[axis]),
                     None => seat,
@@ -198,7 +202,7 @@ impl Entities {
         let adult = passenger.definition().vehicle[0];
         let width = passenger.size().width;
         let narrow = self.member_or_limb(vehicle).is_some_and(|carrier| carrier.size().width <= width);
-        let attachment = super::mob::state(passenger).map_or(adult, |mob| mob.vehicle_attachment(adult, narrow));
+        let attachment = super::mob::state(passenger).map_or(adult, |mob| mob.vehicle_attachment(adult, narrow, &passenger.data));
         let hold = turned(attachment, passenger.body.rotation[0]);
         let Some(position) = self.rider_position(vehicle, rider, hold, game_time) else {
             return;

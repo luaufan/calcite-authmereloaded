@@ -3,6 +3,7 @@ use calcite_loot::EntityParams;
 use calcite_random::LegacyRandom;
 
 use super::super::Level;
+use crate::game::Effects;
 use crate::physics::Aabb;
 
 pub struct TraderVoice {
@@ -29,6 +30,8 @@ pub struct Trader {
     pub random: LegacyRandom,
     pub voice: TraderVoice,
     pub facts: EntityParams,
+    pub effects: Effects,
+    pub regenerates: bool,
     pub reputation: i32,
     pub hero: f64,
     pub done: TradesDone,

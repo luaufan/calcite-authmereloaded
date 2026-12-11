@@ -15,6 +15,7 @@ use crate::respawn::masked_head;
 use crate::explosions::masked_explode;
 use crate::functions::masked_schedule;
 use crate::login::sorted_tags;
+use crate::enchantment_order::sorted_equipment;
 use crate::normalize::{chunk, hex, masked_advancements, masked_chat, masked_login, read_varlong, follower_attributes, sorted_attributes, sorted_recipe_book, sorted_recipes};
 use crate::summon::masked_summon;
 use crate::tick::masked_timings;
@@ -304,6 +305,7 @@ pub fn play_packet(
             masked_add_entity(packet, reader, (&mut transcript.item_entities, &mut transcript.fresh_heads), drops)
         }
         play_out::SET_EQUIPMENT if transcript.mask_equipment => format!("set_equipment {} masked", moved_entity(packet)),
+        play_out::SET_EQUIPMENT => sorted_equipment(packet).unwrap_or_else(|| hex(packet)),
         play_out::ROTATE_HEAD if transcript.mask_player_heads => return false,
         play_out::ROTATE_HEAD if transcript.hidden_movers.contains(&moved_entity(packet)) => return false,
         play_out::ROTATE_HEAD if transcript.fresh_heads.remove(&moved_entity(packet)) => return false,

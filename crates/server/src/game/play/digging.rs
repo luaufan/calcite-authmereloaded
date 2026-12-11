@@ -155,8 +155,11 @@ impl PlayListener {
     fn attack_block(&mut self, state: BlockState, pos: Pos, commands: &Outbox, shared: &mut Shared, scores: &mut Scores) {
         let mut effects = Vec::new();
         let level = &mut shared.world.levels[self.level];
-        if let Ok(Some(stat)) = attack(level, state, pos, self.vibration_source(), &mut effects) {
-            self.apply_effects(commands, effects);
+        let Ok(stat) = attack(level, state, pos, self.vibration_source(), &mut effects) else {
+            return;
+        };
+        self.apply_effects(commands, effects);
+        if let Some(stat) = stat {
             self.award_named_stat(CUSTOM_STAT, stat, 1, commands, scores);
         }
     }

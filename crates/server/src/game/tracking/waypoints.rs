@@ -137,6 +137,22 @@ impl Waypoints {
         }
     }
 
+    pub fn update_all_players(&mut self, lookout: &Lookout) {
+        for player in self.players.clone() {
+            self.update_player(lookout, player);
+        }
+    }
+
+    pub fn break_all_connections(&mut self, lookout: &Lookout) {
+        for (player, row) in std::mem::take(&mut self.connections) {
+            for waypoint in row.keys() {
+                if let Some(source) = (lookout.source)(waypoint) {
+                    (lookout.send)(player, Connection::disconnect(&source, lookout.tuning));
+                }
+            }
+        }
+    }
+
     pub fn remove_player(&mut self, lookout: &Lookout, player: ConnectionId) {
         for waypoint in self.connected_to(player) {
             self.disconnect(player, waypoint);

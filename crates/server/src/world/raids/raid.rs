@@ -160,7 +160,7 @@ impl Raid {
     pub fn loaded(center: [i32; 3], num_groups: i32) -> Raid {
         let mut random = LegacyRandom::new(unique_seed());
         let bar = RaidBar::new(&mut random);
-        calcite_random::seed_raid(&mut random);
+        calcite_random::seed_fixed(&mut random, 0);
         Raid {
             started: false,
             active: false,

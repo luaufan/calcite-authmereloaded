@@ -1,0 +1,29 @@
+{
+  "criteria": {
+    "hit": {
+      "trigger": "minecraft:player_hurt_entity",
+      "conditions": {
+        "entity": {
+          "type": "minecraft:entity_properties",
+          "entity": "this",
+          "predicate": {
+            "entity_type": "minecraft:interaction"
+          }
+        },
+        "damage": {
+          "dealt": {
+            "min": 1.0,
+            "max": 1.0
+          },
+          "blocked": false
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:iron_spear",
+    "background": "minecraft:gui/advancements/backgrounds/adventure",
+    "title": "struck_once",
+    "description": "Interaction"
+  }
+}

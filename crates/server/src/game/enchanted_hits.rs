@@ -268,7 +268,7 @@ impl Game {
             origin: victim_facts.position,
             direct_hit: is_direct(source),
             wielded,
-            owner: source.causing.as_ref(),
+            owner: source.causing.as_ref().filter(|_| living_cause),
             damage: Some(source.kind),
             block: None,
         };

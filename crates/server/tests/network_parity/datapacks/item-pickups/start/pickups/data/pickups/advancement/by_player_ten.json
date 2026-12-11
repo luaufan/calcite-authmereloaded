@@ -1,0 +1,23 @@
+{
+  "criteria": {
+    "picked": {
+      "trigger": "minecraft:thrown_item_picked_up_by_player",
+      "conditions": {
+        "item": {
+          "items": "minecraft:dirt",
+          "count": {
+            "min": 10
+          }
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:dirt",
+    "background": "minecraft:gui/advancements/backgrounds/adventure",
+    "title": "by_player_ten",
+    "description": "Pickup",
+    "show_toast": false,
+    "announce_to_chat": false
+  }
+}

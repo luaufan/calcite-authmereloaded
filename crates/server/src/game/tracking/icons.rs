@@ -19,4 +19,13 @@ impl Game {
         }
         self.with_waypoints(level, Lens::Current, |waypoints, lookout| waypoints.track_waypoint(lookout, Transmitter::Player(id)));
     }
+
+    pub(in crate::game) fn locator_bar_changed(&mut self, enabled: bool) {
+        for level in 0..self.sights.len() {
+            self.with_waypoints(level, Lens::Current, |waypoints, lookout| match enabled {
+                true => waypoints.update_all_players(lookout),
+                false => waypoints.break_all_connections(lookout),
+            });
+        }
+    }
 }

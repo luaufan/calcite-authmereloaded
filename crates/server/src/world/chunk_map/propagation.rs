@@ -14,6 +14,7 @@ pub struct LevelGraph {
     sources: crate::world::pos_hash::PosMap<ChunkPos, u8>,
     levels: crate::world::pos_hash::PosMap<ChunkPos, u8>,
     changed: crate::world::pos_hash::PosMap<ChunkPos, u8>,
+    raising: bool,
 }
 
 impl LevelGraph {
@@ -23,6 +24,7 @@ impl LevelGraph {
             sources: Default::default(),
             levels: Default::default(),
             changed: Default::default(),
+            raising: false,
         }
     }
 
@@ -41,6 +43,12 @@ impl LevelGraph {
         } else {
             self.sources.remove(&pos);
         }
+        let raises = level > old;
+        let held = self.level(pos);
+        if !self.raising && if raises { held < old } else { held <= level } {
+            return;
+        }
+        self.raising |= raises;
         let lowest = self.changed.entry(pos).or_insert(self.absent);
         *lowest = min(*lowest, min(old, level));
     }
@@ -59,6 +67,7 @@ impl LevelGraph {
             }
         }
         self.changed.clear();
+        self.raising = false;
         let mut buckets: Vec<Vec<ChunkPos>> = vec![Vec::new(); usize::from(self.absent)];
         let positions: Vec<ChunkPos> = region.keys().copied().collect();
         for &pos in &positions {

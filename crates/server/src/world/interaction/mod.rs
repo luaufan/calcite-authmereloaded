@@ -13,6 +13,7 @@ mod shulker_box;
 mod slots;
 mod sign_placement;
 mod anchor;
+pub(in crate::world) use anchor::{MAX_ANCHOR_CHARGES, anchor_charges, with_anchor_charges};
 mod beehive;
 mod berries;
 mod bookshelf;

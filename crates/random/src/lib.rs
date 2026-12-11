@@ -10,7 +10,7 @@ pub use seed::{
     GOLDEN_RATIO_64, SILVER_RATIO_64, Seed128, mix_stafford13, position_seed, seed_from_hash_of,
     upgrade_seed_to_128bit, upgrade_seed_to_128bit_unmixed,
 };
-pub use unique::{seed_entity, seed_raid, seeded_entities, shuffle_seed, unique_seed};
+pub use unique::{seed_entity, seed_fixed, seeded_entities, shuffle_seed, unique_seed};
 pub use xoroshiro::{XoroshiroPositionalRandomFactory, XoroshiroRandom};
 
 pub trait RandomSource {

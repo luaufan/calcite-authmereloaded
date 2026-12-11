@@ -18,7 +18,7 @@ fn player_holds(condition: &LootCondition, player: &EntityParams, rewards: &Rewa
         additional_cost: false,
         enchantment: None,
     };
-    crate::uncaught::uncaught(conditions_hold(std::slice::from_ref(condition), &params, &mut *rewards.here.sound_seeds.borrow_mut()))
+    crate::uncaught::uncaught(rewards.here.random.draw_shared(|random| conditions_hold(std::slice::from_ref(condition), &params, random)))
 }
 
 impl PlayerAdvancements {

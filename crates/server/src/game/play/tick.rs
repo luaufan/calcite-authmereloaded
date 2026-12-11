@@ -99,8 +99,7 @@ impl PlayListener {
             advancements.levitation(start, position, duration, &mut rewards);
         }
         if let Some((impact, cause)) = &blasted {
-            let random = &shared.world.levels[rewards.level].sound_seeds;
-            advancements.fall_after_explosion((*impact, position), cause.as_deref(), random, &mut rewards);
+            advancements.fall_after_explosion((*impact, position), cause.as_deref(), &mut rewards);
         }
         if let Some(start) = ridden {
             advancements.ride_entity_in_lava(start, position, &mut rewards);
@@ -444,6 +443,7 @@ impl PlayListener {
             poses: &shared.settings.play.poses,
             scale: self.attributes.scale(),
             context: &context,
+            colliders: &self.movement.body.colliders,
         };
         let stance = Stance {
             sleeping: self.entity_data.sleeping_pos().is_some(),

@@ -152,7 +152,7 @@ pub use dimension::{Arrival, Transition};
 pub use crate::game::portal_process::PortalUse;
 pub use maps::{MapCarrier, static_decorations};
 pub use falling::{FORCED_PARTICLE_RANGE, PARTICLE_RANGE};
-pub use effects::{EffectInstance, Effects, INFINITE, effect_id};
+pub use effects::{Added, EffectInstance, Effects, INFINITE, effect_id};
 pub use protection::after_protection;
 pub use sight::Hearers;
 pub use join::{chunk_of, pack_block_position, spawn_position};

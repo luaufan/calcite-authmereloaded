@@ -35,13 +35,13 @@ impl RiderView for MobCtx<'_> {
         }
         self.vehicle = Some(vehicle);
         self.passenger = true;
-        self.effects.push(Effect::Board(vehicle));
+        self.strike(Effect::Board(vehicle));
     }
 
     fn stop_riding(&mut self) {
         if self.vehicle.take().is_some() {
             self.passenger = false;
-            self.effects.push(Effect::Alight);
+            self.strike(Effect::Alight);
         }
     }
 }

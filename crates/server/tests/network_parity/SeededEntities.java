@@ -15,6 +15,8 @@ public final class SeededEntities implements ClassFileTransformer {
     private static final ClassDesc ENTITY_TYPE = ClassDesc.ofInternalName(ENTITY);
     private static final String SHUFFLING = "net/minecraft/world/entity/ai/behavior/ShufflingList";
     private static final String RAID = "net/minecraft/world/entity/raid/Raid";
+    private static final String TRADER_SPAWNER = "net/minecraft/world/entity/npc/wanderingtrader/WanderingTraderSpawner";
+    private static final long TRADER_SPAWNER_SEED = 10;
     private static final String ANGER = "net/minecraft/world/entity/monster/warden/AngerManagement";
     private static final String TICK_RATE = "net/minecraft/server/ServerTickRateManager";
     private static final ClassDesc RANDOM = ClassDesc.ofInternalName("net/minecraft/util/RandomSource");
@@ -60,10 +62,13 @@ public final class SeededEntities implements ClassFileTransformer {
             return reseedOnFreeze(loader, bytes);
         }
         if (SHUFFLING.equals(name)) {
-            return seedFixed(loader, bytes, SHUFFLING);
+            return seedFixed(loader, bytes, SHUFFLING, 0);
         }
         if (RAID.equals(name)) {
-            return seedFixed(loader, bytes, RAID);
+            return seedFixed(loader, bytes, RAID, 0);
+        }
+        if (TRADER_SPAWNER.equals(name)) {
+            return seedFixed(loader, bytes, TRADER_SPAWNER, TRADER_SPAWNER_SEED);
         }
         if (ANGER.equals(name)) {
             return fixConversionDelay(loader, bytes);
@@ -90,12 +95,12 @@ public final class SeededEntities implements ClassFileTransformer {
         }
     }
 
-    private static byte[] seedFixed(ClassLoader loader, byte[] bytes, String owner) {
+    private static byte[] seedFixed(ClassLoader loader, byte[] bytes, String owner, long seed) {
         ClassFile file = classFile(loader);
         ClassDesc type = ClassDesc.ofInternalName(owner);
         CodeTransform reseed = (code, element) -> {
             if (element instanceof ReturnInstruction) {
-                code.aload(0).getfield(type, "random", RANDOM).lconst_0();
+                code.aload(0).getfield(type, "random", RANDOM).loadConstant(seed);
                 code.invokeinterface(RANDOM, "setSeed", SET_SEED);
             }
             code.with(element);

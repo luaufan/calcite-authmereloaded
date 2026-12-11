@@ -71,6 +71,11 @@ pub fn motion_effects(entity: &mut Entity) -> Vec<Effect> {
 }
 
 pub fn physique(entity: &Entity) -> Physique {
+    let physique = own_physique(entity);
+    if entity.vehicle.is_some() { physique.emitting_nothing() } else { physique }
+}
+
+fn own_physique(entity: &Entity) -> Physique {
     let gravity = gravity(entity);
     let mob = super::state(entity).expect("only mobs have a mob physique");
     let step = match &mob.kind {

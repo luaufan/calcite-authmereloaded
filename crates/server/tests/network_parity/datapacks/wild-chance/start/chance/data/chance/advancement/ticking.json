@@ -1,0 +1,21 @@
+{
+  "criteria": {
+    "ticked": {
+      "trigger": "minecraft:tick",
+      "conditions": {
+        "player": {
+          "type": "minecraft:random_chance",
+          "chance": 0.02
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:clock",
+    "background": "minecraft:gui/advancements/backgrounds/adventure",
+    "title": "ticking",
+    "description": "Chance",
+    "show_toast": false,
+    "announce_to_chat": false
+  }
+}

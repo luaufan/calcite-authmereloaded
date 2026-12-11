@@ -239,7 +239,13 @@ impl EffectInstance {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Added {
+    New,
+    Updated(bool),
+}
+
+#[derive(Clone, Default)]
 pub struct Effects {
     active: Vec<EffectInstance>,
 }
@@ -314,6 +320,16 @@ impl Effects {
 
     pub fn amplifier(&self, effect: usize) -> Option<i32> {
         self.get(effect).map(|instance| instance.amplifier)
+    }
+
+    pub fn add(&mut self, instance: EffectInstance) -> Added {
+        match self.get_mut(instance.effect) {
+            Some(existing) => Added::Updated(existing.update(&instance)),
+            None => {
+                self.insert(instance);
+                Added::New
+            }
+        }
     }
 
     pub fn insert(&mut self, instance: EffectInstance) -> Option<EffectInstance> {

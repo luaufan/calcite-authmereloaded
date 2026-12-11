@@ -12,7 +12,7 @@ use super::super::scores::Scores;
 use crate::game::Shared;
 use super::layout::Kind;
 use super::{Acting, present};
-use crate::game::entities::mob::trading::{roll_offers, should_level_up, trade_set_for, update_special_prices};
+use crate::game::entities::mob::trading::{career_regeneration, roll_offers, should_level_up, trade_set_for, trader_facts, update_special_prices};
 use crate::game::send;
 use crate::game::sounds::PlacedSound;
 use crate::world::containers::Trader;
@@ -251,7 +251,7 @@ impl PlayListener {
                 let pop_xp = BASE_POP_XP + trader.random.next_int_bounded(POP_XP_SPREAD);
                 trader.done.orbs.push(pop_xp);
             }
-            let merchant = trader.facts.this.clone();
+            let merchant = trader_facts(&trader).this;
             acting.world_level_mut().lend_trader(id, trader);
             let mut arena = Arena { commands: acting.commands, shared: acting.shared, scores: acting.scores };
             self.trigger_villager_trade(&result, merchant, &mut arena);
@@ -263,12 +263,15 @@ impl PlayListener {
         let mut repriced = false;
         if should_level_up(trader.level, trader.xp) {
             repriced = self.increase_merchant_career(&mut trader, acting);
+            if trader.regenerates {
+                trader.effects.add(career_regeneration());
+            }
             pop_xp += LEVEL_UP_POP_XP;
         }
         if reward_exp {
             trader.done.orbs.push(pop_xp);
         }
-        let villager = trader.facts.this.clone();
+        let villager = trader_facts(&trader).this;
         let offered = !trader.offers.is_empty();
         acting.world_level_mut().lend_trader(id, trader);
         if repriced && offered {
@@ -288,7 +291,7 @@ impl PlayListener {
             return false;
         };
         let level = self.level_index();
-        let made = roll_offers(&set, &trader.facts, trader.position, &mut acting.shared.world, level);
+        let made = roll_offers(&set, &trader_facts(trader), trader.position, &mut acting.shared.world, level);
         trader.offers.extend(made);
         update_special_prices(&mut trader.offers, trader.reputation, trader.hero);
         true

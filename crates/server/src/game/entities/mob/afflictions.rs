@@ -17,7 +17,7 @@ use crate::game::freezing::{EFFECT_FREEZE_TICKS, frozen_for};
 use crate::game::entities::entity::Entity;
 use crate::game::entities::tick::Effect;
 use crate::game::play::body::Footstep;
-use crate::game::play::{DamageSource, EffectInstance};
+use crate::game::play::{Added, DamageSource, EffectInstance};
 
 const IMMUNE_TO_INFESTED: &str = "minecraft:immune_to_infested";
 const IMMUNE_TO_FREEZING: &str = "minecraft:immune_to_freezing";
@@ -57,9 +57,8 @@ pub fn add_effect(entity: &mut Entity, instance: EffectInstance, effects: &mut V
     let mob = mob_mut(&mut entity.behavior);
     let living = &mut mob.living;
     let effect = instance.effect;
-    let changed = match living.effects.get_mut(effect) {
-        None => {
-            living.effects.insert(instance.clone());
+    let changed = match living.effects.add(instance.clone()) {
+        Added::New => {
             living.effects_dirty = true;
             add_modifiers(&mut living.attributes, effect, instance.amplifier);
             effects.push(to_riders(crate::game::effect_rules::update_packet(id, &instance, false)));
@@ -70,13 +69,11 @@ pub fn add_effect(entity: &mut Entity, instance: EffectInstance, effects: &mut V
             }
             true
         }
-        Some(existing) => {
-            let changed = existing.update(&instance);
-            if changed {
-                let updated = existing.clone();
-                on_effect_updated(entity, &updated, true, effects);
-            }
-            changed
+        Added::Updated(false) => false,
+        Added::Updated(true) => {
+            let updated = living.effects.get(effect).cloned().expect("an updated effect stays active");
+            on_effect_updated(entity, &updated, true, effects);
+            true
         }
     };
     if mob_effects()[effect].kind == EffectKind::Absorption {

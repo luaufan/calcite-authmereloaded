@@ -177,6 +177,7 @@ impl Game {
             let Some(mut entity) = self.entities[level].take(id) else {
                 return;
             };
+            entity.body.needs_sync = true;
             let marks = self.player_marks(level);
             let shooter = self.arrow_shooter(&entity);
             let (next, effects) = if !bounced && arrow::pierce_level(&entity.data) > 0 {

@@ -228,7 +228,7 @@ fn finish_equipped(entity: &mut Entity, crowd: &Crowd, (players, keepers, strays
 }
 
 fn after_thought(entity: &mut Entity, crowd: &Crowd, (players, keepers, strays): (&[PlayerGlimpse], &[Keeper], &[PlayerGlimpse]), level_random: &mut LegacyRandom, (was_baby, thought): (bool, Thought), effects: Vec<Effect>) -> (Vec<Effect>, Option<Paused>) {
-    if thought.halted || effects.iter().any(|effect| matches!(effect, Effect::Attack(_) | Effect::WitherBreak(_) | Effect::WitherBlast(_) | Effect::WitherSkull(_) | Effect::Board(_) | Effect::Alight | Effect::WitchThrow(_))) {
+    if thought.halted || effects.iter().any(|effect| matches!(effect, Effect::Attack(_) | Effect::WitherBreak(_) | Effect::WitherBlast(_) | Effect::WitherSkull(_) | Effect::Board(_) | Effect::Alight | Effect::WitchThrow(_) | Effect::SpringTrap(_))) {
         return (effects, Some(Paused::Striking(Box::new(Struck { was_baby, thought }))));
     }
     (finish_after_thought(entity, crowd, (players, keepers, strays), level_random, (was_baby, Some(thought)), effects), None)

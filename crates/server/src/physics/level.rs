@@ -2,7 +2,7 @@ use calcite_data::BlockState;
 use calcite_physics::{Aabb, BlockCollisions, BlockEntityShape, BlockGetter, BoxShape, CollisionContext, CollisionGetter, SectionShapes, VoxelShape};
 use calcite_world::Chunk;
 
-use crate::world::interaction::{border_shape, close_to_border};
+use crate::world::interaction::{border_shape, close_to_border, hits_border};
 use crate::world::recall::Recall;
 use crate::world::{Level, World};
 
@@ -210,6 +210,10 @@ pub fn no_collision(world: &World, level: usize, area: Aabb, fluids: Fluids) -> 
 
 pub fn no_collision_for(world: &World, level: usize, area: Aabb, context: &CollisionContext) -> bool {
     calcite_physics::no_block_collision(LevelView { world, level }, context, area)
+}
+
+pub fn no_collision_at(world: &World, level: usize, (area, position): (Aabb, [f64; 3]), context: &CollisionContext, colliders: &[Aabb]) -> bool {
+    no_collision_for(world, level, area, context) && no_entity_collision(&area, colliders) && !hits_border(&world.levels[level].border, position, &area)
 }
 
 pub fn no_collision_without(world: &World, level: usize, area: Aabb, fluids: Fluids, gone: [i32; 3]) -> bool {

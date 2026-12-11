@@ -22,7 +22,7 @@ use crate::physics::Aabb;
 use crate::world::World;
 
 pub(crate) use super::level_airspace::alive;
-pub use super::level_airspace::{LevelAirspace, PlayerMark, arrow_airspace, arrow_flight_airspace, hook_airspace};
+pub use super::level_airspace::{LevelAirspace, PlayerMark, arrow_flight_airspace, hook_airspace, lance_airspace};
 
 const SKULL_BLAST_RADIUS: f32 = 1.0;
 const BALL_HIT_VOLUME: f32 = 0.5;

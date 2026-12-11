@@ -42,8 +42,8 @@ pub fn seed_entity(random: &mut crate::LegacyRandom, id: i32) {
     }
 }
 
-pub fn seed_raid(random: &mut crate::LegacyRandom) {
+pub fn seed_fixed(random: &mut crate::LegacyRandom, seed: i64) {
     if seeded_entities() {
-        crate::RandomSource::set_seed(random, 0);
+        crate::RandomSource::set_seed(random, seed);
     }
 }

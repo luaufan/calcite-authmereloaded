@@ -122,8 +122,7 @@ impl PlayListener {
         let effects = self.effects.loot_facts();
         let level = &arena.shared.world.levels[self.level];
         let origin = self.movement.body.position;
-        let random = &level.sound_seeds;
-        self.trigger(arena, |advancements, rewards| advancements.effects_changed(&effects, source.map(|facts| (facts, origin, level)), random, rewards));
+        self.trigger(arena, |advancements, rewards| advancements.effects_changed(&effects, source.map(|facts| (facts, origin, level)), rewards));
     }
 
     fn on_effect_updated(&mut self, instance: &EffectInstance, refresh: bool, source: Option<&calcite_loot::EntityFacts>, arena: &mut Arena) {

@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "A cat owner who wakes on a stepped tick",
+    "min_format": 121,
+    "max_format": 121
+  }
+}

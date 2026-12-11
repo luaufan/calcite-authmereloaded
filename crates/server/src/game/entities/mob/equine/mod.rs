@@ -284,18 +284,11 @@ pub fn rider_offset(entity: &Entity) -> Option<[f64; 3]> {
     Some(crate::game::entities::turned(local, entity.body.rotation[0]))
 }
 
-pub fn baby_seat(entity: &Entity) -> Option<[f64; 3]> {
-    let equine = equine(entity).filter(|equine| !equine.breed.camel())?;
-    super::state(entity)?.baby().then(|| equine.breed.baby_seat())
-}
-
 pub fn mount_snap(entity: &Entity) -> Option<[f32; 2]> {
     equine(entity)?;
-    if entity.tick_count == 0 {
-        return Some(entity.body.rotation);
-    }
     let living = &super::state(entity)?.living;
-    Some([living.y_rot_o, living.x_rot_o])
+    let x_rot_o = if entity.tick_count == 0 { entity.body.rotation[1] } else { living.x_rot_o };
+    Some([living.y_head_rot_o, x_rot_o])
 }
 
 pub fn tick_end(entity: &mut Entity) {

@@ -3,10 +3,9 @@ use calcite_java::mth;
 
 use super::World;
 use super::beds::bed_facing;
-use super::interaction::within_bounds;
+use super::interaction::{anchor_charges, with_anchor_charges, within_bounds};
 use crate::physics::{Aabb, Dimensions, Fluids, no_collision, no_collision_without};
 
-const CHARGE: &str = "charge";
 const FORCED_HEIGHT: f64 = 0.1;
 const LOOK_EPSILON: f32 = 1.0e-5;
 const BORDER_MARGIN: f32 = 1.0e-5;
@@ -96,9 +95,9 @@ pub fn find_spawn_block(world: &mut World, level: usize, config: &RespawnConfig,
     let mut ground = Ground { footing: Loading { world, level }, level, size };
     let state = ground.state(at);
     match state.respawn_role() {
-        RespawnRole::Anchor if (config.forced || charge(state) > 0) && anchor_works => {
+        RespawnRole::Anchor if (config.forced || anchor_charges(state) > 0) && anchor_works => {
             let position = ground.anchor_stand_up(at)?;
-            let depleted = (!config.forced && consume).then(|| with_charge(state, charge(state) - 1));
+            let depleted = (!config.forced && consume).then(|| with_anchor_charges(state, anchor_charges(state) - 1));
             return Some(SpawnBlock {
                 arrival: facing_block(position, at),
                 depleted,
@@ -145,19 +144,6 @@ fn stand_up<F: Footing>(mut ground: Ground<F>, at: [i32; 3], forward: Direction,
 
 pub fn is_anchor(state: BlockState) -> bool {
     matches!(state.respawn_role(), RespawnRole::Anchor)
-}
-
-fn charge(state: BlockState) -> usize {
-    state
-        .block()
-        .property(CHARGE)
-        .and_then(|property| state.value(property))
-        .expect("respawn anchors have a charge")
-}
-
-fn with_charge(state: BlockState, charge: usize) -> BlockState {
-    let property = state.block().property(CHARGE).expect("respawn anchors have a charge");
-    state.with(property, charge).expect("a lower charge is valid")
 }
 
 fn facing_block(position: [f64; 3], block: [i32; 3]) -> Arrival {

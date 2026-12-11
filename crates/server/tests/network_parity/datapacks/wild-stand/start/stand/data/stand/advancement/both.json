@@ -1,0 +1,31 @@
+{
+  "criteria": {
+    "shot": {
+      "trigger": "minecraft:killed_by_arrow",
+      "conditions": {
+        "victims": [
+          {
+            "type": "minecraft:entity_properties",
+            "entity": "this",
+            "predicate": {
+              "entity_type": "minecraft:armor_stand"
+            }
+          },
+          {
+            "type": "minecraft:entity_properties",
+            "entity": "this",
+            "predicate": {
+              "entity_type": "minecraft:zombie"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:crossbow",
+    "background": "minecraft:gui/advancements/backgrounds/adventure",
+    "title": "both",
+    "description": "Arrow victims"
+  }
+}

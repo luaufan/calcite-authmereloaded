@@ -1,0 +1,24 @@
+{
+  "criteria": {
+    "picked": {
+      "trigger": "minecraft:thrown_item_picked_up_by_entity",
+      "conditions": {
+        "entity": {
+          "type": "minecraft:entity_properties",
+          "entity": "this",
+          "predicate": {
+            "entity_type": "minecraft:zombie"
+          }
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:dirt",
+    "background": "minecraft:gui/advancements/backgrounds/adventure",
+    "title": "by_zombie",
+    "description": "Pickup",
+    "show_toast": false,
+    "announce_to_chat": false
+  }
+}

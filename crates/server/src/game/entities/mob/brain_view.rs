@@ -52,16 +52,26 @@ impl MobCtx<'_> {
 
     pub(super) fn think_with_brain(&mut self) {
         if let Some(mut brain) = self.brain.take() {
-            self.struck = false;
-            brain.tick(self);
-            let halted = self.brain.is_none() && brain.halted();
-            if self.brain.is_none() {
+            if brain.take_settled() {
                 self.brain = Some(brain);
+            } else {
+                self.struck = false;
+                brain.tick(self);
+                let halted = self.brain.is_none() && brain.halted();
+                if self.brain.is_none() {
+                    self.brain = Some(brain);
+                }
+                if halted {
+                    return;
+                }
+                (self.after_brain)(self);
+                if std::mem::take(&mut self.struck)
+                    && let Some(brain) = self.brain.as_mut()
+                {
+                    brain.halt_settled();
+                    return;
+                }
             }
-            if halted {
-                return;
-            }
-            (self.after_brain)(self);
         }
         if let Some(super::hostile::Hostile::Cube(cube)) = self.hostile.as_deref_mut()
             && let Some(sulfur) = cube.sulfur_mut()

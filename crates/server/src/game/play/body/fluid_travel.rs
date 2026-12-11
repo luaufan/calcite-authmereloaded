@@ -1,8 +1,7 @@
 use super::moving::input_vector;
 use super::physique::Physique;
 use super::{Body, Place, Y};
-use crate::physics::{contains_any_liquid, no_collision_for, no_entity_collision};
-use crate::world::interaction::hits_border;
+use crate::physics::{contains_any_liquid, no_collision_at};
 
 const FLUID_SPEED: f32 = 0.02;
 const SPRINT_WATER_SLOW_DOWN: f32 = 0.9;
@@ -97,11 +96,7 @@ impl Body {
 
     fn is_free(&self, place: &Place, physique: &Physique, offset: [f64; 3]) -> bool {
         let area = self.area(place.size).moved(offset);
-        let border = &place.world.levels[place.level].border;
-        no_collision_for(place.world, place.level, area, &self.collision_context(physique))
-            && no_entity_collision(&area, &self.colliders)
-            && !hits_border(border, self.position, &area)
-            && !contains_any_liquid(place.world, place.level, &area)
+        no_collision_at(place.world, place.level, (area, self.position), &self.collision_context(physique), &self.colliders) && !contains_any_liquid(place.world, place.level, &area)
     }
 }
 

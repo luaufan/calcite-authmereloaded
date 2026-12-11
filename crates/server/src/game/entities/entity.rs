@@ -1,5 +1,5 @@
 use calcite_math::JavaFloat;
-use calcite_data::damage_type_ids::ON_FIRE;
+use calcite_data::damage_type_ids::{IN_FIRE, ON_FIRE};
 use calcite_data::{EntityTypeDefinition, entity_types};
 use calcite_java::uuid::{UuidKey, uuid_to_string};
 use calcite_nbt::{Compound, Tag};
@@ -206,6 +206,11 @@ impl Entity {
     }
 
     pub fn fire_immune(&self) -> bool {
+        if let Behavior::Item(item) = &self.behavior
+            && !item.stack.can_be_hurt_by(IN_FIRE.get() as u32)
+        {
+            return true;
+        }
         self.definition().fire_immune || super::mob::creaking_heart_bound(self)
     }
 

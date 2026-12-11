@@ -1,4 +1,5 @@
 use calcite_data::BlockState;
+use calcite_world::HeightmapKind;
 
 use super::World;
 use super::blocks::Pos;
@@ -6,7 +7,6 @@ use super::chunk_map::{KINDS, RULES, Readiness};
 
 const NETHER_SEARCH_RADIUS: i32 = 16;
 const OVERWORLD_SEARCH_RADIUS: i32 = 128;
-const FRAME_REACH: i32 = 16 + 3;
 
 impl World {
     pub(super) fn load_portal_search(&mut self, level: usize, center: Pos, to_nether: bool) {
@@ -33,11 +33,17 @@ impl World {
         }
     }
 
-    pub(super) fn load_portal_frame_area(&mut self, level: usize, origin: Pos) {
-        let low = [(origin[0] - FRAME_REACH) >> 4, (origin[2] - FRAME_REACH) >> 4];
-        let high = [(origin[0] + FRAME_REACH) >> 4, (origin[2] + FRAME_REACH) >> 4];
-        let chunks: Vec<(i32, i32)> = (low[0]..=high[0]).flat_map(|x| (low[1]..=high[1]).map(move |z| (x, z))).collect();
-        self.load_full_now(level, &chunks);
+    pub fn height_loading(&mut self, level: usize, kind: HeightmapKind, x: i32, z: i32) -> i32 {
+        let chunk = (x >> 4, z >> 4);
+        let target = &self.levels[level];
+        if !target.chunk_map.has_chunk(chunk) {
+            let min_y = target.min_y();
+            return if target.is_in_world_bounds([x, min_y, z]) { min_y } else { target.height(kind, x, z) };
+        }
+        if !target.chunk_map.is_full(chunk) {
+            self.load_full_now(level, &[chunk]);
+        }
+        self.levels[level].height(kind, x, z)
     }
 
     pub fn block_state_loading(&mut self, level: usize, pos: Pos) -> BlockState {

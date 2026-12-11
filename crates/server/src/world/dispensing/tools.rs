@@ -6,13 +6,11 @@ use calcite_items::ItemStack;
 
 use super::super::Level;
 use super::super::blocks::{named, sound_event};
-use super::super::interaction::value;
+use super::super::interaction::{MAX_ANCHOR_CHARGES, anchor_charges};
 use super::fluids::full_hive;
 use super::{Outcome, Source};
 
 const HARVEST: &str = "minecraft:harvest/beehive";
-const CHARGES: &str = "charges";
-const MAX_CHARGES: &str = "4";
 const GROWTH_EVENT: i32 = 1505;
 const GROWTH_PARTICLES: i32 = 15;
 
@@ -27,7 +25,7 @@ impl Level {
         if state.block() != *RESPAWN_ANCHOR {
             return Outcome::Failure;
         }
-        if value(state, CHARGES) == Some(MAX_CHARGES) {
+        if anchor_charges(state) == MAX_ANCHOR_CHARGES {
             return Outcome::Stopped;
         }
         self.charge_anchor(state, target, None);

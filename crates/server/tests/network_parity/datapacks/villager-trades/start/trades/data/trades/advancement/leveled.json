@@ -1,0 +1,23 @@
+{
+  "criteria": {
+    "traded": {
+      "trigger": "minecraft:villager_trade",
+      "conditions": {
+        "villager": {
+          "type": "minecraft:entity_properties",
+          "entity": "this",
+          "predicate": {
+            "entity_type": "minecraft:villager",
+            "nbt": "{VillagerData:{level:2}}"
+          }
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:emerald",
+    "background": "minecraft:gui/advancements/backgrounds/adventure",
+    "title": "leveled",
+    "description": "Trade"
+  }
+}

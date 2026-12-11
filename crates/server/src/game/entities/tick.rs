@@ -8,7 +8,7 @@ use super::orb::Presence;
 use super::portaling::Riders;
 use super::pushing::Crowd;
 use crate::game::scoreboard::Scoreboard;
-use super::{Entities, boat, cloud, falling, flying, game_event_on, item, mob, orb, tnt};
+use super::{Entities, cloud, falling, flying, game_event_on, item, mob, orb, tnt};
 use crate::game::Game;
 use crate::game::play::body::{Footstep, Motion, bounce_sound};
 use crate::game::sounds::{BLOCKS, NEUTRAL};
@@ -38,8 +38,6 @@ impl Game {
         self.entities[level].prune_departed();
         self.refresh_chest_vehicles(level);
         let order = self.entities[level].tick_order();
-        let collidables = self.entities[level].of_kinds(|kind| boat::is_boat(kind) || super::minecart::is_minecart(kind) || [mob::SHULKER, mob::HAPPY_GHAST].contains(&calcite_data::entity_types()[kind].name)).next().is_some();
-        self.entities[level].collidables = collidables;
         let mut sighted: Sighting = None;
         for id in order {
             if let Some(connection) = self.entities[level].player_connection(id) {
@@ -174,7 +172,7 @@ impl Game {
         }
         self.restore_leash(level, id);
         self.begin_boat_tick(level, id);
-        let colliders = if self.entities[level].collidables { self.entity_colliders(level, id) } else { Vec::new() };
+        let colliders = if self.entities[level].collidables() { self.entity_colliders(level, id) } else { Vec::new() };
         let trade_parts = self.pending_trade_parts(level, id);
         let own_texts = match self.entities[level].get(id) {
             Some(entity) if mob::sheds_soon(entity) => self.own_texts(crate::game::commands::Target::Entity(level, id)),

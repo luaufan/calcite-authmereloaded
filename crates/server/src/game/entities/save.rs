@@ -76,6 +76,10 @@ impl Entities {
         self.save_passengers(entity, self.save_seated(entity, false, None)?)
     }
 
+    pub fn save_last_forgotten(&self, id: i32) -> Option<Compound> {
+        self.save_seated(self.last_forgotten(id)?, false, None)
+    }
+
     pub fn data_to_match(&self, id: i32, fields: Fields) -> Option<Compound> {
         let entity = self.get(id)?;
         let tag = self.save_seated(entity, false, Some(fields))?;

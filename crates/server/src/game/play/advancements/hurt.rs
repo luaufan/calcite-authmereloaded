@@ -27,7 +27,7 @@ impl PlayerAdvancements {
         let matched = self.registered_matching(&self.set.listeners.player_hurt_entity, rewards, |trigger| {
             matches!(trigger, Trigger::PlayerHurtEntity { damage, entity }
                 if hurt_matches(damage, hurt, &place)
-                    && entity.as_ref().is_none_or(|entity| victim.is_some_and(|victim| entity_conditions_hold(std::slice::from_ref(entity), (victim, place.origin, rewards.here), rewards.sound_seeds))))
+                    && entity.as_ref().is_none_or(|entity| victim.is_some_and(|victim| entity_conditions_hold(std::slice::from_ref(entity), (victim, place.origin, rewards.here)))))
         });
         self.award_all(matched, rewards);
     }
@@ -39,10 +39,10 @@ impl PlayerAdvancements {
     }
 
     pub fn channeled_lightning(&mut self, victims: &[EntityFacts], rewards: &mut Rewards) {
-        let (origin, level, random) = (rewards.position, rewards.here, rewards.sound_seeds);
+        let (origin, level) = (rewards.position, rewards.here);
         let matched = self.registered_matching(&self.set.listeners.channeled_lightning, rewards, |trigger| {
             matches!(trigger, Trigger::ChanneledLightning(wanted)
-                if wanted.iter().all(|condition| victims.iter().any(|victim| entity_conditions_hold(std::slice::from_ref(condition), (victim, origin, level), random))))
+                if wanted.iter().all(|condition| victims.iter().any(|victim| entity_conditions_hold(std::slice::from_ref(condition), (victim, origin, level)))))
         });
         self.award_all(matched, rewards);
     }

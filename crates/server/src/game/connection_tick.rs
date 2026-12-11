@@ -122,7 +122,6 @@ impl Game {
                 let rivals = prepared.rivals;
                 let pushees = prepared.pushees;
                 if let Some(player) = self.player_mut(id) {
-                    player.set_colliders(Vec::new());
                     player.set_store_facts(StoreFacts::default());
                 }
                 if self.player_mut(id).is_some_and(PlayListener::take_credits_due) {
@@ -130,6 +129,10 @@ impl Game {
                 }
                 for outcome in self.player_mut(id).map(PlayListener::take_inside_outcomes).unwrap_or_default() {
                     self.apply_inside_outcome(level, None, outcome);
+                }
+                let colliders = self.player_colliders(id, None);
+                if let Some(player) = self.player_mut(id) {
+                    player.set_colliders(colliders);
                 }
                 let trader = self.refresh_viewed_trader(id);
                 let mut scores = Scores {
@@ -151,6 +154,7 @@ impl Game {
                     online: &online,
                 };
                 let reason = player.tick_connection((now, halfway), commands, &mut self.shared, (&mut packets, &mut followups), &mut scores, &mut reach);
+                player.set_colliders(Vec::new());
                 carriers.retain(|carrier| carrier.entity_id() != player.entity_id());
                 carriers.extend(reason.is_none().then(|| player.map_carrier()));
                 suggestions = player.take_ready_suggestions();

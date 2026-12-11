@@ -89,7 +89,7 @@ impl Game {
             && is_anchor(self.shared.world.block_state(level, config.position))
         {
             let [x, y, z] = config.position.map(f64::from);
-            let seed = self.shared.world.levels[destination.rebirth.level].sound_seeds.borrow_mut().next_long();
+            let seed = self.shared.world.levels[destination.rebirth.level].random.next_long();
             send(commands, sound_packet(&ANCHOR_DEPLETE, [x, y, z], 1.0, 1.0, seed));
         }
         if self.shared.world.data.hardcore {

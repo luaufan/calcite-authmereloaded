@@ -287,7 +287,7 @@ impl Game {
     pub(super) fn tick_item_in_place(&mut self, level: usize, id: i32) -> bool {
         let Game { entities, shared, .. } = self;
         let store = &mut entities[level];
-        let collidables = store.collidables;
+        let collidables = store.collidables();
         let Some(entity) = store.unmoved_mut(id) else {
             return false;
         };

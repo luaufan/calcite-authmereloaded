@@ -1,7 +1,7 @@
 use calcite_physics::CollisionContext;
 
 use crate::config::Poses;
-use crate::physics::{Dimensions, no_collision_for};
+use crate::physics::{Aabb, Dimensions, no_collision_at};
 use crate::world::World;
 
 const FIT_MARGIN: f64 = 1.0e-7;
@@ -59,6 +59,7 @@ pub struct Surroundings<'a> {
     pub poses: &'a Poses,
     pub scale: f32,
     pub context: &'a CollisionContext,
+    pub colliders: &'a [Aabb],
 }
 
 pub fn player_pose(surroundings: &Surroundings, stance: &Stance) -> Option<Pose> {
@@ -67,7 +68,7 @@ pub fn player_pose(surroundings: &Surroundings, stance: &Stance) -> Option<Pose>
             .dimensions(surroundings.poses, surroundings.scale)
             .area(surroundings.position)
             .deflate(FIT_MARGIN);
-        no_collision_for(surroundings.world, surroundings.level, area, surroundings.context)
+        no_collision_at(surroundings.world, surroundings.level, (area, surroundings.position), surroundings.context, surroundings.colliders)
     };
     if !fits(Pose::Swimming) {
         return None;

@@ -76,6 +76,10 @@ impl Seats {
         self.scaled(scale, scale)
     }
 
+    fn point(&self, index: usize) -> [f64; 3] {
+        self.points[index.min(self.points.len() - 1)]
+    }
+
     pub fn average(&self) -> [f64; 3] {
         let share = f64::from(1.0 / self.points.len() as f32);
         let sum = self.points.iter().fold([0.0; 3], |sum, point| [0, 1, 2].map(|axis| sum[axis] + point[axis]));
@@ -85,10 +89,18 @@ impl Seats {
 
 impl MobState {
     pub fn seats(&self, definition: &EntityTypeDefinition, data: &SynchedData) -> Seats {
+        self.seats_grown(definition, data, self.sanitize_scale(self.living.applied_scale))
+    }
+
+    pub fn riding_seat(&self, definition: &EntityTypeDefinition, data: &SynchedData, index: usize) -> [f64; 3] {
+        self.seats_grown(definition, data, self.scale()).point(index)
+    }
+
+    fn seats_grown(&self, definition: &EntityTypeDefinition, data: &SynchedData, scale: f32) -> Seats {
         if data.pose() == crate::game::entities::mob_sleep::SLEEPING {
             return Seats::top(SLEEPING_HEIGHT).fixed();
         }
-        self.default_seats(definition, data).grown(self.sanitize_scale(self.living.applied_scale))
+        self.default_seats(definition, data).grown(scale)
     }
 
     fn default_seats(&self, definition: &EntityTypeDefinition, data: &SynchedData) -> Seats {

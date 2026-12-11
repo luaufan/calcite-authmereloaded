@@ -39,19 +39,20 @@ impl World {
         let [x, y, z] = traveler.position;
         let approximate = clamp_to_bounds(&self.levels[to].border, [x * scale, y, z * scale]).map(|value| value.floor() as i32);
         self.load_portal_search(to, approximate, to_nether);
-        let (exit, ticket) = match self.levels[to].find_closest_portal_position(approximate, to_nether) {
+        let (exit, ticket) = match self.find_closest_portal_position(to, approximate, to_nether) {
             Some(found) => {
-                let level = &self.levels[to];
-                let state = level.block(found);
+                let state = self.levels[to].block(found);
                 let axis = portal_axis(state).unwrap_or(X);
-                let rectangle = largest_rectangle_around(found, (axis, MAX_PORTAL_SIZE), (Y, MAX_PORTAL_SIZE), |pos| level.block(pos) == state);
+                let rectangle = self.reading_loaded(to, |world| {
+                    let level = &world.levels[to];
+                    largest_rectangle_around(found, (axis, MAX_PORTAL_SIZE), (Y, MAX_PORTAL_SIZE), |pos| level.block(pos) == state)
+                });
                 (rectangle, Some(found))
             }
             None if traveler.spectator => return None,
             None => {
                 let source_axis = portal_axis(self.levels[from].block(traveler.entry)).unwrap_or(X);
-                self.load_portal_frame_area(to, approximate);
-                let created = self.levels[to].create_portal(approximate, source_axis)?;
+                let created = self.create_portal(to, approximate, source_axis)?;
                 self.levels[to].update_light();
                 (created, None)
             }
@@ -61,13 +62,15 @@ impl World {
         Some(Exit { level: to, position, y_turn, ticket })
     }
 
-    fn relative_portal_position(&self, from: usize, traveler: &Traveler) -> (usize, [f64; 3]) {
-        let level = &self.levels[from];
-        let state = level.block(traveler.entry);
+    fn relative_portal_position(&mut self, from: usize, traveler: &Traveler) -> (usize, [f64; 3]) {
+        let state = self.levels[from].block(traveler.entry);
         let Some(axis) = portal_axis(state) else {
             return (X, [0.5, 0.0, 0.0]);
         };
-        let area = largest_rectangle_around(traveler.entry, (axis, MAX_PORTAL_SIZE), (Y, MAX_PORTAL_SIZE), |pos| level.block(pos) == state);
+        let area = self.reading_loaded(from, |world| {
+            let level = &world.levels[from];
+            largest_rectangle_around(traveler.entry, (axis, MAX_PORTAL_SIZE), (Y, MAX_PORTAL_SIZE), |pos| level.block(pos) == state)
+        });
         let [right, up, forward] = relative_position(&area, axis, traveler.position, traveler.size);
         (axis, [right, up, if traveler.centers_forward { 0.0 } else { forward }])
     }

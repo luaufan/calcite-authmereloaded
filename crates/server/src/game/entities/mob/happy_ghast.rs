@@ -237,11 +237,6 @@ pub fn walk_target_value(level: &dyn SpawnView, [x, y, z]: [i32; 3]) -> f32 {
     }
 }
 
-pub fn baby_seat(entity: &Entity, point: [f64; 3]) -> Option<[f64; 3]> {
-    let baby = super::state(entity).filter(|mob| matches!(mob.kind, MobKind::HappyGhast(_)))?.baby();
-    baby.then(|| point.map(|axis| axis * f64::from(BABY_SCALE)))
-}
-
 pub fn interact(entity: &mut Entity, player: &Interactor) -> Option<Interacted> {
     if super::state(entity)?.baby() {
         return None;

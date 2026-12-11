@@ -15,6 +15,8 @@ use crate::game::entities::mob::{self, wandering_trader::{WANDERING_TRADER, trad
 use crate::game::saving::SAVED_DATA_FOLDER;
 use crate::world::Level;
 
+const SEEDED_SPAWNER_SEED: i64 = 10;
+
 pub struct TraderSpawner {
     pub delay: i32,
     pub data: Option<TraderData>,
@@ -23,7 +25,9 @@ pub struct TraderSpawner {
 
 impl TraderSpawner {
     pub fn new() -> TraderSpawner {
-        TraderSpawner { delay: tuning().custom.trader_tick_delay, data: None, random: LegacyRandom::new(unique_seed()) }
+        let mut random = LegacyRandom::new(unique_seed());
+        calcite_random::seed_fixed(&mut random, SEEDED_SPAWNER_SEED);
+        TraderSpawner { delay: tuning().custom.trader_tick_delay, data: None, random }
     }
 }
 

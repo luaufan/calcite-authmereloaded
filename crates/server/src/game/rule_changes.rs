@@ -1,4 +1,4 @@
-use calcite_data::game_rule_ids::{ADVANCE_TIME, IMMEDIATE_RESPAWN, LIMITED_CRAFTING, REDUCED_DEBUG_INFO, SHOW_ADVANCEMENT_MESSAGES, SPAWN_MOBS, SPAWN_MONSTERS, TNT_EXPLODES};
+use calcite_data::game_rule_ids::{ADVANCE_TIME, IMMEDIATE_RESPAWN, LIMITED_CRAFTING, LOCATOR_BAR, REDUCED_DEBUG_INFO, SHOW_ADVANCEMENT_MESSAGES, SPAWN_MOBS, SPAWN_MONSTERS, TNT_EXPLODES};
 use calcite_protocol::play;
 use calcite_world::RuleValue;
 
@@ -38,6 +38,7 @@ impl Game {
                 let packet = play::set_time(self.shared.world.data.game_time, &clock_updates(&self.shared.world));
                 self.broadcast(&packet);
             }
+            LOCATOR_BAR => self.locator_bar_changed(enabled),
             SPAWN_MONSTERS => {
                 super::spawning::update_mob_spawning_flags(&mut self.shared.world);
                 super::spawning::update_spawning_monsters(&mut self.shared.world);
