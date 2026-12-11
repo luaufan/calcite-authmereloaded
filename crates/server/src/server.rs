@@ -114,6 +114,7 @@ pub async fn run(properties: ServerProperties, config: &Config, options: &Option
     let Some(startup_packs) = crate::game::select_startup_packs((&world_dir, validator), has_world_data, &properties, (options, &config.configuration)) else {
         return ExitCode::SUCCESS;
     };
+    crate::game::set_extensions(properties.auth_enabled, properties.skin_enabled);
     let loaded = if has_world_data {
         creation::saved_start(&world_dir)
     } else {

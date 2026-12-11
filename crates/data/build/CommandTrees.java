@@ -1,7 +1,10 @@
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.tree.ArgumentCommandNode;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.LiteralCommandNode;
@@ -28,6 +31,7 @@ import net.minecraft.commands.ArgumentUtils;
 import net.minecraft.commands.CommandBox;
 import net.minecraft.commands.SuggestionBox;
 import net.minecraft.commands.arguments.SerializableArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.commands.suggestions.CustomSuggestion;
 import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.server.permissions.PermissionSet;
@@ -38,6 +42,8 @@ import net.minecraft.network.protocol.game.ClientboundCommandsPacket;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.server.permissions.PermissionLevel;
+import net.minecraft.server.permissions.PermissionSetSupplier;
+import net.minecraft.server.permissions.PermissionProviderCheck;
 import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.level.gamerules.GameRule;
@@ -150,6 +156,54 @@ public class CommandTrees {
             FeatureFlagSet flags = FeatureFlags.DEFAULT_FLAGS.join(FeatureFlags.REGISTRY.fromNames(enabled));
             writeTrees(flags, out, mask);
         }
+        writeCustomTrees(out);
+    }
+
+    // The optional AuthMe and SkinsRestorer replacement commands. The server appends these trees to the
+    // vanilla command tree at runtime when the matching server.properties setting is enabled, so they are
+    // generated with the vanilla packet serializer here to guarantee the same wire format. The server-side
+    // parse tree in calcite-server registers the same shapes; keep the two in step.
+    static void writeCustomTrees(Path out) throws Exception {
+        Field inspectorField = SuggestionBox.class.getDeclaredField("COMMAND_NODE_INSPECTOR");
+        inspectorField.setAccessible(true);
+        ClientboundCommandsPacket.NodeInspector<PermissionSetSupplier> inspector = (ClientboundCommandsPacket.NodeInspector<PermissionSetSupplier>) inspectorField.get(null);
+        writeCustomTree(out, "auth_commands.bin", inspector,
+            command("register", "password"),
+            command("reg", "password"),
+            command("login", "password"),
+            command("l", "password"),
+            command("changepassword", "passwords"),
+            command("changepass", "passwords"),
+            command("cp", "passwords"),
+            command("unregister", "password"));
+        writeCustomTree(out, "skin_commands.bin", inspector, command("skin", "skin"));
+    }
+
+    @SuppressWarnings("unchecked")
+    static void writeCustomTree(Path out, String file, ClientboundCommandsPacket.NodeInspector<PermissionSetSupplier> inspector, RootCommandNode<PermissionSetSupplier>... trees) throws Exception {
+        RootCommandNode<PermissionSetSupplier> root = new RootCommandNode<>();
+        for (RootCommandNode<PermissionSetSupplier> tree : trees) {
+            for (CommandNode<PermissionSetSupplier> child : tree.getChildren()) {
+                root.addChild(child);
+            }
+        }
+        ClientboundCommandsPacket packet = new ClientboundCommandsPacket(root, inspector);
+        ByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        ClientboundCommandsPacket.STREAM_CODEC.encode(buffer, packet);
+        byte[] bytes = new byte[buffer.readableBytes()];
+        buffer.readBytes(bytes);
+        Files.write(out.resolve(file), bytes);
+    }
+
+    static RootCommandNode<PermissionSetSupplier> command(String name, String argument) {
+        RootCommandNode<PermissionSetSupplier> root = new RootCommandNode<>();
+        root.addChild(LiteralArgumentBuilder.<PermissionSetSupplier>literal(name)
+            .requires(PermissionProviderCheck.ALWAYS_PASS.cast())
+            .then(RequiredArgumentBuilder.<PermissionSetSupplier, String>argument(argument, StringArgument.greedyString())
+                .requires(PermissionProviderCheck.ALWAYS_PASS.cast())
+                .executes(context -> Command.SINGLE_SUCCESS))
+            .build());
+        return root;
     }
 
     static SuggestionContext withPermissions(PermissionSet permissions) {
@@ -179,7 +233,7 @@ public class CommandTrees {
         fill.setAccessible(true);
         Field inspectorField = SuggestionBox.class.getDeclaredField("COMMAND_NODE_INSPECTOR");
         inspectorField.setAccessible(true);
-        ClientboundCommandsPacket.NodeInspector<Object> inspector = (ClientboundCommandsPacket.NodeInspector<Object>) inspectorField.get(null);
+        ClientboundCommandsPacket.NodeInspector<PermissionSetSupplier> inspector = (ClientboundCommandsPacket.NodeInspector<PermissionSetSupplier>) inspectorField.get(null);
         PermissionLevel[] levels = PermissionLevel.values();
         SuggestionContext[] sources = new SuggestionContext[levels.length];
         for (int i = 0; i < levels.length; i++) {

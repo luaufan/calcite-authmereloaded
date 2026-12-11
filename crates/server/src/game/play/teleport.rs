@@ -14,6 +14,14 @@ use crate::game::{Shared, send};
 const DIMENSION_CHANGING_DELAY: i32 = 10;
 
 impl PlayListener {
+    /// Sends the player to the server's own view of where they are, used after an AuthMe-style
+    /// login whose movement packets were held back.
+    pub(in crate::game) fn resync_position(&mut self, shared: &Shared, commands: &Outbox) {
+        let position = self.movement.body.position;
+        let rotation = self.movement.body.rotation;
+        self.teleport_to(shared, commands, position, rotation);
+    }
+
     pub fn teleport(
         &mut self,
         shared: &Shared,

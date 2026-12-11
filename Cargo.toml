@@ -40,7 +40,7 @@ calcite-console = { path = "crates/console" }
 calcite-mark = { path = "crates/mark" }
 core-math = "1.4"
 libm = "0.2.16"
-md-5 = "0.10"
+md-5 = "0.11"
 sha2 = "0.11"
 eframe = { version = "0.37", default-features = false, features = ["glow", "x11", "clipboard"] }
 winit = { version = "0.30.13", default-features = false, features = ["x11"] }
@@ -74,6 +74,9 @@ cfb8 = "0.8"
 rsa = { version = "0.10", features = ["getrandom", "pkcs1v15"] }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+bcrypt = "0.19"
+argon2 = "0.6"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

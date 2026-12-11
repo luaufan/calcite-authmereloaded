@@ -540,6 +540,11 @@ accepts-transfers = { kind = "bool", default = false }
 allowed-connection-ids = { kind = "text", default = "" }
 allow-flight = { kind = "bool", default = false }
 announce-player-achievements = { kind = "removed" }
+auth-database = { kind = "text", default = "authme.db" }
+auth-enabled = { kind = "bool", default = false }
+auth-hash = { kind = "enum", names = ["SHA256", "BCRYPT", "ARGON2ID"], out-of-range = "first", default = "SHA256" }
+auth-max-login-attempts = { kind = "int", default = 5 }
+auth-session-seconds = { kind = "int", default = 0 }
 broadcast-console-to-ops = { kind = "bool", default = true }
 broadcast-rcon-to-ops = { kind = "bool", default = true }
 bug-report-link = { kind = "text", default = "" }
@@ -602,6 +607,8 @@ resource-pack-sha1 = { kind = "text", default = "" }
 server-ip = { kind = "text", default = "" }
 server-port = { kind = "int", default = 25565 }
 simulation-distance = { kind = "int", default = 10 }
+skin-database = { kind = "text", default = "SkinsRestorer" }
+skin-enabled = { kind = "bool", default = false }
 spawn-protection = { kind = "int", default = 16 }
 status-contact-details = { kind = "text", default = "" }
 status-heartbeat-interval = { kind = "int", default = 0 }

@@ -1,6 +1,6 @@
 use crate::generated::{COMMAND_TREE_FEATURES, COMMAND_TREES};
 
-pub use crate::generated::COMMAND_NODES;
+pub use crate::generated::{AUTH_COMMAND_TREE, COMMAND_NODES, SKIN_COMMAND_TREE};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommandNodeKind {

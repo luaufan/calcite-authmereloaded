@@ -163,6 +163,16 @@ pub enum Event {
         id: ConnectionId,
         reason: Component,
     },
+    AuthResolved {
+        request: u64,
+        id: ConnectionId,
+        outcome: AuthOutcome,
+    },
+    SkinResolved {
+        request: u64,
+        id: ConnectionId,
+        profile: Option<Profile>,
+    },
     Console(String),
     #[cfg_attr(not(feature = "gui"), allow(dead_code))]
     ConsoleSuggestions(String),
@@ -182,6 +192,17 @@ pub enum Event {
         texts: Vec<crate::text_filter::FilteredText>,
     },
     Stop,
+}
+
+/// The answer of a background AuthMe password check, sent back to the game thread.
+#[derive(Debug, Clone)]
+pub enum AuthOutcome {
+    LoggedIn,
+    Registered(String),
+    Changed(String),
+    Removed,
+    TooShort,
+    Wrong,
 }
 
 pub struct RconRequest {

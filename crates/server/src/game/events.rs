@@ -32,7 +32,13 @@ impl Game {
     }
 
     fn handled_on_arrival(&self, event: &Event) -> bool {
-        if matches!(event, Event::ProfileFetched { .. } | Event::ProfileNamed { .. }) {
+        if matches!(
+            event,
+            Event::ProfileFetched { .. }
+                | Event::ProfileNamed { .. }
+                | Event::AuthResolved { .. }
+                | Event::SkinResolved { .. }
+        ) {
             return true;
         }
         let Event::Play { id, packet } = event else {
@@ -123,6 +129,11 @@ impl Game {
                 }
             }
             Event::Play { id, packet } => {
+                if self.auth_gates(id) && !allowed_while_unauthenticated(&packet) {
+                    // AuthMe-style login: everything but chatting, commands and keep-alives waits
+                    // until the player logs in.
+                    return;
+                }
                 self.sync_vehicle_movement(id);
                 let obstacles = self.disk_obstacles(id);
                 let colliders = match &packet {
@@ -186,6 +197,8 @@ impl Game {
                 }
             }
             Event::Closed { id, reason } => self.closed(id, reason),
+            Event::AuthResolved { request, id, outcome } => self.auth_resolved(request, id, outcome),
+            Event::SkinResolved { request, id, profile } => self.skins_resolved(request, id, profile),
             Event::Console(line) => {
                 self.console_input.push((line, CommandSource::console(&self.shared.world)));
             }
@@ -198,4 +211,22 @@ impl Game {
             Event::Stop => self.stopping = true,
         }
     }
+}
+
+/// The packets an unauthenticated player still gets: keep-alives so the connection stays open, chat
+/// session bookkeeping, and commands, so /login and /register reach the server.
+fn allowed_while_unauthenticated(packet: &Serverbound) -> bool {
+    matches!(
+        packet,
+        Serverbound::KeepAlive(_)
+            | Serverbound::ClientInformation(_)
+            | Serverbound::ClientTickEnd
+            | Serverbound::PlayerLoaded
+            | Serverbound::ChatAck(_)
+            | Serverbound::ChatSessionUpdate(_)
+            | Serverbound::ChatCommand(_)
+            | Serverbound::ChatCommandSigned(_)
+            | Serverbound::CommandSuggestion { .. }
+            | Serverbound::UnreadCommandSuggestion
+    )
 }

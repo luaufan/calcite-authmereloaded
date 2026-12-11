@@ -47,8 +47,7 @@ pub fn generate(out_dir: &Path, out: &mut String) {
         .unwrap_or_else(|error| panic!("{} wrote no {TREE_FILE}: {error}", EXTRACTION.source));
     let tree: Value = serde_json::from_str(&text).expect("the command tree is JSON");
     let mut nodes = Vec::new();
-    flatten(&tree, &mut nodes);
-    writeln!(out, "pub static COMMAND_NODES: &[crate::CommandNodeData] = &[").unwrap();
+    flatten(&tree, &mut nodes);    writeln!(out, "pub static COMMAND_NODES: &[crate::CommandNodeData] = &[").unwrap();
     for node in &nodes {
         let redirect = match &node.redirect {
             None => "None".to_owned(),
@@ -76,6 +75,14 @@ pub fn generate(out_dir: &Path, out: &mut String) {
         .unwrap();
     }
     writeln!(out, "];").unwrap();
+    for (constant, file) in [("AUTH_COMMAND_TREE", "auth_commands.bin"), ("SKIN_COMMAND_TREE", "skin_commands.bin")] {
+        assert!(out_dir.join(file).is_file(), "{} wrote no {file}", EXTRACTION.source);
+        writeln!(
+            out,
+            "pub static {constant}: &[u8] = include_bytes!(concat!(env!(\"OUT_DIR\"), \"/{file}\"));"
+        )
+        .unwrap();
+    }
 }
 
 fn flatten(value: &Value, nodes: &mut Vec<Flat>) -> usize {

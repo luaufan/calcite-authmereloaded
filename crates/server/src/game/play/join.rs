@@ -9,7 +9,7 @@ use calcite_data::recipes;
 use calcite_java::uuid::uuid_to_string;
 use calcite_java::double_to_string;
 use calcite_nbt::Tag;
-use calcite_protocol::{Component, plain_text};
+use calcite_protocol::{Component, Property, plain_text};
 use calcite_protocol::play::{self, Login, PlayerEntry, Position};
 use calcite_world::{Spawn, load_advancements};
 
@@ -68,6 +68,8 @@ pub struct Newcomer {
     pub address: SocketAddr,
     pub entity_id: i32,
     pub transferred: bool,
+    pub authenticated: bool,
+    pub skin: Option<Vec<Property>>,
 }
 
 pub fn place_new_player(
@@ -85,7 +87,7 @@ pub fn place_new_player(
         latency,
         debug,
     } = joining;
-    let Newcomer { connection, address, entity_id, transferred } = newcomer;
+    let Newcomer { connection, address, entity_id, transferred, authenticated, skin } = newcomer;
     let uuid = uuid_to_string(profile.id);
     let mut stats = Stats::load(&shared.world.dir, &uuid, &profile.name);
     let advancements = match load_advancements(&shared.world.dir, &uuid) {
@@ -226,7 +228,7 @@ pub fn place_new_player(
     let own_entry = PlayerEntry {
         id: profile.id,
         name: &profile.name,
-        properties: &profile.properties,
+        properties: skin.as_deref().unwrap_or(&profile.properties),
         chat_session: None,
         game_type: i32::from(game_mode),
         latency,
@@ -251,6 +253,8 @@ pub fn place_new_player(
         levitation_start: None,
         falls: super::falls::Falls::default(),
         profile,
+        login: crate::game::auth::LoginState::new(authenticated || !shared.properties.auth_enabled),
+        skin,
         entity_id,
         level: spawn.level,
         game_mode,

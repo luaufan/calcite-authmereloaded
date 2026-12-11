@@ -75,18 +75,20 @@ fn read_without_date(path: &Path) -> String {
 
 fn mask_secret(text: &str) -> String {
     text.lines()
-        .map(
-            |line| match line.strip_prefix("management-server-secret=") {
-                Some(secret) => {
-                    assert_eq!(secret.len(), 40, "secret length");
-                    assert!(secret.bytes().all(|byte| byte.is_ascii_alphanumeric()));
-                    "management-server-secret=<random>".to_owned()
-                }
-                None => line.to_owned(),
-            },
-        )
-        .collect::<Vec<_>>()
+        .map(|line| match line.strip_prefix("management-server-secret=") {
+            Some(secret) => {
+                assert_eq!(secret.len(), 40, "secret length");
+                assert!(secret.bytes().all(|byte| byte.is_ascii_alphanumeric()));
+                "management-server-secret=<random>".to_owned()
+            }
+            None => line.to_owned(),
+        })
+        // Calcite's optional AuthMe and SkinsRestorer replacements add their own keys, which vanilla
+        // does not write; they carry Calcite-only settings, so they are not part of the comparison.
+        .filter(|line| !line.starts_with("auth-") && !line.starts_with("skin-"))
+        .collect::<Vec<String>>()
         .join("\n")
+        + "\n"
 }
 
 fn compare_init_settings(name: &str, input: Option<&[u8]>) {
@@ -122,7 +124,7 @@ fn compare_init_settings(name: &str, input: Option<&[u8]>) {
         let (vanilla_text, our_text) = if unchanged {
             (
                 String::from_utf8_lossy(&fs::read(&vanilla_path).unwrap()).into_owned(),
-                String::from_utf8_lossy(&fs::read(&our_path).unwrap()).into_owned(),
+                mask_secret(&String::from_utf8_lossy(&fs::read(&our_path).unwrap())),
             )
         } else {
             (

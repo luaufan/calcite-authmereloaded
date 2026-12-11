@@ -1,4 +1,6 @@
 mod advancement_rewards;
+mod auth;
+mod skins;
 mod problems;
 pub(crate) mod value_input;
 mod attacking;
@@ -152,6 +154,7 @@ mod stabbing;
 mod struck_draws;
 mod sweeping;
 mod text;
+use text::Text;
 mod shriekers;
 mod signs;
 mod tick;
@@ -212,6 +215,7 @@ pub use packs::{LOAD_FAILED, LoadedResources, PACKS, Packs, StartupPacks, failur
 pub use player_files::create_player_folder;
 pub use gametest::{HeadlessRun, Reporter};
 pub(crate) use commands::{check_loot_path, copy_custom_data, stored_number};
+pub use commands::set_extensions;
 
 const TIME_SYNC_INTERVAL: u64 = 20;
 const SPAWN_LOGGER: &str = "net.minecraft.server.network.config.PrepareSpawnTask";
@@ -291,6 +295,8 @@ pub struct Game {
     custom_spawners: spawning::CustomSpawners,
     game_tests: gametest::GameTests,
     usage: Option<crate::usage_stats::UsageStats>,
+    auth: Option<auth::Auth>,
+    skins: Option<skins::Skins>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -312,6 +318,8 @@ impl Game {
         let entities = shared.world.levels.iter().map(|_| entities::Entities::sectioned()).collect();
         let scheduled = load_saved(log::SERVER_THREAD, &folder, functions::SCHEDULED_FILE, functions::TimerQueue::load);
         let profiles = profile_resolver::ProfileResolver::new(shared.settings.profile_cache_idle, shared.settings.profile_cache_size);
+        let auth = auth::Auth::open(&shared.properties);
+        let skins = shared.properties.skin_enabled.then(|| skins::Skins::open(&shared.properties));
         let mut game = Game {
             events,
             wake,
@@ -361,6 +369,8 @@ impl Game {
             custom_spawners: spawning::CustomSpawners::new(),
             game_tests: gametest::GameTests::default(),
             usage: crate::usage_stats::UsageStats::start(),
+            auth,
+            skins,
         };
         game.shared.world.rules.set_features(&game.packs.features.names());
         let redstone_experiments = game.packs.features.intersects(packs::Features::from_names([crate::world::redstone::EXPERIMENT]).0);
@@ -491,6 +501,8 @@ impl Game {
         let [x, _, z] = joining.spawn.position.map(|axis| axis.floor() as i32);
         self.wait_for_entities(joining.spawn.level, (x >> 4, z >> 4), SPAWN_ENTITY_RADIUS);
         let entity_id = self.shared.next_entity_id();
+        let joining_auth = self.auth_join(&joining.profile.name, address);
+        let (skin, skin_fetch) = self.skins_join(id, &joining.profile);
         let others: Vec<_> = in_game
             .iter()
             .filter_map(|other| match &self.peers[other].listener {
@@ -503,7 +515,7 @@ impl Game {
         let attached = joining.spawn.saved.as_ref().map(|saved| saved.attached.clone()).unwrap_or_default();
         let placed = play::place_new_player(
             joining,
-            play::Newcomer { connection: id, address, entity_id, transferred },
+            play::Newcomer { connection: id, address, entity_id, transferred, authenticated: joining_auth.authenticated, skin },
             play::Present {
                 others: &others,
                 scoreboard: &self.scoreboard,
@@ -521,6 +533,17 @@ impl Game {
         if let Some(peer) = self.peers.get_mut(&id) {
             peer.listener = Listener::Play(Box::new(placed.player));
             self.joined.push(id);
+        }
+        if !joining_auth.authenticated {
+            let prompt = if joining_auth.registered {
+                "Please log in with /login <password>".to_owned()
+            } else {
+                "Please register with /register <password> <password>".to_owned()
+            };
+            self.tell_player(id, &Text::literal(&prompt).into_tag());
+        }
+        if let Some(name) = skin_fetch {
+            self.skin_request(id, &name);
         }
         self.filter_joined(id);
         if let Some(uuid) = self.player(id).map(PlayListener::uuid) {

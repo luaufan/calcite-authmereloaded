@@ -55,6 +55,10 @@ aes.workspace = true
 cbc.workspace = true
 hmac.workspace = true
 pbkdf2.workspace = true
+md-5.workspace = true
+rusqlite.workspace = true
+bcrypt.workspace = true
+argon2.workspace = true
 httparse.workspace = true
 flate2.workspace = true
 fancy-regex.workspace = true
@@ -80,6 +84,7 @@ crc32fast.workspace = true
 
 [dev-dependencies]
 calcite-bot.workspace = true
+calcite-nbt.workspace = true
 calcite-world.workspace = true
 calcite-parity.workspace = true
 calcite-vanilla.workspace = true

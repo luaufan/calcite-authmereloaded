@@ -1,5 +1,8 @@
 mod admin;
+mod auth;
+mod client_tree;
 mod experiment_rules;
+mod skins;
 pub(in crate::game) use experiment_rules::{enabled_features, set_features};
 pub(in crate::game) use give::{broadcast_inventory, play_pickup_sound};
 mod advancement;
@@ -94,7 +97,7 @@ mod whitelist;
 mod world_border;
 
 use std::rc::Rc;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 
 use calcite_brigadier::{BuiltIn, Context, ContextChain, Family, Flags, Kind, StringReader, SyntaxError, Tree};
 use calcite_data::{COMMAND_NODES, CommandNodeKind};
@@ -116,6 +119,7 @@ pub(in crate::game) use execution::{Reentrant, Tracer};
 pub(in crate::game) use message::{CommandError, Message, failure, failure_at};
 pub use source::{CommandSource, FUNCTION_LEVEL, Source, Sources};
 pub(in crate::game) use validation::validate_deferred;
+pub(in crate::game) use client_tree::client_tree;
 pub(in crate::game) use messaging::Delivery;
 pub(in crate::game) use target::{Target, View};
 
@@ -279,6 +283,18 @@ pub struct Commands {
     suggesters: Vec<Option<Suggester>>,
 }
 
+// Whether the AuthMe and SkinsRestorer replacements are switched on in server.properties. Set before
+// the command tables are first used, like the feature flags in experiment_rules.
+static EXTENSIONS: OnceLock<(bool, bool)> = OnceLock::new();
+
+pub fn set_extensions(auth: bool, skins: bool) {
+    let _ = EXTENSIONS.set((auth, skins));
+}
+
+fn extensions() -> (bool, bool) {
+    EXTENSIONS.get().copied().unwrap_or((false, false))
+}
+
 pub static COMMANDS: LazyLock<Commands> = LazyLock::new(|| Commands::load().unwrap_or_else(|error| panic!("{error}")));
 
 impl Commands {
@@ -390,6 +406,13 @@ impl Commands {
             .collect();
         let mut commands = Commands { tree, handlers, suggesters };
         experiment_rules::add(&mut commands);
+        let (auth, skins) = extensions();
+        if auth {
+            auth::add(&mut commands);
+        }
+        if skins {
+            skins::add(&mut commands);
+        }
         Ok(commands)
     }
 

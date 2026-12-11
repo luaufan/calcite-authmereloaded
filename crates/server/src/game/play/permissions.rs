@@ -11,7 +11,8 @@ const PERMISSION_EVENT_BASE: u8 = 24;
 
 pub fn send_permission_level(commands: &Outbox, entity_id: i32, level: u8) {
     send(commands, play::entity_event(entity_id, PERMISSION_EVENT_BASE + level));
-    send(commands, play::commands(command_tree(level, enabled_features())));
+    let tree = crate::game::commands::client_tree(command_tree(level, enabled_features()));
+    send(commands, play::commands(&tree));
 }
 
 impl PlayListener {

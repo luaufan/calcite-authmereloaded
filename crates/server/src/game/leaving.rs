@@ -64,6 +64,10 @@ impl Game {
     }
 
     pub(super) fn finish_closing(&mut self, id: ConnectionId) {
+        self.auth_left(id);
+        if let Some(skins) = &mut self.skins {
+            skins.forget(id);
+        }
         let Some(peer) = self.peers.remove(&id) else {
             return;
         };

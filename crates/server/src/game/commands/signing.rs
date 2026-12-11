@@ -51,6 +51,10 @@ fn visit_node_arguments(context: &ContextBuilder<Source, Value>, command: &str, 
 
 impl Game {
     pub(in crate::game) fn perform_unsigned_player_command(&mut self, id: ConnectionId, source: Source, command: &str) {
+        if !self.auth_allows(id, command) {
+            self.tell_player(id, &Text::literal("You have to log in before running commands!").into_tag());
+            return;
+        }
         let parse = parse_command(source, command);
         let enforced = self.shared.services.enforces_secure_profile(&self.shared.properties);
         if enforced && !signable_arguments(&parse, command).is_empty() {
@@ -71,6 +75,10 @@ impl Game {
         source: Source,
         request: &SignedCommandRequest,
     ) {
+        if !self.auth_allows(id, &request.command) {
+            self.tell_player(id, &Text::literal("You have to log in before running commands!").into_tag());
+            return;
+        }
         let mut parse = parse_command(source, &request.command);
         let expected = signable_arguments(&parse, &request.command);
         match self.collect_signed_arguments(id, request, &expected) {

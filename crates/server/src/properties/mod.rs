@@ -25,6 +25,13 @@ pub struct ServerProperties {
     pub server_port: i32,
     pub motd: String,
     pub max_players: i32,
+    pub auth_enabled: bool,
+    pub auth_database: String,
+    pub auth_hash: AuthHash,
+    pub auth_session_seconds: i32,
+    pub auth_max_login_attempts: i32,
+    pub skin_enabled: bool,
+    pub skin_database: String,
     pub enable_status: bool,
     pub enforce_secure_profile: bool,
     pub accepts_transfers: bool,
@@ -84,6 +91,23 @@ pub struct ServerProperties {
     pub text_filtering_version: i32,
     pub status_heartbeat_interval: i32,
     stored: Stored,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AuthHash {
+    Sha256,
+    Bcrypt,
+    Argon2Id,
+}
+
+impl AuthHash {
+    fn from_index(index: u8) -> AuthHash {
+        match index {
+            1 => AuthHash::Bcrypt,
+            2 => AuthHash::Argon2Id,
+            _ => AuthHash::Sha256,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -175,6 +199,13 @@ impl ServerProperties {
         };
         Ok(ServerProperties {
             online_mode: read.bool("online-mode")?,
+            auth_enabled: read.bool("auth-enabled")?,
+            auth_database: read.text("auth-database")?,
+            auth_hash: AuthHash::from_index(read.choice("auth-hash")?),
+            auth_session_seconds: read.int("auth-session-seconds")?,
+            auth_max_login_attempts: read.int("auth-max-login-attempts")?,
+            skin_enabled: read.bool("skin-enabled")?,
+            skin_database: read.text("skin-database")?,
             server_ip: read.text("server-ip")?,
             server_port: read.int("server-port")?,
             motd: read.text("motd")?,

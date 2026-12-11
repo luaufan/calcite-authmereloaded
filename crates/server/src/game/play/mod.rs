@@ -185,6 +185,7 @@ use calcite_data::game_rule_ids::SPECTATORS_GENERATE_CHUNKS;
 use calcite_items::EquipmentSlot;
 use calcite_java::character::utf16_len;
 use calcite_protocol::Component;
+use calcite_protocol::Property;
 use calcite_protocol::configuration::ClientInformation;
 use calcite_protocol::play::{self, PlayerAction, PlayerEntry, Serverbound};
 
@@ -198,6 +199,7 @@ use super::keep_alive::KeepAlive;
 use crate::config::Play;
 use crate::log;
 use crate::messages::{Profile, internal_exception};
+use crate::game::auth::LoginState;
 use attributes::Attributes;
 use chunks::{ChunkView, view_distance};
 use combat::Combat;
@@ -262,6 +264,8 @@ fn accepts_system_chat(information: &ClientInformation) -> bool {
 
 pub struct PlayListener {
     pub profile: Profile,
+    pub(in crate::game) login: LoginState,
+    pub(in crate::game) skin: Option<Vec<Property>>,
     demo: Option<demo::Demo>,
     entity_id: i32,
     level: usize,
@@ -325,7 +329,7 @@ impl PlayListener {
         PlayerEntry {
             id: self.profile.id,
             name: &self.profile.name,
-            properties: &self.profile.properties,
+            properties: self.skin.as_deref().unwrap_or(&self.profile.properties),
             chat_session: self.chatting.session(),
             game_type: i32::from(self.game_mode),
             latency: self.keep_alive.latency,
