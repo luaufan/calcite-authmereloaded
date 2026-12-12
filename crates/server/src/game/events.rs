@@ -213,12 +213,14 @@ impl Game {
     }
 }
 
-/// The packets an unauthenticated player still gets: keep-alives so the connection stays open, chat
-/// session bookkeeping, and commands, so /login and /register reach the server.
+/// The packets an unauthenticated player still gets: keep-alives so the connection stays open,
+/// chunk-batch acknowledgements so chunk streaming does not deadlock before login, chat session
+/// bookkeeping, and commands, so /login and /register reach the server.
 fn allowed_while_unauthenticated(packet: &Serverbound) -> bool {
     matches!(
         packet,
         Serverbound::KeepAlive(_)
+            | Serverbound::ChunkBatchReceived(_)
             | Serverbound::ClientInformation(_)
             | Serverbound::ClientTickEnd
             | Serverbound::PlayerLoaded
@@ -229,4 +231,14 @@ fn allowed_while_unauthenticated(packet: &Serverbound) -> bool {
             | Serverbound::CommandSuggestion { .. }
             | Serverbound::UnreadCommandSuggestion
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chunk_batch_ack_allowed_while_unauthenticated() {
+        assert!(allowed_while_unauthenticated(&Serverbound::ChunkBatchReceived(64.0)));
+    }
 }
