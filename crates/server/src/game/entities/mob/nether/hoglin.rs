@@ -233,5 +233,5 @@ pub fn zoglin_voice(voice: Voice) -> Option<u32> {
 
 pub fn step_sound(zoglin: bool) -> StepSound {
     let sound = if zoglin { "minecraft:entity.zoglin.step" } else { "minecraft:entity.hoglin.step" };
-    StepSound::Fixed { sound: sound_id(sound), volume: STEP_VOLUME, pitch: STEP_PITCH }
+    StepSound::Fixed { sound: sound_id(sound).into(), volume: STEP_VOLUME, pitch: STEP_PITCH }
 }

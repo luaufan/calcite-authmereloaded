@@ -2921,7 +2921,30 @@ pub fn compare(wild: &Wild, vanilla: SocketAddr, ours: SocketAddr) -> Vec<String
     compare_scenarios((vanilla, None), (ours, None), wild.group, &[(OPERATOR, wild.script)])
 }
 
-const SEEDED_SCENES: [&str; 62] = [
+const SEEDED_SCENES: [&str; 85] = [
+    super::frost_griefing::GROUP,
+    super::container_loot::GROUP,
+    super::custom_enchantable::GROUP,
+    super::gameplay_overrides::GROUP,
+    super::lightning_mobs::GROUP,
+    super::plant_bonemeal::GROUP,
+    super::cold_growth::GROUP,
+    super::fire_spread::GROUP,
+    super::tick_growth::GROUP,
+    super::sapling_growth::GROUP,
+    super::looting_drops::GROUP,
+    super::anvil_repairs::GROUP,
+    super::voice_variants::GROUP,
+    super::nautilus_variants::GROUP,
+    super::custom_archetypes::GROUP,
+    super::den_variants::GROUP,
+    super::villager_food::GROUP,
+    super::custom_variants::GROUP,
+    super::custom_trades::GROUP,
+    super::lucky_catch::GROUP,
+    super::anvil_wear::GROUP,
+    super::food_odds::GROUP,
+    super::chance_spawns::GROUP,
     super::weather_timers::GROUP,
     super::struck_copper::GROUP,
     super::icicle_melt::GROUP,

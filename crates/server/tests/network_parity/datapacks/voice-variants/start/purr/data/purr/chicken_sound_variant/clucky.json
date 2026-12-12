@@ -1,0 +1,11 @@
+{
+  "adult_sounds": {
+    "hurt_sound": {
+      "sound_id": "purr:entity.chicken.cluck"
+    },
+    "step_sound": "minecraft:block.wool.step"
+  },
+  "baby_sounds": {
+    "hurt_sound": "minecraft:entity.baby_chicken.death"
+  }
+}

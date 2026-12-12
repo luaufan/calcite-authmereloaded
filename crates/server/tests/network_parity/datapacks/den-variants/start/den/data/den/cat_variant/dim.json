@@ -1,0 +1,18 @@
+{
+  "asset_id": "den:entity/cat/dim",
+  "baby_asset_id": "den:entity/cat/dim_baby",
+  "spawn_conditions": [
+    {
+      "condition": {
+        "type": "minecraft:moon_brightness",
+        "range": {
+          "max": 0.5
+        }
+      },
+      "priority": 3
+    },
+    {
+      "priority": 1
+    }
+  ]
+}

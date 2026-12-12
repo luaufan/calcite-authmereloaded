@@ -154,7 +154,7 @@ pub fn voice(voice: Voice) -> Option<u32> {
 }
 
 pub fn step_sound() -> StepSound {
-    StepSound::Fixed { sound: sound_id(STEP_SOUND), volume: STEP_VOLUME, pitch: PITCH }
+    StepSound::Fixed { sound: sound_id(STEP_SOUND).into(), volume: STEP_VOLUME, pitch: PITCH }
 }
 
 pub fn eating_sound(entity: &Entity) -> Effect {

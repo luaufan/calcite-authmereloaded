@@ -1,4 +1,6 @@
-use calcite_data::{PaintingSize, SoundVariant, SpawnCondition, SpawnSelector, VariantSpawn, Variants};
+use calcite_data::{PaintingSize, SoundEvent, SoundVariant, SpawnCondition, SpawnSelector, VariantSpawn, Variants};
+
+use crate::fast_items::sound_event;
 
 use crate::load::LoadedRegistry;
 use crate::value::Value;
@@ -74,16 +76,9 @@ fn holder_names(value: &Value) -> &'static [&'static str] {
     names.leak()
 }
 
-fn sound_event(value: &Value) -> &'static str {
-    match value {
-        Value::Inline(direct) => leaked(direct.at(0).text()),
-        other => leaked(other.text()),
-    }
-}
-
-fn sound_set(schema: &'static crate::schema::Schema, value: &Value) -> &'static [(&'static str, &'static str)] {
+fn sound_set(schema: &'static crate::schema::Schema, value: &Value) -> &'static [(&'static str, SoundEvent)] {
     let present = schema.fields().iter().enumerate().filter_map(|(index, field)| Some((field.name, value.field(index)?)));
-    let sounds: Vec<(&'static str, &'static str)> = present.map(|(name, sound)| (name, sound_event(sound))).collect();
+    let sounds: Vec<(&'static str, SoundEvent)> = present.map(|(name, sound)| (name, sound_event(sound))).collect();
     sounds.leak()
 }
 

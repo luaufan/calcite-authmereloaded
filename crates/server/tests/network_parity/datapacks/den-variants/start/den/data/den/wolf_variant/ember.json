@@ -1,0 +1,21 @@
+{
+  "assets": {
+    "angry": "den:entity/wolf/ember_angry",
+    "tame": "den:entity/wolf/ember_tame",
+    "wild": "den:entity/wolf/ember"
+  },
+  "baby_assets": {
+    "angry": "den:entity/wolf/ember_angry_baby",
+    "tame": "den:entity/wolf/ember_tame_baby",
+    "wild": "den:entity/wolf/ember_baby"
+  },
+  "spawn_conditions": [
+    {
+      "condition": {
+        "type": "minecraft:biome",
+        "biomes": "#minecraft:is_overworld"
+      },
+      "priority": 4
+    }
+  ]
+}

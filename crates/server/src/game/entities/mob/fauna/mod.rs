@@ -30,6 +30,7 @@ mod turtle_view;
 mod view;
 mod wolf;
 
+use calcite_data::SoundEvent;
 use calcite_nbt::{Compound, Tag};
 use calcite_random::RandomSource;
 
@@ -245,34 +246,34 @@ impl Fauna {
         }
     }
 
-    pub fn voice(&self, data: &SynchedData, baby: bool, voice: Voice) -> Option<u32> {
+    pub fn voice(&self, data: &SynchedData, baby: bool, voice: Voice) -> Option<SoundEvent> {
         match self {
             Fauna::Wolf(_) => wolf::voice(data, baby, voice),
-            Fauna::Bee(_) => bee::voice(voice),
-            Fauna::Turtle(_) => turtle::voice(baby, voice),
             Fauna::Cat(_) => cat::voice(data, baby, voice),
-            Fauna::Ocelot(_) => ocelot::voice(voice),
-            Fauna::Parrot(_) => parrot::voice(voice),
-            Fauna::Fox(_) => fox::voice(voice),
-            Fauna::PolarBear(_) => polar_bear::voice(baby, voice),
-            Fauna::Panda(_) => panda::voice(data, voice),
+            Fauna::Bee(_) => bee::voice(voice).map(SoundEvent::from),
+            Fauna::Turtle(_) => turtle::voice(baby, voice).map(SoundEvent::from),
+            Fauna::Ocelot(_) => ocelot::voice(voice).map(SoundEvent::from),
+            Fauna::Parrot(_) => parrot::voice(voice).map(SoundEvent::from),
+            Fauna::Fox(_) => fox::voice(voice).map(SoundEvent::from),
+            Fauna::PolarBear(_) => polar_bear::voice(baby, voice).map(SoundEvent::from),
+            Fauna::Panda(_) => panda::voice(data, voice).map(SoundEvent::from),
         }
     }
 
-    pub fn ambient_voice(&self, data: &SynchedData, random: &mut impl RandomSource, baby: bool, moment: &Ambience) -> Option<(u32, Option<f32>)> {
+    pub fn ambient_voice(&self, data: &SynchedData, random: &mut impl RandomSource, baby: bool, moment: &Ambience) -> Option<(SoundEvent, Option<f32>)> {
         if let Fauna::Fox(_) = self {
-            return Some(fox::ambient_voice(data, random, moment.dark, moment.alone));
+            let (sound, loud) = fox::ambient_voice(data, random, moment.dark, moment.alone);
+            return Some((sound.into(), loud));
         }
         let sound = match self {
             Fauna::Wolf(_) => wolf::ambient_voice(data, random, baby, moment.game_time),
-            Fauna::Bee(_) => None,
-            Fauna::Turtle(_) => turtle::ambient_voice(baby, moment.in_water, moment.on_ground),
             Fauna::Cat(cat) => cat::ambient_voice(data, random, baby, cat.animal.in_love > 0),
-            Fauna::Ocelot(_) => ocelot::voice(Voice::Ambient),
-            Fauna::Parrot(_) => moment.call,
-            Fauna::Fox(_) => None,
-            Fauna::PolarBear(_) => polar_bear::voice(baby, Voice::Ambient),
-            Fauna::Panda(_) => panda::voice(data, Voice::Ambient),
+            Fauna::Bee(_) | Fauna::Fox(_) => None,
+            Fauna::Turtle(_) => turtle::ambient_voice(baby, moment.in_water, moment.on_ground).map(SoundEvent::from),
+            Fauna::Ocelot(_) => ocelot::voice(Voice::Ambient).map(SoundEvent::from),
+            Fauna::Parrot(_) => moment.call.map(SoundEvent::from),
+            Fauna::PolarBear(_) => polar_bear::voice(baby, Voice::Ambient).map(SoundEvent::from),
+            Fauna::Panda(_) => panda::voice(data, Voice::Ambient).map(SoundEvent::from),
         };
         sound.map(|sound| (sound, None))
     }
@@ -282,7 +283,7 @@ impl Fauna {
             Fauna::Wolf(_) => wolf::VARIANTS.step_sound(data, baby),
             Fauna::Bee(_) => StepSound::Silent,
             Fauna::Cat(_) | Fauna::Ocelot(_) | Fauna::Fox(_) => StepSound::Block,
-            Fauna::Parrot(_) => parrot::voice(Voice::Step).map_or(StepSound::Block, |sound| StepSound::Fixed { sound, volume: parrot::STEP_VOLUME, pitch: 1.0 }),
+            Fauna::Parrot(_) => parrot::voice(Voice::Step).map_or(StepSound::Block, |sound| StepSound::Fixed { sound: sound.into(), volume: parrot::STEP_VOLUME, pitch: 1.0 }),
             Fauna::Turtle(_) => turtle::step_sound(baby),
             Fauna::PolarBear(_) => polar_bear::step_sound(),
             Fauna::Panda(_) => panda::step_sound(data),

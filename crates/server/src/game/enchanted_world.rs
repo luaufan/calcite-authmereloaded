@@ -89,7 +89,7 @@ impl Game {
 
     pub(super) fn place_member_disk(&mut self, level: usize, member: Member, (disk, enchantment_level): (&'static Disk, i32), position: [f64; 3]) {
         if let Some(source) = self.vibration_source_of(level, member) {
-            self.place_mob_disk(level, &DiskPlacement { disk, enchantment_level, position, source });
+            self.place_disk(level, member, &DiskPlacement { disk, enchantment_level, position, source });
         }
     }
 

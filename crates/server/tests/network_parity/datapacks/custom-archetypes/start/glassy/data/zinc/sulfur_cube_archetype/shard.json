@@ -1,0 +1,27 @@
+{
+  "attribute_modifiers": [],
+  "buoyant": false,
+  "items": "#zinc:panes",
+  "contact_damage": {
+    "amount": {
+      "type": "minecraft:trapezoid",
+      "min": 1.0,
+      "max": 5.0,
+      "plateau": 2.0
+    },
+    "attribute_to_source": true,
+    "damage_type": "minecraft:thorns"
+  },
+  "knockback_modifiers": {
+    "horizontal_power": 0.5,
+    "vertical_power": 0.5
+  },
+  "sound_settings": {
+    "hit_sound": {
+      "sound_id": "zinc:entity.cube.clink",
+      "range": 24.0
+    },
+    "push_sound_cooldown": 0.7,
+    "push_sound_impulse_threshold": 0.2
+  }
+}

@@ -47,7 +47,7 @@ pub enum Effect {
     Discard,
     Die,
     CubeStrike(i32),
-    SulfurContact(i32),
+    SulfurContact(i32, Vec<(calcite_data::ContactDamage, f32)>),
     Eject,
     Sound(Footstep, i32),
     HeldSound(Box<HeldStep>, i32),

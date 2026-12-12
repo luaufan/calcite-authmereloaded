@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "Custom sulfur cube archetypes, one overriding a vanilla archetype and one extending a vanilla tag",
+    "min_format": 121,
+    "max_format": 121
+  }
+}

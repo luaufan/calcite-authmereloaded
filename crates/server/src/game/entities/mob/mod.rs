@@ -193,7 +193,7 @@ pub use merging::{after_merge, before_merge};
 pub use hostile::cube_size;
 pub use hostile::is_wither;
 pub use hostile::{Aim, SkullShot, WitherBreak, boss_bar, boss_bar_added, boss_bar_name, renamed_boss_bar, killed_by_wither, make_invulnerable, normalize_direction, refresh_boss_name};
-pub use hostile::{SulfurPusher, apply_sulfur_content, sulfur_body_changed, fluid_jump_threshold, invulnerable_to_piercing_weapon, is_sulfur_cube, prime_sulfur, sulfur_can_explode, sulfur_contact_damages, sulfur_equip, sulfur_push_by_player, sulfur_swallowed};
+pub use hostile::{SulfurPusher, apply_sulfur_content, sulfur_body_changed, fluid_jump_threshold, invulnerable_to_piercing_weapon, is_sulfur_cube, prime_sulfur, sulfur_can_explode, sulfur_equip, sulfur_push_by_player, sulfur_swallowed};
 pub use hostile::{Shot, bind_vex, vex_owner, carried_block, is_breeze, dropped_skulls, drops_skulls, is_vex, never_freezes, set_carried_block, settle_bow_interval};
 pub use hostile::{WARDEN_VIBRATION_RADIUS, WardenAct, WardenSurroundings, is_warden, warden_emerging, warden_hear, warden_hidden, warden_wrath_of};
 pub use hostile::{

@@ -24,11 +24,12 @@ pub struct Pusher {
     pub riding: bool,
 }
 
-pub fn contact_damages(entity: &Entity) -> Vec<ContactDamage> {
-    sulfur(entity).map(|sulfur| sulfur.contact_damages.clone()).unwrap_or_default()
+pub fn contact_hits(entity: &mut Entity) -> Vec<(ContactDamage, f32)> {
+    let damages = sulfur(entity).map(|sulfur| sulfur.contact_damages.clone()).unwrap_or_default();
+    damages.into_iter().map(|damage| (damage, damage.amount.sample(&mut entity.random))).collect()
 }
 
-pub fn push_by_player(entity: &mut Entity, pusher: &Pusher, effects: &mut Vec<Effect>) -> Option<Vec<ContactDamage>> {
+pub fn push_by_player(entity: &mut Entity, pusher: &Pusher, effects: &mut Vec<Effect>) -> Option<Vec<(ContactDamage, f32)>> {
     if !swallowed(entity) {
         return None;
     }
@@ -61,5 +62,5 @@ pub fn push_by_player(entity: &mut Entity, pusher: &Pusher, effects: &mut Vec<Ef
     }
     let delta = &mut entity.body.delta;
     *delta = [delta[0] + velocity[0], delta[1] + velocity[1], delta[2] + velocity[2]];
-    Some(contact_damages(entity))
+    Some(contact_hits(entity))
 }

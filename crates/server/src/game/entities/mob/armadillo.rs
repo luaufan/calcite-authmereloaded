@@ -147,7 +147,7 @@ pub fn voice(shell: &Shell, voice: Voice) -> Option<u32> {
 }
 
 pub fn step_sound() -> StepSound {
-    StepSound::Fixed { sound: sound_id(STEP_SOUND), volume: STEP_VOLUME, pitch: STEP_PITCH }
+    StepSound::Fixed { sound: sound_id(STEP_SOUND).into(), volume: STEP_VOLUME, pitch: STEP_PITCH }
 }
 
 pub fn hurt_amount(shell: &Shell, amount: f32) -> f32 {

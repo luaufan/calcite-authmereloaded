@@ -60,7 +60,7 @@ impl Spider {
 
     pub fn step_sound(&self) -> StepSound {
         StepSound::Fixed {
-            sound: self.voice(Voice::Step).expect("spiders have a step sound"),
+            sound: self.voice(Voice::Step).expect("spiders have a step sound").into(),
             volume: STEP_VOLUME,
             pitch: STEP_PITCH,
         }

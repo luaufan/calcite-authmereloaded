@@ -220,5 +220,5 @@ pub fn sound_name(sound: PiglinSound) -> &'static str {
 }
 
 pub fn step_sound() -> StepSound {
-    StepSound::Fixed { sound: sound_id("minecraft:entity.piglin.step"), volume: STEP_VOLUME, pitch: STEP_PITCH }
+    StepSound::Fixed { sound: sound_id("minecraft:entity.piglin.step").into(), volume: STEP_VOLUME, pitch: STEP_PITCH }
 }

@@ -180,7 +180,7 @@ impl CopperGolem {
     }
 
     pub fn step_sound(data: &SynchedData) -> StepSound {
-        StepSound::Fixed { sound: sound_id(oxidation_sounds(weather_state(data)).step), volume: 1.0, pitch: 1.0 }
+        StepSound::Fixed { sound: sound_id(oxidation_sounds(weather_state(data)).step).into(), volume: 1.0, pitch: 1.0 }
     }
 
     pub fn save(&self, data: &SynchedData, put: &mut impl FnMut(&str, Tag)) {

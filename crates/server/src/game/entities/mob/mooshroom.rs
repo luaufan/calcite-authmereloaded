@@ -76,8 +76,8 @@ pub fn walk_target_value(level: &dyn crate::game::spawning::SpawnView, block: [i
     walk_target_on(level, block, MYCELIUM)
 }
 
-pub fn voice(baby: bool, voice: Voice) -> Option<u32> {
-    variant_sound(COW_SOUNDS, CLASSIC_SOUNDS, baby, voice.key()).map(sound_id)
+pub fn voice(baby: bool, voice: Voice) -> Option<calcite_data::SoundEvent> {
+    variant_sound(COW_SOUNDS, CLASSIC_SOUNDS, baby, voice.key())
 }
 
 pub fn step_sound(baby: bool) -> StepSound {

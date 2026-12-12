@@ -1,5 +1,5 @@
 use calcite_data::{BlockState, Direction, WallTest};
-use calcite_physics::{Aabb, SupportType, block_collision_shape};
+use calcite_physics::{Aabb, CollisionContext, SupportType, VoxelShape, block_collision_shape, outline_shape};
 
 use super::{ShapeClass, UPDATE_SHAPE_ORDER, shape_classes};
 use crate::feature::blocks::{property, tag, with, with_flag};
@@ -11,6 +11,7 @@ const TALL: &str = "tall";
 const SIDES: [Direction; 4] = [Direction::North, Direction::East, Direction::South, Direction::West];
 const FACE_DEPTH: f64 = 1.0e-7;
 const PIXEL: f64 = 1.0 / 16.0;
+const WALL_SIDE_SHAPE_OVERRIDE: &str = "minecraft:wall_side_shape_override";
 
 pub(super) fn update_shape<L: LevelReader + ?Sized>(
     level: &L,
@@ -106,10 +107,16 @@ fn wall_test_area(test: WallTest) -> [[f64; 2]; 2] {
 }
 
 fn covers<L: LevelReader + ?Sized>(level: &L, above: BlockState, pos: [i32; 3], test: WallTest) -> bool {
+    if tag(WALL_SIDE_SHAPE_OVERRIDE).contains(above.block()) {
+        return face_covers(&outline_shape(above, &Blocks(level), pos, &CollisionContext::empty()), test);
+    }
     if !above.has_dynamic_shape() {
         return above.covers_wall_test(test);
     }
-    let shape = block_collision_shape(above, &Blocks(level), pos);
+    face_covers(&block_collision_shape(above, &Blocks(level), pos), test)
+}
+
+fn face_covers(shape: &VoxelShape, test: WallTest) -> bool {
     let face: Vec<Aabb> = shape.boxes().filter(|area| area.min[1] <= FACE_DEPTH && area.max[1] > FACE_DEPTH).collect();
     let [xs, zs] = wall_test_area(test);
     let cuts = |axis: usize, [low, high]: [f64; 2]| {

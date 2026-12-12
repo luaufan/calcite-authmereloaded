@@ -74,5 +74,5 @@ pub fn voice(voice: Voice) -> Option<u32> {
 }
 
 pub fn step_sound() -> StepSound {
-    StepSound::Fixed { sound: sound_id("minecraft:entity.piglin_brute.step"), volume: STEP_VOLUME, pitch: STEP_PITCH }
+    StepSound::Fixed { sound: sound_id("minecraft:entity.piglin_brute.step").into(), volume: STEP_VOLUME, pitch: STEP_PITCH }
 }

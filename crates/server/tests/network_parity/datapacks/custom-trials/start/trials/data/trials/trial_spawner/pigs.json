@@ -1,0 +1,36 @@
+{
+  "total_mobs": 2.0,
+  "simultaneous_mobs": 1.0,
+  "total_mobs_added_per_player": 0.0,
+  "simultaneous_mobs_added_per_player": 0.0,
+  "ticks_between_spawn": 20,
+  "spawn_potentials": [
+    {
+      "data": {
+        "entity": {
+          "id": "minecraft:pig",
+          "Pos": [
+            0.5,
+            -60.0,
+            7.5
+          ],
+          "UUID": [
+            5,
+            5,
+            5,
+            1
+          ],
+          "NoAI": true,
+          "Silent": true
+        }
+      },
+      "weight": 1
+    }
+  ],
+  "loot_tables_to_eject": [
+    {
+      "data": "minecraft:blocks/dirt",
+      "weight": 1
+    }
+  ]
+}

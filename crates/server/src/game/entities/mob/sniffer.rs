@@ -114,7 +114,7 @@ pub fn voice(data: &SynchedData, voice: Voice) -> Option<u32> {
 }
 
 pub fn step_sound() -> StepSound {
-    StepSound::Fixed { sound: sound_id(STEP_SOUND), volume: STEP_VOLUME, pitch: PITCH }
+    StepSound::Fixed { sound: sound_id(STEP_SOUND).into(), volume: STEP_VOLUME, pitch: PITCH }
 }
 
 pub fn eat_sound() -> u32 {

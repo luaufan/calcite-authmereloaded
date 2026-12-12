@@ -203,7 +203,7 @@ impl Zombie {
 
     pub fn step_sound(&self) -> StepSound {
         StepSound::Fixed {
-            sound: self.voice(Voice::Step, false).expect("zombies have a step sound"),
+            sound: self.voice(Voice::Step, false).expect("zombies have a step sound").into(),
             volume: STEP_VOLUME,
             pitch: STEP_PITCH,
         }

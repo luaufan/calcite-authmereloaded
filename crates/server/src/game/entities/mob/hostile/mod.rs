@@ -104,7 +104,7 @@ pub use sulfur_fuse::{can_explode as sulfur_can_explode, invulnerable_to_piercin
 pub use sulfur::set_from_bucket as set_sulfur_from_bucket;
 pub use sulfur_hurt::hurt as sulfur_hurt;
 pub use sulfur_knockback::knock_back as sulfur_knock_back;
-pub use sulfur_push::{Pusher as SulfurPusher, contact_damages as sulfur_contact_damages, push_by_player as sulfur_push_by_player};
+pub use sulfur_push::{Pusher as SulfurPusher, contact_hits as sulfur_contact_hits, push_by_player as sulfur_push_by_player};
 pub use sulfur_locations::{body_changed as sulfur_body_changed, changed_block as sulfur_changed_block};
 pub use sulfur_life::{follow_age as follow_sulfur_age, follow_body as follow_sulfur_body, float_in_fluid as sulfur_float_in_fluid, is_sulfur, is_sulfur_cube, persists as sulfur_persists, sulfur_of_mut, swallowed as sulfur_swallowed};
 pub use vex::{Vex, bind as bind_vex, finalize as finalize_vex, is_vex, owner as vex_owner, tick_end as vex_tick_end, tick_start as vex_tick_start};

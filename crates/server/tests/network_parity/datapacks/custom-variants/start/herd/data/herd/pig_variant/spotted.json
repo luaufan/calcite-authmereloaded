@@ -1,0 +1,13 @@
+{
+  "asset_id": "herd:entity/pig/spotted",
+  "baby_asset_id": "herd:entity/pig/spotted_baby",
+  "spawn_conditions": [
+    {
+      "condition": {
+        "type": "minecraft:biome",
+        "biomes": "minecraft:plains"
+      },
+      "priority": 2
+    }
+  ]
+}

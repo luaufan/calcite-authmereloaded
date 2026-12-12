@@ -121,7 +121,7 @@ pub fn voice(mob: &MobState, voice: Voice) -> Option<u32> {
 }
 
 pub fn step_sound(in_lava: bool) -> StepSound {
-    StepSound::Fixed { sound: sound_id(if in_lava { STEP_LAVA } else { STEP }), volume: STEP_VOLUME, pitch: STEP_PITCH }
+    StepSound::Fixed { sound: sound_id(if in_lava { STEP_LAVA } else { STEP }).into(), volume: STEP_VOLUME, pitch: STEP_PITCH }
 }
 
 pub fn walk_target_value(level: &dyn SpawnView, block: [i32; 3]) -> f32 {

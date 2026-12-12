@@ -1,0 +1,12 @@
+{
+  "asset_id": "deep:entity/nautilus/rotten",
+  "spawn_conditions": [
+    {
+      "condition": {
+        "type": "minecraft:biome",
+        "biomes": "minecraft:plains"
+      },
+      "priority": 2
+    }
+  ]
+}

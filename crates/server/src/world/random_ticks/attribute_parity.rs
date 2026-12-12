@@ -90,8 +90,8 @@ fn encoded(value: &EnvValue) -> Tag {
             if rule.destroy_on_leave {
                 entries.push(("destroy_on_leave", Tag::Byte(1)));
             }
-            if let Some(key) = rule.error_message {
-                entries.push(("error_message", compound(vec![("translate", Tag::String(key.to_owned()))])));
+            if let Some(message) = rule.error_message {
+                entries.push(("error_message", message.clone()));
             }
             compound(entries)
         }

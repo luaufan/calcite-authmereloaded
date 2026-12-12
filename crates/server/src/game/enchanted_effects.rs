@@ -285,6 +285,9 @@ impl Game {
             EntityEffect::Sound { sounds, volume, pitch } => self.play_enchanted_sound(level, target, (sounds, *volume, *pitch), (enchantment_level, at)),
             EntityEffect::Explode(blasting) => self.explode_enchanted(level, (blasting, enchantment_level), target, at),
             EntityEffect::ReplaceDisk { radius, height, replacement } => {
+                if self.mob_may_not_grief(level, target.member) {
+                    return;
+                }
                 let positions = disk_positions((radius, height), replacement.offset, enchantment_level, at);
                 self.replace_blocks(level, target.member, replacement, &positions);
             }

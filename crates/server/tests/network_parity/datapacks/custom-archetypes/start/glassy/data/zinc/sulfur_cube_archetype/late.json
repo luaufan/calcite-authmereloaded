@@ -1,0 +1,21 @@
+{
+  "attribute_modifiers": [
+    {
+      "amount": 0.1,
+      "attribute": "minecraft:knockback_resistance",
+      "id": "zinc:late_resist",
+      "operation": "add_value"
+    }
+  ],
+  "buoyant": false,
+  "items": "minecraft:oak_planks",
+  "knockback_modifiers": {
+    "horizontal_power": 1.5,
+    "vertical_power": 0.1
+  },
+  "sound_settings": {
+    "hit_sound": "minecraft:block.bell.use",
+    "push_sound_cooldown": 0.7,
+    "push_sound_impulse_threshold": 0.2
+  }
+}

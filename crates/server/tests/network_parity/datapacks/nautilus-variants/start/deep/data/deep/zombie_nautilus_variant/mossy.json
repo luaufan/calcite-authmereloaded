@@ -1,0 +1,13 @@
+{
+  "asset_id": "deep:entity/nautilus/mossy",
+  "model": "warm",
+  "spawn_conditions": [
+    {
+      "condition": {
+        "type": "minecraft:biome",
+        "biomes": "minecraft:plains"
+      },
+      "priority": 2
+    }
+  ]
+}

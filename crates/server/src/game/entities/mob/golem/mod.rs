@@ -111,7 +111,7 @@ impl Golem {
     pub fn step_sound(&self, data: &SynchedData) -> StepSound {
         match self {
             Golem::Copper(_) => CopperGolem::step_sound(data),
-            Golem::Iron(_) => StepSound::Fixed { sound: sound_id("minecraft:entity.iron_golem.step"), volume: 1.0, pitch: 1.0 },
+            Golem::Iron(_) => StepSound::Fixed { sound: sound_id("minecraft:entity.iron_golem.step").into(), volume: 1.0, pitch: 1.0 },
             Golem::Snow => StepSound::Block,
             Golem::Shulker(_) => StepSound::Silent,
         }

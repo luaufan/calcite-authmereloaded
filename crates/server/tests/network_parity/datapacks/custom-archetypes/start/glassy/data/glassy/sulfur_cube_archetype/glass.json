@@ -1,0 +1,39 @@
+{
+  "attribute_modifiers": [
+    {
+      "amount": 0.5,
+      "attribute": "minecraft:bounciness",
+      "id": "glassy:glass_bounce",
+      "operation": "add_value"
+    },
+    {
+      "amount": -0.5,
+      "attribute": "minecraft:knockback_resistance",
+      "id": "glassy:glass_resist",
+      "operation": "add_value"
+    },
+    {
+      "amount": -0.25,
+      "attribute": "minecraft:friction_modifier",
+      "id": "glassy:glass_slide",
+      "operation": "add_multiplied_total"
+    }
+  ],
+  "buoyant": true,
+  "items": "minecraft:glass",
+  "contact_damage": {
+    "amount": 2.0,
+    "attribute_to_source": false,
+    "damage_type": "minecraft:cactus"
+  },
+  "knockback_modifiers": {
+    "horizontal_power": 0.9,
+    "vertical_power": 0.3
+  },
+  "sound_settings": {
+    "hit_sound": "minecraft:block.glass.hit",
+    "push_sound": "minecraft:block.glass.step",
+    "push_sound_cooldown": 1.0,
+    "push_sound_impulse_threshold": 0.2
+  }
+}

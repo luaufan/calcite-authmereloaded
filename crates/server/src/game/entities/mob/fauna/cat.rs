@@ -11,7 +11,7 @@ use calcite_random::RandomSource;
 use super::super::{MobState, mob_mut};
 use super::super::ageable::{Animal, in_item_tag};
 use super::super::variants::Variants;
-use super::super::voice::{Voice, sound_id};
+use super::super::voice::Voice;
 use super::feline::Feline;
 use super::pet::{Pet, is_tame, set_tame_flag};
 use crate::game::entities::data::SynchedData;
@@ -129,28 +129,28 @@ pub fn relaxed_value(relaxed: bool) -> (u8, EntityValue) {
     (CAT_RELAX_STATE_ONE, EntityValue::Bool(relaxed))
 }
 
-fn sound(data: &SynchedData, baby: bool, key: &str) -> Option<u32> {
+fn sound(data: &SynchedData, baby: bool, key: &str) -> Option<calcite_data::SoundEvent> {
     let variant = VARIANTS.sound_variant(data)?;
-    calcite_data::variant_sound(VARIANTS.sound_registry, variant, baby, key).map(sound_id)
+    calcite_data::variant_sound(VARIANTS.sound_registry, variant, baby, key)
 }
 
-pub fn eat_sound(data: &SynchedData, baby: bool) -> Option<u32> {
+pub fn eat_sound(data: &SynchedData, baby: bool) -> Option<calcite_data::SoundEvent> {
     sound(data, baby, Voice::Eat.key())
 }
 
-pub fn hiss_sound(data: &SynchedData, baby: bool) -> Option<u32> {
+pub fn hiss_sound(data: &SynchedData, baby: bool) -> Option<calcite_data::SoundEvent> {
     sound(data, baby, "hiss_sound")
 }
 
-pub fn purr_sound(data: &SynchedData, baby: bool) -> Option<u32> {
+pub fn purr_sound(data: &SynchedData, baby: bool) -> Option<calcite_data::SoundEvent> {
     sound(data, baby, "purr_sound")
 }
 
-pub fn beg_sound(data: &SynchedData, baby: bool) -> Option<u32> {
+pub fn beg_sound(data: &SynchedData, baby: bool) -> Option<calcite_data::SoundEvent> {
     sound(data, baby, "beg_for_food_sound")
 }
 
-pub fn ambient_voice(data: &SynchedData, random: &mut impl RandomSource, baby: bool, in_love: bool) -> Option<u32> {
+pub fn ambient_voice(data: &SynchedData, random: &mut impl RandomSource, baby: bool, in_love: bool) -> Option<calcite_data::SoundEvent> {
     let key = if !is_tame(data) {
         "stray_ambient_sound"
     } else if in_love {
@@ -163,7 +163,7 @@ pub fn ambient_voice(data: &SynchedData, random: &mut impl RandomSource, baby: b
     sound(data, baby, key)
 }
 
-pub fn voice(data: &SynchedData, baby: bool, voice: Voice) -> Option<u32> {
+pub fn voice(data: &SynchedData, baby: bool, voice: Voice) -> Option<calcite_data::SoundEvent> {
     match voice {
         Voice::Hurt | Voice::Death => VARIANTS.voice(data, baby, voice),
         Voice::Ambient | Voice::Eat | Voice::Step => None,

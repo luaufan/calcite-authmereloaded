@@ -253,6 +253,10 @@ pub fn use_duration(stack: &ItemStack) -> i32 {
 }
 
 impl PlayListener {
+    pub fn is_item_on_cooldown(&self, stack: &ItemStack) -> bool {
+        self.item_use.is_on_cooldown(stack)
+    }
+
     pub(super) fn use_item_in_hand(&mut self, slot: EquipmentSlot, origin: &mut UseOrigin) -> UseResult {
         if self.game_mode == SPECTATOR {
             return UseResult::Pass;

@@ -42,6 +42,9 @@ impl Game {
             }
             return;
         }
+        if player.is_item_on_cooldown(&player.held_in(request.hand)) {
+            return;
+        }
         if !matches!(entity.behavior, Behavior::Mob(_) | Behavior::Knot(_) | Behavior::Frame(_) | Behavior::Boat(_) | Behavior::Minecart(_) | Behavior::Cushion(_) | Behavior::Interaction(_))
         {
             return;
@@ -212,6 +215,7 @@ impl Game {
         if !within_border(&self.shared.world.levels[level].border, block)
             || !player.within_interaction_range(&other.bounding_box(&self.shared), eye, INTERACT_BUFFER)
             || player.is_spectator()
+            || player.is_item_on_cooldown(&player.held_in(request.hand))
         {
             return;
         }

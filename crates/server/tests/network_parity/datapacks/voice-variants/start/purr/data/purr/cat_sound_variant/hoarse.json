@@ -1,0 +1,13 @@
+{
+  "adult_sounds": {
+    "hurt_sound": {
+      "sound_id": "purr:entity.cat.hoarse_hurt"
+    },
+    "death_sound": "minecraft:block.anvil.land",
+    "eat_sound": {
+      "sound_id": "purr:entity.cat.crunch",
+      "range": 12.0
+    }
+  },
+  "baby_sounds": {}
+}

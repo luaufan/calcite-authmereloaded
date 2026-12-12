@@ -250,7 +250,7 @@ pub fn milk_sound(data: &SynchedData) -> &'static str {
 }
 
 pub fn step_sound() -> StepSound {
-    StepSound::Fixed { sound: sound_id(STEP_SOUND), volume: STEP_VOLUME, pitch: STEP_PITCH }
+    StepSound::Fixed { sound: sound_id(STEP_SOUND).into(), volume: STEP_VOLUME, pitch: STEP_PITCH }
 }
 
 

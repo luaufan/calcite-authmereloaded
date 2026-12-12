@@ -1,4 +1,7 @@
+use calcite_nbt::Tag;
+
 use crate::BlockState;
+use crate::environment::same_tags;
 use crate::tag_flags;
 
 const RESPAWN_FREE: u32 = 1 << 20;
@@ -32,13 +35,27 @@ impl BedTime {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct BedBehavior {
     pub can_sleep: BedTime,
     pub can_set_spawn: BedTime,
     pub destroy_on_use: bool,
     pub destroy_on_leave: bool,
-    pub error_message: Option<&'static str>,
+    pub error_message: Option<&'static Tag>,
+}
+
+impl BedBehavior {
+    pub fn same(&self, other: &BedBehavior) -> bool {
+        let same_message = match (self.error_message, other.error_message) {
+            (Some(left), Some(right)) => same_tags(left, right),
+            (left, right) => left.is_none() && right.is_none(),
+        };
+        self.can_sleep == other.can_sleep
+            && self.can_set_spawn == other.can_set_spawn
+            && self.destroy_on_use == other.destroy_on_use
+            && self.destroy_on_leave == other.destroy_on_leave
+            && same_message
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

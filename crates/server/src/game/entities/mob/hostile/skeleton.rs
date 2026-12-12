@@ -141,7 +141,7 @@ impl Skeleton {
     }
 
     pub fn step_sound(&self) -> StepSound {
-        StepSound::Fixed { sound: self.voice(Voice::Step).expect("skeletons have a step sound"), volume: STEP_VOLUME, pitch: STEP_PITCH }
+        StepSound::Fixed { sound: self.voice(Voice::Step).expect("skeletons have a step sound").into(), volume: STEP_VOLUME, pitch: STEP_PITCH }
     }
 
     pub fn bow_interval(&self, difficulty: u8) -> i32 {

@@ -1,0 +1,17 @@
+{
+  "wants": {
+    "id": "minecraft:emerald"
+  },
+  "gives": {
+    "id": "minecraft:stone"
+  },
+  "given_item_modifier": {
+    "type": "minecraft:filtered",
+    "item_filter": {
+      "items": "minecraft:dirt"
+    },
+    "on_fail": {
+      "type": "minecraft:discard"
+    }
+  }
+}

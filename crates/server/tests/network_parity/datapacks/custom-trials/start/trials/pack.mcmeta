@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "A custom trial spawner config and an override of a vanilla one",
+    "min_format": 121,
+    "max_format": 121
+  }
+}

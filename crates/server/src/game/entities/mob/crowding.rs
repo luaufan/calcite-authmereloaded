@@ -39,8 +39,11 @@ pub fn push_entities(entity: &mut Entity, crowd: &Crowd, players: &[PlayerGlimps
     }
     let Shoves { on_targets, on_pusher: on_self } = shoves(&crowd.entity(entity), &pushed);
     effects.extend(on_targets.into_iter().map(|(target, impulse)| Effect::Pushed(target, impulse)));
-    if !super::hostile::sulfur_contact_damages(entity).is_empty() {
-        effects.extend(pushed.iter().map(|other| Effect::SulfurContact(other.id)));
+    for other in &pushed {
+        let hits = super::hostile::sulfur_contact_hits(entity);
+        if !hits.is_empty() {
+            effects.push(Effect::SulfurContact(other.id, hits));
+        }
     }
     for impulse in on_self {
         entity.push(impulse);

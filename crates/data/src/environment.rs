@@ -72,7 +72,7 @@ fn java_float_bits(value: f32) -> u32 {
     if value.is_nan() { f32::NAN.to_bits() } else { value.to_bits() }
 }
 
-fn same_tags(left: &Tag, right: &Tag) -> bool {
+pub(crate) fn same_tags(left: &Tag, right: &Tag) -> bool {
     left.to_string() == right.to_string()
 }
 
@@ -143,7 +143,7 @@ impl EnvValue {
             (EnvValue::TriState(a), EnvValue::TriState(b)) => a == b,
             (EnvValue::MoonPhase(a), EnvValue::MoonPhase(b)) => a == b,
             (EnvValue::Activity(a), EnvValue::Activity(b)) => a == b,
-            (EnvValue::BedRule(a), EnvValue::BedRule(b)) => a == b,
+            (EnvValue::BedRule(a), EnvValue::BedRule(b)) => a.same(b),
             (EnvValue::Spawns(a), EnvValue::Spawns(b)) => a == b,
             (EnvValue::Particles(a), EnvValue::Particles(b)) => {
                 a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| same_tags(&x.0, &y.0) && same_floats(&[x.1], &[y.1]))

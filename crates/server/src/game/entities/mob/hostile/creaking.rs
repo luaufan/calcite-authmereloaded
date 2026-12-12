@@ -106,7 +106,7 @@ pub fn load_home(mob: &mut MobState, tag: &Compound, data: &mut SynchedData) {
 }
 
 pub fn step_sound() -> StepSound {
-    StepSound::Fixed { sound: sound_id("minecraft:entity.creaking.step"), volume: STEP_VOLUME, pitch: STEP_PITCH }
+    StepSound::Fixed { sound: sound_id("minecraft:entity.creaking.step").into(), volume: STEP_VOLUME, pitch: STEP_PITCH }
 }
 
 pub fn walk_target_value(_: &dyn crate::game::spawning::SpawnView, _: [i32; 3]) -> f32 {

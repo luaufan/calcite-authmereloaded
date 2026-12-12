@@ -1,6 +1,7 @@
 use crate::outbox::Outbox;
 use calcite_data::damage_type_ids::BAD_RESPAWN_POINT;
 use calcite_data::{BedBehavior, BedRule, BlockState};
+use calcite_nbt::Tag;
 use calcite_protocol::play;
 use calcite_worldgen::feature::LevelReader;
 
@@ -61,8 +62,12 @@ pub fn rest_area([x, y, z]: Pos) -> Aabb {
     Aabb::new(center, center).inflate([REST_HORIZONTAL, REST_VERTICAL, REST_HORIZONTAL])
 }
 
-fn overlay(commands: &Outbox, key: &str) {
-    send(commands, play::system_chat(&compound(vec![("translate", text(key))]), true));
+fn translated(key: &str) -> Tag {
+    compound(vec![("translate", text(key))])
+}
+
+fn overlay(commands: &Outbox, message: &Tag) {
+    send(commands, play::system_chat(message, true));
 }
 
 impl PlayListener {
@@ -126,13 +131,13 @@ impl PlayListener {
         if is_occupied(state) {
             match nearby.bed_villagers.iter().find(|(_, area)| area.intersects(&Aabb::of_block(pos))) {
                 Some(&(villager, _)) => nearby.kicked = Some(villager),
-                None => overlay(commands, OCCUPIED),
+                None => overlay(commands, &translated(OCCUPIED)),
             }
             return Used::Success { to_self: true };
         }
         let bed = Bed { state, pos, kind, behavior };
         if let Err(Some(message)) = self.try_sleep(&bed, nearby, commands, shared, scores) {
-            overlay(commands, message);
+            overlay(commands, &message);
         }
         Used::Success { to_self: true }
     }
@@ -144,7 +149,7 @@ impl PlayListener {
         commands: &Outbox,
         shared: &mut Shared,
         scores: &mut Scores,
-    ) -> Result<(), Option<&'static str>> {
+    ) -> Result<(), Option<Tag>> {
         if self.is_sleeping() || !self.is_alive() {
             return Err(None);
         }
@@ -155,11 +160,11 @@ impl PlayListener {
         let can_set_spawn = bed.behavior.can_set_spawn.holds(dark);
         let foot = bed_facing(bed.state).opposite().relative(pos);
         if !self.reaches_bed(pos) && !self.reaches_bed(foot) {
-            return Err(Some(TOO_FAR_AWAY));
+            return Err(Some(translated(TOO_FAR_AWAY)));
         }
         let above = |[x, y, z]: Pos| level.suffocating(level.block([x, y + 1, z]), [x, y + 1, z]);
         if above(pos) || above(foot) {
-            return Err(Some(OBSTRUCTED));
+            return Err(Some(translated(OBSTRUCTED)));
         }
         if can_set_spawn {
             let spawn = respawn_data(level.name.clone(), pos, self.rotation());
@@ -170,11 +175,11 @@ impl PlayListener {
             self.set_respawn(&spawn, false);
         }
         if !can_sleep {
-            return Err(bed.behavior.error_message);
+            return Err(bed.behavior.error_message.cloned());
         }
         let area = rest_area(pos);
         if self.game_mode != CREATIVE && nearby.monsters.iter().any(|monster| monster.intersects(&area)) {
-            return Err(Some(NOT_SAFE));
+            return Err(Some(translated(NOT_SAFE)));
         }
         let rest = BedRest { pos, kind: bed.kind, sets_spawn: can_set_spawn };
         let level = &shared.world.levels[self.level];
@@ -199,7 +204,7 @@ impl PlayListener {
             }
         }
         if !can_sleep_through_nights(&shared.world.rules) {
-            overlay(commands, NOT_POSSIBLE);
+            overlay(commands, &translated(NOT_POSSIBLE));
         }
         if let Some(packet) = dormitory.update(commands, self.is_sleeping(), &shared.world.rules) {
             self.signal(Signal::Roommates(packet));

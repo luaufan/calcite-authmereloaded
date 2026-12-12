@@ -137,7 +137,7 @@ pub fn voice(voice: Voice) -> Option<u32> {
 }
 
 pub fn step_sound() -> StepSound {
-    StepSound::Fixed { sound: sound_id(STEP), volume: STEP_VOLUME, pitch: STEP_PITCH }
+    StepSound::Fixed { sound: sound_id(STEP).into(), volume: STEP_VOLUME, pitch: STEP_PITCH }
 }
 
 pub fn save(data: &SynchedData, put: &mut impl FnMut(&str, Tag)) {

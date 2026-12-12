@@ -179,7 +179,7 @@ pub fn voice(data: &SynchedData, voice: Voice) -> Option<u32> {
 }
 
 pub fn step_sound(data: &SynchedData) -> StepSound {
-    voice(data, Voice::Step).map_or(StepSound::Block, |sound| StepSound::Fixed { sound, volume: STEP_VOLUME, pitch: 1.0 })
+    voice(data, Voice::Step).map_or(StepSound::Block, |sound| StepSound::Fixed { sound: sound.into(), volume: STEP_VOLUME, pitch: 1.0 })
 }
 
 pub fn register_goals(mob: &mut MobState) {

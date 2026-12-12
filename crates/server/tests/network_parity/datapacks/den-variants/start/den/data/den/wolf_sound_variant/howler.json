@@ -1,0 +1,11 @@
+{
+  "adult_sounds": {
+    "ambient_sound": "minecraft:entity.wolf.ambient",
+    "hurt_sound": {
+      "sound_id": "den:entity.wolf.howler_hurt"
+    },
+    "death_sound": "minecraft:entity.wolf.death",
+    "step_sound": "minecraft:entity.wolf.step"
+  },
+  "baby_sounds": {}
+}

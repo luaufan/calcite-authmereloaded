@@ -112,7 +112,7 @@ pub fn ambient_voice(baby: bool, in_water: bool, on_ground: bool) -> Option<u32>
 
 pub fn step_sound(baby: bool) -> StepSound {
     let name = if baby { "minecraft:entity.turtle.shamble_baby" } else { "minecraft:entity.turtle.shamble" };
-    StepSound::Fixed { sound: sound_id(name), volume: STEP_VOLUME, pitch: 1.0 }
+    StepSound::Fixed { sound: sound_id(name).into(), volume: STEP_VOLUME, pitch: 1.0 }
 }
 
 pub fn is_sand(level: &dyn SpawnView, block: [i32; 3]) -> bool {

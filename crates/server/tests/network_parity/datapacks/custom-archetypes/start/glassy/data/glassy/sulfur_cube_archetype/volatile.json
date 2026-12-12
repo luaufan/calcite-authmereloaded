@@ -1,0 +1,20 @@
+{
+  "attribute_modifiers": [],
+  "buoyant": false,
+  "items": [
+    "minecraft:glowstone"
+  ],
+  "explosion": {
+    "power": 2,
+    "causes_fire": true,
+    "fuse": 7
+  },
+  "knockback_modifiers": {
+    "horizontal_power": 0.4125,
+    "vertical_power": 0.1
+  },
+  "sound_settings": {
+    "push_sound_cooldown": 0.7,
+    "push_sound_impulse_threshold": 0.2
+  }
+}

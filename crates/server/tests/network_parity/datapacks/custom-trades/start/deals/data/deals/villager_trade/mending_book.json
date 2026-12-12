@@ -1,0 +1,18 @@
+{
+  "wants": {
+    "id": "minecraft:emerald",
+    "count": 1
+  },
+  "gives": {
+    "id": "minecraft:enchanted_book"
+  },
+  "given_item_modifier": {
+    "type": "minecraft:enchant_randomly",
+    "include_additional_cost_component": true,
+    "only_compatible": false,
+    "options": "minecraft:mending"
+  },
+  "double_trade_price_enchantments": "minecraft:mending",
+  "max_uses": 2,
+  "xp": 0
+}

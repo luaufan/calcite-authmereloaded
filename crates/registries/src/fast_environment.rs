@@ -29,22 +29,13 @@ fn bed_time(value: &Value) -> BedTime {
     }
 }
 
-fn message_key(message: &Tag) -> &'static str {
-    let text = match message {
-        Tag::String(text) => text.clone(),
-        Tag::Compound(compound) => compound.string("translate").or_else(|| compound.string("text")).unwrap_or_default().to_owned(),
-        _ => String::new(),
-    };
-    text.leak()
-}
-
 fn bed(rule: &Value) -> BedBehavior {
     BedBehavior {
         can_sleep: bed_time(rule.at(0)),
         can_set_spawn: bed_time(rule.at(1)),
         destroy_on_use: rule.at(2).boolean(),
         destroy_on_leave: rule.at(3).boolean(),
-        error_message: rule.field(4).map(|message| message_key(message.nbt())),
+        error_message: rule.field(4).map(|message| &*Box::leak(Box::new(message.nbt().clone()))),
     }
 }
 

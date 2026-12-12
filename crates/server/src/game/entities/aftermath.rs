@@ -108,7 +108,7 @@ impl Game {
                     self.remove_killed(level, id);
                 }
                 Effect::CubeStrike(cube) => self.cube_strike(level, cube, Member::Entity(id)),
-                Effect::SulfurContact(target) => self.sulfur_contact_member(level, id, target),
+                Effect::SulfurContact(target, hits) => self.sulfur_contact_member(level, id, target, hits),
                 Effect::Eject => self.eject_passengers(level, id),
                 Effect::Loot(mut loot) => {
                     self.complete_own_facts(level, id, &mut loot.this);
@@ -379,7 +379,7 @@ impl Game {
                 Effect::Pushed(target, impulse) => self.push_member(level, target, impulse),
                 Effect::Pull(target, delta) => self.pull_member(level, target, delta),
                 Effect::HurtByPlayer(player, hurt) => self.hurt_by_player(player, &hurt, crate::game::commands::Target::Entity(level, id)),
-                Effect::Disk(placement) => self.place_mob_disk(level, &placement),
+                Effect::Disk(placement) => self.place_disk(level, Member::Entity(id), &placement),
                 Effect::Enchanted(effect, enchantment_level, slot) => self.run_located_effect(level, Member::Entity(id), (effect, enchantment_level), slot),
                 Effect::ChangedBlock => self.mob_changed_block(level, id),
                 Effect::CrackIce(pos) => {

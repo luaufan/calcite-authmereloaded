@@ -85,5 +85,5 @@ pub fn voice(baby: bool, voice: Voice) -> Option<u32> {
 }
 
 pub fn step_sound() -> StepSound {
-    voice(false, Voice::Step).map_or(StepSound::Block, |sound| StepSound::Fixed { sound, volume: STEP_VOLUME, pitch: 1.0 })
+    voice(false, Voice::Step).map_or(StepSound::Block, |sound| StepSound::Fixed { sound: sound.into(), volume: STEP_VOLUME, pitch: 1.0 })
 }

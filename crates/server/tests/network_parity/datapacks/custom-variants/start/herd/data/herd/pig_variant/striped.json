@@ -1,0 +1,10 @@
+{
+  "asset_id": "herd:entity/pig/striped",
+  "baby_asset_id": "herd:entity/pig/striped_baby",
+  "model": "cold",
+  "spawn_conditions": [
+    {
+      "priority": 2
+    }
+  ]
+}

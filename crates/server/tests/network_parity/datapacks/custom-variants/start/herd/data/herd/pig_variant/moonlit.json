@@ -1,0 +1,15 @@
+{
+  "asset_id": "herd:entity/pig/moonlit",
+  "baby_asset_id": "herd:entity/pig/moonlit_baby",
+  "spawn_conditions": [
+    {
+      "condition": {
+        "type": "minecraft:moon_brightness",
+        "range": {
+          "min": 2.0
+        }
+      },
+      "priority": 5
+    }
+  ]
+}

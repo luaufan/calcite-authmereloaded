@@ -1,0 +1,29 @@
+{
+  "attribute_modifiers": [
+    {
+      "amount": 0.3,
+      "attribute": "minecraft:bounciness",
+      "id": "minecraft:light_add_bounciness",
+      "operation": "add_value"
+    },
+    {
+      "amount": 0.5,
+      "attribute": "minecraft:scale",
+      "id": "glassy:light_scale",
+      "operation": "add_multiplied_base"
+    }
+  ],
+  "buoyant": false,
+  "items": "#minecraft:sulfur_cube_archetype/light",
+  "knockback_modifiers": {
+    "horizontal_power": 0.8,
+    "vertical_power": 0.4
+  },
+  "sound_settings": {
+    "hit_sound": {
+      "sound_id": "glassy:entity.cube.thud"
+    },
+    "push_sound_cooldown": 0.7,
+    "push_sound_impulse_threshold": 0.2
+  }
+}

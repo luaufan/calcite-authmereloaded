@@ -47,6 +47,17 @@ pub fn bounds(value: &Value) -> (f32, f32) {
     }
 }
 
+pub fn sampled(value: &Value) -> calcite_data::FloatProvider {
+    let (kind, body) = value.case();
+    let float = |index: usize| body.at(index).float();
+    match kind {
+        CONSTANT => calcite_data::FloatProvider::Constant(float(0)),
+        UNIFORM => calcite_data::FloatProvider::Uniform(float(0), float(1)),
+        CLAMPED_NORMAL => calcite_data::FloatProvider::ClampedNormal { mean: float(0), deviation: float(1), min: float(2), max: float(3) },
+        _ => calcite_data::FloatProvider::Trapezoid { min: float(0), max: float(1), plateau: float(2) },
+    }
+}
+
 fn checked<'a>(value: Value) -> DataResult<'a, Value> {
     let (kind, body) = value.case();
     let float = |index: usize| body.at(index).float();

@@ -1,0 +1,11 @@
+{
+  "ambient_sound": "minecraft:entity.cow.ambient",
+  "death_sound": {
+    "sound_id": "herd:entity.cow.quiet_death"
+  },
+  "hurt_sound": {
+    "sound_id": "herd:entity.cow.quiet_hurt",
+    "range": 8.0
+  },
+  "step_sound": "minecraft:entity.cow.step"
+}

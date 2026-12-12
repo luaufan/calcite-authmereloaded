@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "Villagers offered items that carry villager_food",
+    "min_format": 121,
+    "max_format": 121
+  }
+}

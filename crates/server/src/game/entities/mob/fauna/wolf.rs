@@ -151,7 +151,7 @@ pub fn angry(data: &SynchedData, game_time: i64) -> bool {
     is_angry(end_time(data, ANGER_SLOT), game_time)
 }
 
-pub fn ambient_voice(data: &SynchedData, random: &mut impl RandomSource, baby: bool, game_time: i64) -> Option<u32> {
+pub fn ambient_voice(data: &SynchedData, random: &mut impl RandomSource, baby: bool, game_time: i64) -> Option<calcite_data::SoundEvent> {
     let key = if angry(data, game_time) {
         "growl_sound"
     } else if random.next_int_bounded(PANT_ODDS) == 0 {
@@ -160,10 +160,10 @@ pub fn ambient_voice(data: &SynchedData, random: &mut impl RandomSource, baby: b
         Voice::Ambient.key()
     };
     let variant = VARIANTS.sound_variant(data)?;
-    calcite_data::variant_sound(VARIANTS.sound_registry, variant, baby, key).map(sound_id)
+    calcite_data::variant_sound(VARIANTS.sound_registry, variant, baby, key)
 }
 
-pub fn voice(data: &SynchedData, baby: bool, voice: Voice) -> Option<u32> {
+pub fn voice(data: &SynchedData, baby: bool, voice: Voice) -> Option<calcite_data::SoundEvent> {
     match voice {
         Voice::Eat => None,
         _ => VARIANTS.voice(data, baby, voice),

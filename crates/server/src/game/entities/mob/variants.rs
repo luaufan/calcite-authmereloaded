@@ -1,12 +1,12 @@
 use std::cell::RefCell;
 
-use calcite_data::variant_sound;
+use calcite_data::{SoundEvent, variant_sound};
 use calcite_nbt::{Compound, Tag};
 use calcite_protocol::play::EntityValue;
 use calcite_random::RandomSource;
 
 use super::spawn::{SpawnContext, select_variant};
-use super::voice::{Voice, sound_id};
+use super::voice::Voice;
 use crate::game::entities::data::SynchedData;
 use crate::game::play::body::StepSound;
 use crate::world::{registry_entries, registry_id};
@@ -17,7 +17,7 @@ pub const STEP_VOLUME: f32 = 0.15;
 pub const STEP_PITCH: f32 = 1.0;
 
 thread_local! {
-    static VOICES: RefCell<Vec<(VoiceKey, Option<u32>)>> = const { RefCell::new(Vec::new()) };
+    static VOICES: RefCell<Vec<(VoiceKey, Option<SoundEvent>)>> = const { RefCell::new(Vec::new()) };
 }
 
 type VoiceKey = (usize, i32, bool, u8);
@@ -62,7 +62,7 @@ impl Variants {
         key_in(data, self.sound, self.sound_registry)
     }
 
-    pub fn voice(&self, data: &SynchedData, baby: bool, voice: Voice) -> Option<u32> {
+    pub fn voice(&self, data: &SynchedData, baby: bool, voice: Voice) -> Option<SoundEvent> {
         let EntityValue::Id(_, id) = *data.get(self.sound) else {
             return None;
         };
@@ -70,7 +70,7 @@ impl Variants {
         if let Some(found) = VOICES.with_borrow(|voices| voices.iter().find(|(seen, _)| *seen == key).map(|&(_, found)| found)) {
             return found;
         }
-        let found = self.sound_variant(data).and_then(|variant| variant_sound(self.sound_registry, variant, baby, voice.key()).map(sound_id));
+        let found = self.sound_variant(data).and_then(|variant| variant_sound(self.sound_registry, variant, baby, voice.key()));
         VOICES.with_borrow_mut(|voices| voices.push((key, found)));
         found
     }
@@ -127,6 +127,6 @@ impl Variants {
     }
 }
 
-pub fn fixed_step(sound: Option<u32>) -> StepSound {
+pub fn fixed_step(sound: Option<SoundEvent>) -> StepSound {
     sound.map_or(StepSound::Silent, |sound| StepSound::Fixed { sound, volume: STEP_VOLUME, pitch: STEP_PITCH })
 }

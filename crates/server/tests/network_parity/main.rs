@@ -135,6 +135,44 @@ mod icicle_melt;
 mod command_corners;
 mod struck_copper;
 mod weather_timers;
+mod hero_trades;
+mod worn_effects;
+mod custom_dispense;
+mod chance_spawns;
+mod infinite_ammo;
+mod food_odds;
+mod anvil_wear;
+mod lucky_catch;
+mod custom_trades;
+mod custom_variants;
+mod villager_food;
+mod aqua_digs;
+mod pack_clicks;
+mod den_variants;
+mod custom_archetypes;
+mod nautilus_variants;
+mod voice_variants;
+mod anvil_repairs;
+mod looting_drops;
+mod sapling_growth;
+mod tick_growth;
+mod armor_attributes;
+mod custom_trials;
+mod quiet_shelves;
+mod attack_charge;
+mod fire_spread;
+mod cold_growth;
+mod plant_bonemeal;
+mod lightning_mobs;
+mod gameplay_overrides;
+mod custom_enchantable;
+mod pattern_providers;
+mod dye_components;
+mod container_loot;
+mod late_digs;
+mod wall_tops;
+mod cooling_hands;
+mod frost_griefing;
 mod adventure_predicates;
 mod block_hits;
 mod special_breaks;
@@ -1611,6 +1649,350 @@ const GROUPS: &[Group] = &[
         run: |pair| {
             let (vanilla, ours) = pair.addresses();
             weather_timers::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: hero_trades::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            hero_trades::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: worn_effects::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            worn_effects::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: custom_dispense::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            custom_dispense::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: chance_spawns::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            chance_spawns::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: infinite_ammo::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            infinite_ammo::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: food_odds::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            food_odds::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: anvil_wear::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            anvil_wear::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: lucky_catch::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            lucky_catch::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: custom_trades::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            custom_trades::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: custom_variants::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            custom_variants::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: villager_food::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            villager_food::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: aqua_digs::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            aqua_digs::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: pack_clicks::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            pack_clicks::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: den_variants::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            den_variants::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: custom_archetypes::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            custom_archetypes::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: nautilus_variants::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            nautilus_variants::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: voice_variants::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            voice_variants::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: anvil_repairs::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            anvil_repairs::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: looting_drops::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            looting_drops::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: sapling_growth::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            sapling_growth::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: tick_growth::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            tick_growth::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: armor_attributes::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            armor_attributes::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: custom_trials::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            custom_trials::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: quiet_shelves::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            quiet_shelves::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: attack_charge::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            attack_charge::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: fire_spread::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            fire_spread::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: cold_growth::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            cold_growth::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: plant_bonemeal::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            plant_bonemeal::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: lightning_mobs::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            lightning_mobs::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: gameplay_overrides::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            gameplay_overrides::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: custom_enchantable::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR, custom_enchantable::SCHOLAR],
+        run: |pair| {
+            interaction::set_up(pair, custom_enchantable::SETUP);
+            let (vanilla, ours) = pair.addresses();
+            custom_enchantable::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: pattern_providers::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            pattern_providers::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: dye_components::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            dye_components::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: container_loot::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            container_loot::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: late_digs::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[late_digs::MINER, late_digs::ONLOOKER],
+        run: |pair| {
+            interaction::set_up(pair, late_digs::SETUP);
+            let (vanilla, ours) = pair.addresses();
+            late_digs::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: wall_tops::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            wall_tops::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: cooling_hands::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            cooling_hands::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: frost_griefing::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            frost_griefing::compare(vanilla, ours)
         },
     },
     Group {

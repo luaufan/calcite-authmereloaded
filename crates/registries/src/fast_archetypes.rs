@@ -1,6 +1,7 @@
-use calcite_data::{ArchetypeExplosion, ArchetypeModifier, ArchetypeSounds, ContactDamage, FloatProvider, HolderSet, LocationEffect, SulfurCubeArchetype, attribute_id, entry_id};
+use calcite_data::{ArchetypeExplosion, ArchetypeModifier, ArchetypeSounds, ContactDamage, HolderSet, LocationEffect, SulfurCubeArchetype, attribute_id, entry_id};
 
 use crate::codecs::enchantment::PLACED_LOCATIONS;
+use crate::codecs::float_providers::sampled;
 use crate::encode::encode;
 use crate::fast_items::sound_event;
 use crate::fast_enchantments::json::{Json, list};
@@ -12,8 +13,6 @@ use crate::value::Value;
 const ITEMS: &str = "minecraft:item";
 const DAMAGE_TYPES: &str = "minecraft:damage_type";
 const OPERATIONS: [&str; 3] = ["add_value", "add_multiplied_base", "add_multiplied_total"];
-const CONSTANT: u16 = 0;
-const UNIFORM: u16 = 1;
 
 const LOCATION_EFFECTS: usize = 7;
 
@@ -57,17 +56,7 @@ fn modifier(value: &Value) -> Option<ArchetypeModifier> {
 
 fn contact_damage(value: &Value) -> Option<ContactDamage> {
     let damage_type = entry_id(DAMAGE_TYPES, value.at(0).text())?;
-    let amount = float_provider(value.at(1))?;
-    Some(ContactDamage { damage_type, amount, attribute_to_source: value.at(2).boolean() })
-}
-
-fn float_provider(value: &Value) -> Option<FloatProvider> {
-    let (kind, body) = value.case();
-    match kind {
-        CONSTANT => Some(FloatProvider::Constant(body.at(0).float())),
-        UNIFORM => Some(FloatProvider::Uniform(body.at(0).float(), body.at(1).float())),
-        _ => None,
-    }
+    Some(ContactDamage { damage_type, amount: sampled(value.at(1)), attribute_to_source: value.at(2).boolean() })
 }
 
 fn sounds(value: &Value) -> ArchetypeSounds {

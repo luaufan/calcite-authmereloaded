@@ -32,7 +32,7 @@ fn wears_off(entry: &str) -> bool {
     entry.starts_with(REMOVED_EFFECT)
 }
 
-fn finishes(entry: &str) -> bool {
+pub fn finishes(entry: &str) -> bool {
     entry.strip_prefix(&format!("{:02x} entity ", play_out::ENTITY_EVENT)) == Some(USE_FINISHED)
 }
 

@@ -1,0 +1,17 @@
+{
+  "amount": {
+    "type": "minecraft:uniform",
+    "min": 6,
+    "max": 7
+  },
+  "trades": [
+    "deals:dirt_for_diamonds",
+    "deals:plains_apples",
+    "deals:desert_cactus",
+    "deals:discarded_stone",
+    "deals:free_gold",
+    "deals:mending_book",
+    "deals:ticket_wand"
+  ],
+  "random_sequence": "deals:armorer/level_1"
+}

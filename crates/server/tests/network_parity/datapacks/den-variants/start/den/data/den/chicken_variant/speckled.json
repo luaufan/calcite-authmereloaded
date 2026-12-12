@@ -1,0 +1,14 @@
+{
+  "asset_id": "den:entity/chicken/speckled",
+  "baby_asset_id": "den:entity/chicken/speckled_baby",
+  "model": "cold",
+  "spawn_conditions": [
+    {
+      "condition": {
+        "type": "minecraft:biome",
+        "biomes": ["minecraft:plains", "minecraft:desert"]
+      },
+      "priority": 1
+    }
+  ]
+}

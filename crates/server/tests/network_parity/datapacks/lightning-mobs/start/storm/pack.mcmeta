@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "Summons mobs and the bolts that strike them in one tick",
+    "min_format": 121,
+    "max_format": 121
+  }
+}

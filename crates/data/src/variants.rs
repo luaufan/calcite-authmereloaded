@@ -1,5 +1,7 @@
 use std::sync::OnceLock;
 
+use crate::SoundEvent;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SpawnCondition {
     Always,
@@ -47,15 +49,15 @@ pub fn all_variant_spawns() -> impl Iterator<Item = &'static VariantSpawn> {
     variants().spawns.iter()
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SoundVariant {
     pub registry: &'static str,
     pub key: &'static str,
-    pub adult: &'static [(&'static str, &'static str)],
-    pub baby: Option<&'static [(&'static str, &'static str)]>,
+    pub adult: &'static [(&'static str, SoundEvent)],
+    pub baby: Option<&'static [(&'static str, SoundEvent)]>,
 }
 
-pub fn variant_sound(registry: &str, key: &str, baby: bool, sound: &str) -> Option<&'static str> {
+pub fn variant_sound(registry: &str, key: &str, baby: bool, sound: &str) -> Option<SoundEvent> {
     let variant = variants().sounds.iter().find(|variant| variant.registry == registry && variant.key == key)?;
     let set = variant.baby.filter(|_| baby).unwrap_or(variant.adult);
     set.iter().find(|(name, _)| *name == sound).map(|(_, event)| *event)

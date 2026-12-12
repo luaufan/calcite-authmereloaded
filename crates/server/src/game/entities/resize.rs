@@ -48,7 +48,7 @@ pub fn refit(entity: &mut Entity, level: &Level, old: Dimensions) {
     if let Behavior::Mob(mob) = &mut entity.behavior {
         mob.living.applied_scale = mob.living.attributes.scale();
     }
-    if !entity.first_tick && !entity.no_physics && outgrew(old, entity.size()) {
+    if !entity.first_tick && !entity.no_physics && !super::mob::is_cube(entity) && outgrew(old, entity.size()) {
         fudge_position_after_size_change(level, entity, old);
     }
 }

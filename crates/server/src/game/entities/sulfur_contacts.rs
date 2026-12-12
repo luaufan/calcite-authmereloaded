@@ -1,3 +1,5 @@
+use calcite_data::ContactDamage;
+
 use super::Member;
 use super::mob::{self, SulfurPusher};
 use crate::game::Game;
@@ -13,12 +15,12 @@ impl Game {
             return;
         };
         let mut effects = Vec::new();
-        if mob::sulfur_push_by_player(entity, &pusher, &mut effects).is_none() {
+        let Some(hits) = mob::sulfur_push_by_player(entity, &pusher, &mut effects) else {
             return;
-        }
+        };
         let position = entity.body.position;
         self.apply_entity_effects(level, cube, position, effects);
-        self.sulfur_contact(level, cube, Member::Player(connection));
+        self.sulfur_contact(level, cube, Member::Player(connection), hits);
         self.player_suffers(connection, |player, arena| player.send_touched_health(arena));
     }
 
@@ -35,25 +37,18 @@ impl Game {
         Some(SulfurPusher { position, height, known_speed: self.player_known_speed(connection), riding: player.vehicle().is_some() })
     }
 
-    pub(in crate::game) fn sulfur_contact_member(&mut self, level: usize, cube: i32, target: i32) {
+    pub(in crate::game) fn sulfur_contact_member(&mut self, level: usize, cube: i32, target: i32, hits: Vec<(ContactDamage, f32)>) {
         let victim = match self.entities[level].player_connection(target) {
             Some(connection) => Member::Player(connection),
             None => Member::Entity(target),
         };
-        self.sulfur_contact(level, cube, victim);
+        self.sulfur_contact(level, cube, victim, hits);
     }
 
-    fn sulfur_contact(&mut self, level: usize, cube: i32, victim: Member) {
-        let Some(damages) = self.entities[level].get(cube).map(mob::sulfur_contact_damages) else {
-            return;
-        };
-        for damage in damages {
+    fn sulfur_contact(&mut self, level: usize, cube: i32, victim: Member, hits: Vec<(ContactDamage, f32)>) {
+        for (damage, amount) in hits {
             let attributed = damage.attribute_to_source || matches!(victim, Member::Player(_));
             let culprit = if attributed { self.mob_culprit(level, cube) } else { None };
-            let Some(entity) = self.entities[level].get_mut(cube) else {
-                return;
-            };
-            let amount = damage.amount.sample(&mut entity.random);
             let source = DamageSource {
                 kind: damage.damage_type as usize,
                 causing: culprit.clone(),

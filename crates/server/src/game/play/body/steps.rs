@@ -49,7 +49,7 @@ impl Emission {
 pub enum StepSound {
     Block,
     Player,
-    Fixed { sound: u32, volume: f32, pitch: f32 },
+    Fixed { sound: calcite_data::SoundEvent, volume: f32, pitch: f32 },
     Deferred,
     Silent,
 }

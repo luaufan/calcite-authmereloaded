@@ -1,0 +1,15 @@
+{
+  "asset_id": "den:entity/cat/moonlit",
+  "baby_asset_id": "den:entity/cat/moonlit_baby",
+  "spawn_conditions": [
+    {
+      "condition": {
+        "type": "minecraft:moon_brightness",
+        "range": {
+          "min": 0.9
+        }
+      },
+      "priority": 3
+    }
+  ]
+}

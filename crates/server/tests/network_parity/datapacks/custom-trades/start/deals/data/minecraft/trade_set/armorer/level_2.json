@@ -1,0 +1,8 @@
+{
+  "amount": 3,
+  "allow_duplicates": true,
+  "trades": [
+    "deals:dirt_for_diamonds",
+    "deals:ticket_wand"
+  ]
+}

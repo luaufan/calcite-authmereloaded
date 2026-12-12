@@ -1,0 +1,33 @@
+{
+  "wants": {
+    "id": "minecraft:dirt",
+    "count": {
+      "type": "minecraft:uniform",
+      "min": 2,
+      "max": 9
+    }
+  },
+  "additional_wants": {
+    "id": "minecraft:stick",
+    "count": {
+      "type": "minecraft:binomial",
+      "n": 6,
+      "p": 0.5
+    }
+  },
+  "gives": {
+    "id": "minecraft:diamond",
+    "count": 2
+  },
+  "max_uses": {
+    "type": "minecraft:uniform",
+    "min": 3,
+    "max": 7
+  },
+  "xp": {
+    "type": "minecraft:binomial",
+    "n": 10,
+    "p": 0.3
+  },
+  "reputation_discount": 0.15
+}
