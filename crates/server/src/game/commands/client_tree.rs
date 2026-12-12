@@ -66,7 +66,9 @@ fn extended(base: &[u8], extras: Vec<&[u8]>) -> Option<Vec<u8>> {
     let mut offset = count;
     for (nodes, top) in &parsed {
         for child in top {
-            write_varint(&mut out, (offset + child) as i32);
+            // The extra tree's own root (local index 0) is dropped, so local index i sits at
+            // offset + i - 1 in the merged packet.
+            write_varint(&mut out, (offset + child - 1) as i32);
         }
         offset += nodes.len() - 1;
     }
@@ -78,7 +80,7 @@ fn extended(base: &[u8], extras: Vec<&[u8]>) -> Option<Vec<u8>> {
             out.push(node.flags);
             write_varint(&mut out, node.children.len() as i32);
             for child in &node.children {
-                write_varint(&mut out, (offset + child) as i32);
+                write_varint(&mut out, (offset + child - 1) as i32);
             }
             out.extend_from_slice(&node.stub);
         }
