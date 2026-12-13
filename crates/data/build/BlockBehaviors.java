@@ -16,6 +16,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
@@ -64,6 +65,7 @@ public class BlockBehaviors {
 
     static final String[] TURNS_INTO = {"concrete", "candleBlock", "potted", "turnsInto"};
     static final Class<?>[] FALL_ON = {Level.class, BlockState.class, BlockPos.class, Entity.class, double.class};
+    static final Class<?>[] FELL_FROM = {BlockState.class, Level.class, BlockPos.class, LivingEntity.class};
 
     static final Object[][] HOOKS = {
         {"updateShape", new Class<?>[] {BlockState.class, LevelReader.class, ScheduledTickAccess.class, BlockPos.class, Direction.class, BlockPos.class, BlockState.class, RandomSource.class}},
@@ -245,6 +247,7 @@ public class BlockBehaviors {
             blocks.append(',').append(turnsInto(block));
             blocks.append(',').append(Float.floatToRawIntBits(block.getBounceRestitution()));
             blocks.append(",\"").append(declaringClass(block.getClass(), "bounceOn", FALL_ON)).append('"');
+            blocks.append(",\"").append(declaringClass(block.getClass(), "getFellFromLocation", FELL_FROM)).append('"');
             blocks.append(']');
         }
         try (BufferedWriter out = Files.newBufferedWriter(Path.of(args[0]), StandardCharsets.UTF_8)) {

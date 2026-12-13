@@ -41,7 +41,7 @@ fn cool(campfire: &mut Campfire) -> bool {
     for (progress, total) in campfire.progress.iter_mut().zip(campfire.total) {
         if *progress > 0 {
             changed = true;
-            *progress = (*progress - COOLDOWN).clamp(0, total);
+            *progress = (*progress - COOLDOWN).clamp(0, total.max(0));
         }
     }
     changed

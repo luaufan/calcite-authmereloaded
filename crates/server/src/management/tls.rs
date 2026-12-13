@@ -2,7 +2,6 @@ use std::io::{ErrorKind, Read};
 use std::net::{Shutdown, TcpStream};
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
@@ -62,11 +61,11 @@ const NOT_TLS: &str = "io.netty.handler.ssl.NotSslRecordException: not an SSL/TL
 const TAIL_WARNING: &str = "An exceptionCaught() event was fired, and it reached at the tail of the pipeline. It usually means the last handler in the pipeline did not handle the exception.";
 const NOT_TLS_FRAMES: &str = "\t... 16 more";
 
-pub fn accept(config: Arc<ServerConfig>, mut stream: TcpStream, running: &AtomicBool) -> Option<StreamOwned<ServerConnection, TcpStream>> {
+pub fn accept(config: Arc<ServerConfig>, mut stream: TcpStream, waiting: &dyn Fn() -> bool) -> Option<StreamOwned<ServerConnection, TcpStream>> {
     let mut first = Vec::new();
     let mut chunk = [0u8; 4096];
     while first.len() < RECORD_HEADER {
-        if !running.load(Ordering::Relaxed) {
+        if !waiting() {
             return None;
         }
         match stream.read(&mut chunk) {

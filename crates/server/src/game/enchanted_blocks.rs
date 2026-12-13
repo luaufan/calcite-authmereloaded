@@ -64,6 +64,14 @@ pub(in crate::game) struct Obstructed<'a> {
 }
 
 impl LevelReader for Obstructed<'_> {
+    fn log_error(&mut self, message: String) {
+        crate::log::error(&message);
+    }
+
+    fn is_server_level(&self) -> bool {
+        true
+    }
+
     fn block_entity_shape(&self, pos: Pos) -> Option<BlockEntityShape> {
         LevelReader::block_entity_shape(self.level, pos)
     }
@@ -133,11 +141,11 @@ impl Game {
         let obstacles = bounds(positions).map_or(Vec::new(), |area| self.building_blockers(level, &area));
         for &pos in positions {
             let world = &mut self.shared.world.levels[level];
-            let reader = Obstructed { level: world, obstacles: &obstacles };
+            let mut reader = Obstructed { level: world, obstacles: &obstacles };
             if decoded.predicate.as_ref().is_some_and(|test| !test.test(&reader, pos)) {
                 continue;
             }
-            let state = decoded.provider.state(&reader, &mut random, pos);
+            let state = decoded.provider.state(&mut reader, &mut random, pos);
             if world.set_block(pos, state, UPDATE_ALL)
                 && let Some(event) = replacement.game_event
             {

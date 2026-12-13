@@ -1,0 +1,26 @@
+{
+  "parent": "feats:root",
+  "criteria": {
+    "struck_near": {
+      "trigger": "minecraft:lightning_strike",
+      "conditions": {
+        "lightning": {
+          "type": "minecraft:entity_properties",
+          "entity": "this",
+          "predicate": {
+            "distance": {
+              "horizontal": {
+                "max": 4
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:lightning_rod",
+    "title": "Struck Near",
+    "description": "Struck Near"
+  }
+}

@@ -62,7 +62,7 @@ fn provider_of(data: &'static TransformData) -> Option<&'static ProviderDef> {
 pub fn optional_state(data: &'static TransformData, level: &mut Level, pos: Pos, obstacles: &[Aabb]) -> Option<BlockState> {
     let provider = provider_of(data)?;
     let mut random = level.random.clone();
-    let state = provider.optional_state(&Obstructed { level, obstacles }, &mut random, pos);
+    let state = provider.optional_state(&mut Obstructed { level, obstacles }, &mut random, pos);
     level.random = random;
     state
 }

@@ -5,6 +5,7 @@ use calcite_protocol::play::ClickInput::Pickup;
 
 use super::clicks::{Click, click, clicks};
 use super::combat::command;
+use super::commands::suggest;
 use super::igniting::STOKER;
 use super::party::{Party, compare_parties};
 use super::players::OPERATOR;
@@ -36,6 +37,18 @@ const FOREIGN_BLAST: [&str; 3] = [
 const BLAST: Duration = Duration::from_secs(2);
 const HOME: &str = "execute in minecraft:overworld run tp Stoker 0.5 -60 0.5";
 const ARRIVAL: Duration = Duration::from_secs(3);
+const MARKS: [&str; 5] = [
+    "tag Stoker add stoked",
+    "tag Watcher add watching",
+    "attribute Stoker minecraft:scale modifier add sharp:stoked 0.1 add_value",
+    "scoreboard objectives add stoker_trigger trigger",
+    "scoreboard players enable Stoker stoker_trigger",
+];
+const SPLIT_SUGGESTIONS: [&str; 3] = [
+    "tag @a[limit=1,name=!Operator] remove ",
+    "attribute @a[limit=1,name=!Operator] minecraft:scale modifier remove ",
+    "scoreboard players enable @a[limit=1,name=!Operator] ",
+];
 
 pub fn compare(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {
     compare_parties((vanilla, None), (ours, None), GROUP, play)
@@ -59,8 +72,12 @@ fn play(party: &mut Party<'_>) {
         command(party, OPERATOR, &[line]);
     }
     clicks(party.session(STOKER), GRID);
+    for line in MARKS {
+        command(party, OPERATOR, &[line]);
+    }
     command(party, OPERATOR, &[TO_NETHER]);
     party.step_for(STOKER, "arrives in the Nether", &[], ARRIVAL);
+    suggest(party.session(OPERATOR), &SPLIT_SUGGESTIONS);
     command(party, OPERATOR, &[PIGS]);
     command(party, OPERATOR, &[PIGS_TO_NETHER]);
     for line in FOREIGN_BLAST {

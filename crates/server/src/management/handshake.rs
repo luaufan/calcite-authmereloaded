@@ -68,6 +68,5 @@ fn hixie(request: &Request) -> Result<Vec<u8>, String> {
     if !request.has_token("connection", "upgrade") || !request.header("upgrade").is_some_and(|value| value.eq_ignore_ascii_case("websocket")) {
         return Err("not a WebSocket handshake request: missing upgrade".to_owned());
     }
-    let names: Vec<&str> = request.headers.iter().map(|(name, _)| name.as_str()).collect();
-    Err(format!("Missing origin header, got only [{}]", names.join(", ")))
+    Err(format!("Missing origin header, got only [{}]", request.names().join(", ")))
 }

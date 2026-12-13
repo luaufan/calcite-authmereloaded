@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use calcite_data::Direction;
 
-use super::commands::{step_ticks_in_phase, synced_command};
+use super::commands::{command_in_phase, step_ticks_in_phase, synced_command};
 use super::farm::{alone, commands, freeze};
 use super::interaction::{MAIN_HAND, Sequence};
 use super::mobs::use_on;
@@ -11,6 +11,7 @@ use super::party::{Party, compare_parties};
 use super::players::OPERATOR;
 
 pub const GROUP: &str = "copper-golems";
+pub const SPLIT_GROUP: &str = "copper-splits";
 
 const SETTLE: Duration = Duration::from_millis(1500);
 const DISPENSING: Duration = Duration::from_millis(2500);
@@ -18,6 +19,7 @@ const MIDDLE: [f32; 3] = [0.5, 0.5, 0.5];
 const NAMED_STATUE: [i32; 3] = [-2, -60, 2];
 const EXPOSED_STATUE: [i32; 3] = [-2, -60, -1];
 const CARRYING_TICKS: u64 = 140;
+const SPLIT_AFTER_TICKS: u64 = 40;
 
 const PLACE: &[&str] = &["gamerule random_tick_speed 0", "gamerule mob_drops false", "tp @s 0.5 -60 0.5 -90 0"];
 const GOLEMS: &[&str] = &[
@@ -143,6 +145,31 @@ const CARRIED: &[&str] = &[
     "data get entity @e[tag=porter,limit=1] equipment",
     "data get entity @e[tag=porter,limit=1] Pos",
 ];
+const SPLIT_CELLS: &[&str] = &[
+    "fill 95 -61 -1 101 -57 2 minecraft:glass hollow",
+    r#"setblock 96 -60 0 minecraft:copper_chest[facing=east,type=left]{Items:[{Slot:0b,id:"minecraft:cobblestone",count:10}]}"#,
+    "setblock 96 -60 1 minecraft:copper_chest[facing=east,type=right]",
+    "setblock 100 -60 0 minecraft:chest[facing=west]",
+    "fill 95 -61 -65 101 -57 -62 minecraft:glass hollow",
+    r#"setblock 96 -60 -64 minecraft:copper_chest[facing=east,type=left]{Items:[{Slot:0b,id:"minecraft:cobblestone",count:10}]}"#,
+    "setblock 96 -60 -63 minecraft:copper_chest[facing=east,type=right]",
+    "setblock 100 -60 -64 minecraft:chest[facing=west]",
+];
+const SPLITTERS: &[&str] = &[
+    r#"summon copper_golem 98.5 -60 0.5 {UUID:[I;7,23,6,1],Rotation:[0f,0f],Brain:{memories:{}},Tags:["blocked_porter"]}"#,
+    r#"summon copper_golem 98.5 -60 -63.5 {UUID:[I;7,23,6,2],Rotation:[0f,0f],Brain:{memories:{}},Tags:["split_porter"]}"#,
+];
+const SPLITTING: &[&str] = &["setblock 96 -59 1 minecraft:stone", "setblock 96 -60 -63 minecraft:air"];
+const SPLIT: &[&str] = &[
+    "execute as @e[tag=blocked_porter] run data merge entity @s {NoAI:1b,next_weather_age:-2L}",
+    "execute as @e[tag=split_porter] run data merge entity @s {NoAI:1b,next_weather_age:-2L}",
+    "data get block 96 -60 0 Items",
+    "data get block 100 -60 0 Items",
+    "data get block 96 -60 -64 Items",
+    "data get block 100 -60 -64 Items",
+    "data get entity @e[tag=blocked_porter,limit=1] equipment",
+    "data get entity @e[tag=split_porter,limit=1] equipment",
+];
 const STORM: &[&str] = &[
     "forceload add 192 0",
     "gamerule fire_spread_radius_around_player 0",
@@ -175,6 +202,18 @@ pub fn compare(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {
     compare_parties((vanilla, None), (ours, None), GROUP, workshop)
 }
 
+pub fn compare_splits(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {
+    compare_parties((vanilla, None), (ours, None), SPLIT_GROUP, splits)
+}
+
+fn splits(party: &mut Party<'_>) {
+    alone(party);
+    freeze(party);
+    commands(party, PLACE, SETTLE);
+    split_chests(party);
+    commands(party, CLEANUP, SETTLE);
+}
+
 fn workshop(party: &mut Party<'_>) {
     alone(party);
     freeze(party);
@@ -192,6 +231,19 @@ fn workshop(party: &mut Party<'_>) {
     commands(party, STORM, SETTLE);
     commands(party, ODD, SETTLE);
     commands(party, CLEANUP, SETTLE);
+}
+
+fn split_chests(party: &mut Party<'_>) {
+    commands(party, SPLIT_CELLS, SETTLE);
+    let session = party.session(OPERATOR);
+    let summoned = synced_command(session, SPLITTERS[0], SETTLE);
+    command_in_phase(session, summoned, SPLITTERS[1], SETTLE);
+    step_ticks_in_phase(session, summoned, SPLIT_AFTER_TICKS);
+    for command in SPLITTING {
+        command_in_phase(session, summoned, command, SETTLE);
+    }
+    step_ticks_in_phase(session, summoned, CARRYING_TICKS);
+    commands(party, SPLIT, SETTLE);
 }
 
 fn tend(party: &mut Party<'_>) {

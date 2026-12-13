@@ -30,7 +30,7 @@ use crate::server_thread::{self, ServerThread};
 use crate::watchdog::{self, TickClock};
 use crate::{code_of_conduct, server_links};
 use crate::world::session_lock::SessionLock;
-use crate::world::validation::{self, DirectoryValidator};
+use crate::world::validation::DirectoryValidator;
 use crate::world::{Distances, World, creation};
 
 const FLUSH_TIME: Duration = Duration::from_secs(1);
@@ -84,8 +84,8 @@ pub async fn run(properties: ServerProperties, config: &Config, options: &Option
     let world_dir = options.universe().join(&level_id);
     let validator = DirectoryValidator::read(&options.universe());
     let refused = match validator.validate_directory(&world_dir, true) {
-        Ok(issues) if issues.is_empty() => None,
-        Ok(issues) => Some(validation::exception(&world_dir, &issues)),
+        Ok(None) => None,
+        Ok(Some(refusal)) => Some(refusal.exception()),
         Err(error) => Some(format!("java.io.IOException: {error}")),
     };
     if let Some(exception) = refused {
@@ -325,7 +325,8 @@ java.lang.IllegalArgumentException: {error}"));
         live,
         online_mode: properties.online_mode,
         prevent_proxy_connections: properties.prevent_proxy_connections,
-        allowed_connection_ids: properties.allowed_connection_ids.split(',').map(str::trim).filter(|id| !id.is_empty()).map(str::to_owned).collect(),
+        allowed_connection_ids: (!properties.allowed_connection_ids.is_empty())
+            .then(|| properties.allowed_connection_ids.split(',').map(str::trim).filter(|id| !id.is_empty()).map(str::to_owned).collect()),
         legacy_status: properties.enable_legacy_status,
         keys,
         compression_threshold: crate::messages::requested_compression(properties.network_compression_threshold),
@@ -339,8 +340,8 @@ java.lang.IllegalArgumentException: {error}"));
         notifier,
     });
     log::info(&format!(
-        "Done ({:.3}s)! For help, type \"help\"",
-        level_started.elapsed().as_secs_f64()
+        "Done ({}s)! For help, type \"help\"",
+        calcite_java::format_fixed(level_started.elapsed().as_secs_f64(), 3)
     ));
     if let Some(link) = &gui {
         link.set_running(&properties.server_ip, port);

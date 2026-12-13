@@ -17,53 +17,59 @@ impl Counters {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Step<'t> {
+    Filter(&'t ToolTest),
+    Limit(i32, usize),
+    Track(usize),
+}
+
 #[derive(Clone)]
 pub struct Selector<'t> {
-    filters: Vec<&'t ToolTest>,
-    tracking: Option<(i32, usize)>,
+    steps: Vec<Step<'t>>,
 }
 
 impl<'t> Selector<'t> {
     pub fn any() -> Selector<'t> {
-        Selector { filters: Vec::new(), tracking: None }
+        Selector { steps: Vec::new() }
     }
 
     pub fn tracking(counter: usize) -> Selector<'t> {
-        Selector { filters: Vec::new(), tracking: Some((i32::MAX, counter)) }
-    }
-
-    fn passes(&self, stack: &ItemStack) -> bool {
-        self.filters.iter().all(|filter| tool_matches(filter, stack))
+        Selector { steps: vec![Step::Track(counter)] }
     }
 
     pub fn try_select(&self, stack: &ItemStack, counters: &mut Counters) -> bool {
-        match self.tracking {
-            None => self.passes(stack),
-            Some((limit, counter)) => {
-                if counters.0[counter] < limit && self.passes(stack) {
-                    counters.0[counter] += 1;
-                    return true;
+        for step in self.steps.iter().rev() {
+            match *step {
+                Step::Filter(filter) => {
+                    if !tool_matches(filter, stack) {
+                        return false;
+                    }
                 }
-                false
+                Step::Limit(limit, counter) => {
+                    if counters.0[counter] >= limit {
+                        return false;
+                    }
+                    counters.0[counter] += 1;
+                }
+                Step::Track(counter) => counters.0[counter] += 1,
             }
         }
+        true
     }
 
     pub fn filter<'u>(&self, filter: &'u ToolTest) -> Selector<'u>
     where
         't: 'u,
     {
-        let mut filters: Vec<&'u ToolTest> = self.filters.clone();
-        filters.push(filter);
-        Selector { filters, tracking: self.tracking }
+        let mut steps: Vec<Step<'u>> = self.steps.clone();
+        steps.push(Step::Filter(filter));
+        Selector { steps }
     }
 
     pub fn limit(&self, limit: i32, counters: &mut Counters) -> Selector<'t> {
-        let tracking = match self.tracking {
-            None => Some((limit, counters.add())),
-            Some((current, counter)) if limit < current => Some((limit, counter)),
-            kept => kept,
-        };
-        Selector { tracking, ..self.clone() }
+        let mut steps = self.steps.clone();
+        steps.push(Step::Limit(limit, counters.add()));
+        Selector { steps }
     }
 }

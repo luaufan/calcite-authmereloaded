@@ -38,7 +38,7 @@ impl Game {
         };
         StoreFacts {
             attached: if calcite_loot::loot_reads().entity_data { self.attached(player) } else { Attached::default() },
-            vehicle: self.vehicle_facts(super::commands::Target::Player(id)).map(Box::new),
+            vehicle: self.player_vehicle_facts(id),
             looking_at: if Self::reads_looking_at(player) { self.looking_at_facts(id, turned) } else { None },
             texts: if rolls { self.own_texts(super::commands::Target::Player(id)) } else { Vec::new() },
             hard_colliders: self.teleport_colliders(id),

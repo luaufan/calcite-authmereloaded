@@ -5,7 +5,6 @@ use super::mob::trading::{catalog, roll_offers, trade_set_for};
 use super::mob::wandering_trader::{TRADE_SETS, trader_of, trader_of_mut};
 use super::mob::{self, VillagerData};
 use crate::game::Game;
-use crate::game::loot_facts::OwnParts;
 
 impl Game {
     pub(in crate::game) fn ensure_villager_offers(&mut self, level: usize, id: i32) {
@@ -44,14 +43,6 @@ impl Game {
         let mut this = mob::loot_facts(entity, &self.shared.world.levels[level]);
         self.complete_own_facts(level, id, &mut this);
         Some(EntityParams { this, ..EntityParams::default() })
-    }
-
-    pub(super) fn pending_trade_parts(&self, level: usize, id: i32) -> Option<Box<OwnParts>> {
-        let entity = self.entities[level].get(id)?;
-        let villager = mob::villager_of(entity)?;
-        let data = VillagerData::of(&entity.data, VILLAGER_DATA_VILLAGER_DATA);
-        let may_trade = trade_set_for(data.profession, data.level).is_some() || mob::may_take_job(entity);
-        (villager.offers.is_none() && may_trade).then(|| Box::new(self.own_parts(level, id)))
     }
 
     pub(in crate::game) fn update_trades(&mut self, level: usize, id: i32) {

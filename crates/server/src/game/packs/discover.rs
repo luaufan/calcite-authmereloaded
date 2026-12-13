@@ -13,7 +13,7 @@ use super::metadata::{self, Metadata};
 use super::resources::open_zip;
 use super::{Contents, Pack, PackSource, Position};
 use crate::log;
-use crate::world::validation::{self, DirectoryValidator, ForbiddenSymlink};
+use crate::world::validation::{Attributes, DirectoryValidator, Link, Refusal};
 
 const VANILLA_TITLE: &str = "dataPack.vanilla.name";
 const VANILLA_DESCRIPTION: &str = "dataPack.vanilla.description";
@@ -57,33 +57,30 @@ enum Detected {
     Folder(PathBuf),
     Zip(PathBuf),
     NotAPack,
-    Forbidden(Vec<ForbiddenSymlink>),
+    Forbidden(Refusal),
 }
 
 fn detect(content: &Path, validator: &DirectoryValidator) -> std::io::Result<Detected> {
-    let mut issues = Vec::new();
-    let mut target = content.to_owned();
-    let mut attributes = match fs::symlink_metadata(content) {
+    let attributes = match Attributes::read(content) {
         Ok(attributes) => attributes,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Detected::NotAPack),
         Err(error) => return Err(error),
     };
-    if attributes.is_symlink() {
-        validator.validate_symlink(content, &mut issues)?;
-        if !issues.is_empty() {
-            return Ok(Detected::Forbidden(issues));
+    let (target, attributes) = match validator.validate_and_resolve_link(content, &attributes)? {
+        Link::Forbidden(refusal) => return Ok(Detected::Forbidden(refusal)),
+        Link::Allowed(target) => {
+            let attributes = Attributes::read(&target)?;
+            (target, attributes)
         }
-        target = fs::read_link(content)?;
-        attributes = fs::symlink_metadata(&target)?;
-    }
-    if attributes.is_dir() {
-        validator.validate_known_directory(&target, &mut issues)?;
-        if !issues.is_empty() {
-            return Ok(Detected::Forbidden(issues));
+        Link::None => (content.to_owned(), attributes),
+    };
+    if attributes.directory {
+        if let Some(refusal) = validator.validate_known_directory(&target)? {
+            return Ok(Detected::Forbidden(refusal));
         }
         return Ok(if target.join(&PACKS.metadata_file).is_file() { Detected::Folder(target) } else { Detected::NotAPack });
     }
-    let zipped = attributes.is_file() && target.file_name().is_some_and(|name| name.to_string_lossy().ends_with(ZIP_SUFFIX));
+    let zipped = attributes.regular_file && target.file_name().is_some_and(|name| name.to_string_lossy().ends_with(ZIP_SUFFIX));
     Ok(if zipped { Detected::Zip(target) } else { Detected::NotAPack })
 }
 
@@ -96,7 +93,7 @@ fn discover_folder(folder: &Path, validator: &DirectoryValidator, found: &mut BT
         let id = format!("{}{name}", PACKS.folder_prefix);
         match detect(&content, validator) {
             Err(error) => log::warn(&format!("Failed to read properties of '{}', ignoring\n{}", content.display(), calcite_java::file_exception(&content, &error))),
-            Ok(Detected::Forbidden(issues)) => log::warn(&format!("Ignoring potential pack entry: {}", validation::message(&content, &issues))),
+            Ok(Detected::Forbidden(refusal)) => log::warn(&format!("Ignoring potential pack entry: {}", refusal.message())),
             Ok(Detected::NotAPack) => log::info(&format!("Found non-pack entry '{}', ignoring", content.display())),
             Ok(Detected::Folder(path)) => {
                 let metadata_path = path.join(&PACKS.metadata_file);

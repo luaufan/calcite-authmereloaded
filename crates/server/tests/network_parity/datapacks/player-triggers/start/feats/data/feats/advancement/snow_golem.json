@@ -1,0 +1,22 @@
+{
+  "parent": "feats:root",
+  "criteria": {
+    "snow_golem": {
+      "trigger": "minecraft:summoned_entity",
+      "conditions": {
+        "entity": {
+          "type": "minecraft:entity_properties",
+          "entity": "this",
+          "predicate": {
+            "entity_type": "minecraft:snow_golem"
+          }
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:carved_pumpkin",
+    "title": "Snow Golem",
+    "description": "Snow Golem"
+  }
+}

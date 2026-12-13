@@ -24,7 +24,7 @@ pub const EXECUTORS: &[(&str, Executor)] = &[
 pub const SUGGESTERS: &[(&str, Suggester)] = &[("tag targets remove name", suggest_tags)];
 
 fn suggest_tags(game: &Game, context: &Ctx, mut builder: Builder) -> Suggestions<Message> {
-    if let Ok(targets) = game.get_entities(entity(context, TARGETS), &context.source) {
+    if let Ok(targets) = game.suggested_entities(entity(context, TARGETS), &context.source) {
         let mut tags: Vec<&str> = Vec::new();
         for tag in targets.iter().filter_map(|&target| game.view(target)).flat_map(View::tags) {
             if !tags.contains(&tag) {

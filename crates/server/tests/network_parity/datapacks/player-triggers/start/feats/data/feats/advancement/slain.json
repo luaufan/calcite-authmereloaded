@@ -1,0 +1,30 @@
+{
+  "parent": "feats:root",
+  "criteria": {
+    "slain": {
+      "trigger": "minecraft:player_killed_entity",
+      "conditions": {
+        "entity": {
+          "type": "minecraft:entity_properties",
+          "entity": "this",
+          "predicate": {
+            "entity_type": "minecraft:pig"
+          }
+        },
+        "killing_blow": {
+          "tags": [
+            {
+              "id": "#minecraft:is_explosion",
+              "expected": false
+            }
+          ]
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:iron_sword",
+    "title": "Slain",
+    "description": "Slain"
+  }
+}

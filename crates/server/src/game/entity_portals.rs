@@ -86,6 +86,7 @@ fn gateway_exit(world: &mut World, level: usize, entry: Pos, pearl: bool) -> Opt
 
 impl Game {
     pub(in crate::game) fn finish_portal_use(&mut self, level: usize, id: i32, portaled: Portaled) -> bool {
+        self.add_all_worldgen_entities();
         match portaled {
             Portaled::Within(packet) => {
                 self.entities[level].stop_riding(id);

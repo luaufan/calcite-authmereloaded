@@ -110,6 +110,7 @@ pub fn convert_common(from: &Entity, to: &mut Entity) -> Vec<Effect> {
     to.custom_name = from.custom_name.clone();
     to.name_settled = false;
     to.custom_data = from.custom_data.clone();
+    super::aquatic::copy_from_bucket(from, to);
     if let Behavior::Mob(new) = &mut to.behavior {
         super::hostile::reassess_weapon_goal(new);
     }

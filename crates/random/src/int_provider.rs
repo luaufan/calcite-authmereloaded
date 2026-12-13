@@ -1,4 +1,5 @@
 use calcite_math::JavaFloat;
+use calcite_java::float_to_string;
 use crate::RandomSource;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -13,6 +14,10 @@ pub enum IntProvider {
     WeightedList { entries: &'static [(IntProvider, i32)], total: i32 },
 }
 
+const CLAMPED_CLASS: &str = "net.minecraft.util.valueproviders.ClampedInt";
+const WEIGHTED_LIST_CLASS: &str = "net.minecraft.util.valueproviders.WeightedListInt";
+const IDENTITY_SPREAD: u32 = 0x9E37_79B1;
+
 pub fn pick_weighted<'a, T>(entries: &'a [(T, i32)], total: i32, random: &mut impl RandomSource) -> &'a T {
     let mut selection = random.next_int_bounded(total);
     for (value, weight) in entries {
@@ -25,6 +30,24 @@ pub fn pick_weighted<'a, T>(entries: &'a [(T, i32)], total: i32, random: &mut im
 }
 
 impl IntProvider {
+    pub fn java_text(&self) -> String {
+        match *self {
+            IntProvider::Constant(value) => value.to_string(),
+            IntProvider::Uniform { min, max } | IntProvider::BiasedToBottom { min, max } | IntProvider::VeryBiasedToBottom { min, max } => format!("[{min}-{max}]"),
+            IntProvider::ClampedNormal { mean, deviation, min, max } => {
+                format!("normal({}, {}) in [{min}-{max}]", float_to_string(mean), float_to_string(deviation))
+            }
+            IntProvider::Trapezoid { min, max, plateau } => format!("trapezoid({plateau}) in [{min}-{max}]"),
+            IntProvider::Clamped { .. } => self.object_text(CLAMPED_CLASS),
+            IntProvider::WeightedList { .. } => self.object_text(WEIGHTED_LIST_CLASS),
+        }
+    }
+
+    fn object_text(&self, class: &str) -> String {
+        let identity = (std::ptr::from_ref(self) as usize as u32).wrapping_mul(IDENTITY_SPREAD) >> 1;
+        format!("{class}@{identity:x}")
+    }
+
     pub fn max_inclusive(&self) -> i32 {
         match *self {
             IntProvider::Constant(value) => value,

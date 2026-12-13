@@ -13,6 +13,7 @@ macro_rules! float_provider {
 pub mod attribute_values;
 pub mod attributes;
 pub mod biome;
+pub mod feature_domain;
 pub mod block_predicates;
 pub mod block_states;
 pub mod block_sound_set;
@@ -57,6 +58,7 @@ pub mod processors;
 pub mod rule_tests;
 pub mod predicates;
 pub mod presets;
+pub mod promoted;
 pub mod ranges;
 pub mod simple;
 pub mod state_providers;

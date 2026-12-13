@@ -17,7 +17,7 @@ use calcite_worldgen::definition::SettingsDef;
 pub use blending::BlendingCache;
 pub use noise_source::LentNoise;
 pub use run::Ran;
-pub use spawn::{OriginalMobs, OriginalSpawn, SpawnOriginal, SpawnedMobs};
+pub use spawn::{OriginalMobs, OriginalSpawn, SpawnDebug, SpawnOriginal, SpawnedMobs};
 pub use worldgen::Worldgen;
 use worldgen::{NoiseSetup, WorldgenSetup};
 
@@ -41,6 +41,7 @@ pub struct GenerationHooks {
     pub finalize: FinalizeEntity,
     pub create: CreateEntity,
     pub spawn_original: SpawnOriginal,
+    pub spawn_debug: SpawnDebug,
 }
 
 pub const FLAT: &str = "minecraft:flat";

@@ -104,7 +104,7 @@ impl Level {
             return false;
         }
         let state = self.fire_state(pos);
-        self.fire_can_survive(state, pos) || self.is_portal(pos, forward)
+        self.is_in_valid_bounds(pos) && self.fire_can_survive(state, pos) || self.is_portal(pos, forward)
     }
 
     pub(in crate::world) fn fire_can_survive(&self, state: BlockState, pos: Pos) -> bool {

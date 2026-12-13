@@ -1,9 +1,21 @@
 use calcite_loot::LootParams;
 
+use calcite_data::entity_data_ids::VILLAGER_DATA_VILLAGER_DATA;
+
 use super::trading::{offers_from_set, trade_set_for};
 use super::view::MobCtx;
+use super::VillagerData;
+use crate::game::entities::Entity;
 use crate::game::entities::tick::Effect;
 use crate::world::explorer_maps::Peeking;
+
+pub fn awaits_trades(entity: &Entity) -> bool {
+    let Some(villager) = super::villager_of(entity) else {
+        return false;
+    };
+    let data = VillagerData::of(&entity.data, VILLAGER_DATA_VILLAGER_DATA);
+    villager.offers.is_none() && (trade_set_for(data.profession, data.level).is_some() || super::may_take_job(entity))
+}
 
 impl MobCtx<'_> {
     pub(super) fn ensure_offers(&mut self) {

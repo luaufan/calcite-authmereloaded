@@ -1,0 +1,16 @@
+{
+  "description": "Marker",
+  "supported_items": "#minecraft:enchantable/foot_armor",
+  "weight": 1,
+  "max_level": 1,
+  "min_cost": {"base": 1, "per_level_above_first": 0},
+  "max_cost": {"base": 50, "per_level_above_first": 0},
+  "anvil_cost": 1,
+  "slots": ["feet"],
+  "effects": {
+    "minecraft:location_changed": [
+      {"effect": {"type": "minecraft:run_function", "function": "glide:mark"},
+       "requirements": {"type": "minecraft:entity_properties", "entity": "this", "predicate": {"minecraft:flags": {"is_flying": true}}}}
+    ]
+  }
+}

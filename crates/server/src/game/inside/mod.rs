@@ -3,6 +3,7 @@ mod census;
 mod collector;
 mod outcomes;
 
+pub use blocks::living_cracks_brittle_ice;
 use calcite_data::{BlockState, FluidType};
 use calcite_data::damage_type_ids::{IN_FIRE, LAVA};
 use calcite_data::game_rule_ids::PLAYERS_NETHER_PORTAL_DEFAULT_DELAY;

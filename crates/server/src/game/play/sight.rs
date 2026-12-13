@@ -125,7 +125,7 @@ pub enum Signal {
     SulfurPush(i32, [f64; 3]),
     ForgiveDead([i32; 3]),
     ThrownPickup(Box<(calcite_items::ItemStack, u128)>),
-    RaidOmen { origin: [i32; 3], amplifier: i32 },
+    RaidOmen { origin: [i32; 3], amplifier: i32, packets: tokio::sync::oneshot::Sender<Vec<Vec<u8>>> },
 }
 
 pub enum Hearers {

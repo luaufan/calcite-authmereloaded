@@ -185,7 +185,9 @@ pub fn tick_end(entity: &mut Entity, store: &Entities, world: &World, level: usi
     if attach_face(&entity.data) == Direction::Down {
         let [x, y, z] = entity.body.block_position();
         let below = [x, y - 1, z];
-        if world.block_state(level, below).block().step_rule() == StepRule::BrittleIce && world.rules.boolean(MOB_GRIEFING) {
+        if world.block_state(level, below).block().step_rule() == StepRule::BrittleIce
+            && crate::game::inside::living_cracks_brittle_ice(entity.kind, None, world.rules.boolean(MOB_GRIEFING))
+        {
             effects.push(Effect::CrackIce(below));
         }
     }

@@ -2621,6 +2621,7 @@ const VICTORY_SCENE: &[&str] = &[
     "setblock 13 -60 12 minecraft:red_bed[part=head,facing=east]",
 ];
 const KILL_RAIDERS: &[&str] = &["kill @e[type=!player,type=!villager]"];
+const HERO_KILL: &[&str] = &["damage @e[type=#minecraft:raiders,limit=1,sort=nearest] 1000 minecraft:player_attack by @s", "kill @e[type=!player,type=!villager]"];
 const NEXT_WAVE_TICKS: u64 = 320;
 const VICTORY_TICKS: u64 = 60;
 const CELEBRATION_TICKS: u64 = 300;
@@ -2628,13 +2629,14 @@ const VICTORY_LOOKS: &[&str] = &[
     "data get entity 00000009-0000-0009-0000-003d00000001 Pos",
     "data get entity 00000009-0000-0009-0000-003d00000002 Pos",
     "execute if entity @e[type=firework_rocket]",
+    "effect clear @s minecraft:hero_of_the_village",
 ];
 
 fn play_victory(session: &mut Session) {
     let waves = &[
         (KILL_RAIDERS, NEXT_WAVE_TICKS),
         (KILL_RAIDERS, NEXT_WAVE_TICKS),
-        (KILL_RAIDERS, VICTORY_TICKS),
+        (HERO_KILL, VICTORY_TICKS),
         (VICTORY_LOOKS, CELEBRATION_TICKS),
     ];
     play_raid_with(session, &VICTORY, &RaidPlay { before_wave: &[], after_wave: waves, looks: VICTORY_LOOKS });
@@ -2921,7 +2923,12 @@ pub fn compare(wild: &Wild, vanilla: SocketAddr, ours: SocketAddr) -> Vec<String
     compare_scenarios((vanilla, None), (ours, None), wild.group, &[(OPERATOR, wild.script)])
 }
 
-const SEEDED_SCENES: [&str; 85] = [
+const SEEDED_SCENES: [&str; 92] = [
+    super::witch_doses::GROUP,
+    super::bed_jumps::GROUP,
+    super::bucket_splits::GROUP,
+    super::chorus_border::GROUP,
+    super::spiked_water::GROUP,
     super::frost_griefing::GROUP,
     super::container_loot::GROUP,
     super::custom_enchantable::GROUP,
@@ -2974,8 +2981,10 @@ const SEEDED_SCENES: [&str; 85] = [
     "records",
     "enchanting",
     "bucket-fills",
+    super::player_triggers::GROUP,
     "conversions",
     "copper-golems",
+    "copper-splits",
     "drowned",
     "fishes",
     "foxes",
@@ -3009,7 +3018,7 @@ const SEEDED_SCENES: [&str; 85] = [
     "mob-climbing",
 ];
 
-const EXACT_ITEM_SCENES: [&str; 2] = ["offerings", "copper-golems"];
+const EXACT_ITEM_SCENES: [&str; 3] = ["offerings", "copper-golems", "copper-splits"];
 
 pub fn exact_items(group: &str) -> bool {
     exact_pitches(group) || EXACT_ITEM_SCENES.contains(&group)

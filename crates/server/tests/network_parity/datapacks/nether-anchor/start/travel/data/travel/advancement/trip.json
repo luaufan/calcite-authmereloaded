@@ -1,0 +1,27 @@
+{
+  "parent": "travel:root",
+  "criteria": {
+    "trip": {
+      "trigger": "minecraft:nether_travel",
+      "conditions": {
+        "distance": {
+          "horizontal": {
+            "min": 19
+          }
+        },
+        "start_position": {
+          "position": {
+            "y": {
+              "max": -59
+            }
+          }
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:netherrack",
+    "title": "Trip",
+    "description": "Trip"
+  }
+}

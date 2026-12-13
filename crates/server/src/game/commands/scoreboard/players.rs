@@ -471,7 +471,7 @@ fn floor_mod(a: i32, b: i32) -> i32 {
 }
 
 pub fn suggest_triggers(game: &Game, context: &Ctx, mut builder: Builder) -> Suggestions<Message> {
-    let Ok(holders) = game.score_holders(context, TARGETS, true) else {
+    let Ok(holders) = game.suggested_score_holders(context, TARGETS, true) else {
         return Suggestions::empty();
     };
     let names: Vec<&str> = game

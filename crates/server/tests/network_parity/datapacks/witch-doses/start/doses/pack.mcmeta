@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "Halves the duration of whatever potion the test witch holds",
+    "min_format": 121,
+    "max_format": 121
+  }
+}

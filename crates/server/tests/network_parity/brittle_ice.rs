@@ -49,6 +49,15 @@ const PISTON: &[&str] = &[
     "setblock 8 -60 3 redstone_block",
     "tick step 5",
 ];
+const WATERFALL: &[&str] = &[
+    "fill 12 -58 -8 12 -52 -8 brittle_ice",
+    "setblock 11 -52 -8 water",
+    "tick step 30",
+    r#"summon item 11.5 -55 -7.5 {Item:{id:"minecraft:cobblestone"},PickupDelay:32767s,Tags:["falling"]}"#,
+    "tick step 3",
+    "data get entity @e[type=item,tag=falling,limit=1] Motion",
+    "fill 3 -60 -16 19 -50 0 air",
+];
 const CLEANUP: &[&str] = &[
     "kill @e[type=pig]",
     "kill @e[type=stray]",
@@ -79,6 +88,7 @@ fn crack(session: &mut Session) {
     commands(session, &["tick step 30"]);
     session.step("checks the player's block", &[play::chat_command("execute if block 2 -61 0 brittle_ice[age=3]")], SETTLE);
     commands(session, PISTON);
+    commands(session, WATERFALL);
     commands(session, CLEANUP);
 }
 

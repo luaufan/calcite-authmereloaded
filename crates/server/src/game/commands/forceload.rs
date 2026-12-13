@@ -78,6 +78,9 @@ fn change(game: &mut Game, context: &Ctx, area: bool, add: bool) -> Result<i32, 
             }
         }
     }
+    if add {
+        game.add_worldgen_entities(level);
+    }
     let (single, multiple, none) = if add {
         ("commands.forceload.added.single", "commands.forceload.added.multiple", "commands.forceload.added.failure")
     } else {

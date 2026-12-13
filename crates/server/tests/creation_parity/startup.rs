@@ -7,9 +7,14 @@ const READY: &str = "]: Done (";
 const TIMING_DEPENDENT: [&str; 1] = ["Preparing spawn area: "];
 const LEVEL_SAVE: &str = "Saving chunks for level";
 const ELAPSED: &str = "Time elapsed: ";
+const LOCATING: &str = "]: Locating element ";
+const TOOK: &str = " took ";
 const CRASH_REPORT: &str = "This crash report has been saved to: ";
 const CAUGHT_THREAD: &str = "Caught exception in thread Thread[";
 const WORKER: &str = "[Worker-Main-";
+const IO_WORKER: &str = "[IO-Worker-";
+const OVERSIZED: &str = "]: Saving oversized chunk ";
+const BYTES: &str = " bytes) ";
 const LOCAL_SERVICES: &str = "discoveryUrl=http://127.0.0.1:";
 const OWN_FOLDER: &str = "<dir>";
 const STACK_FRAME: &str = "\tat ";
@@ -91,8 +96,24 @@ fn normalize(record: &str) -> String {
     {
         record = format!("[Worker-Main{}", &rest[slash..]);
     }
+    if let Some(rest) = record.strip_prefix(IO_WORKER)
+        && let Some(slash) = rest.find('/')
+    {
+        record = format!("[IO-Worker{}", &rest[slash..]);
+    }
+    if record.contains(OVERSIZED)
+        && let Some(end) = record.find(BYTES)
+        && let Some(start) = record[..end].rfind('(')
+    {
+        record.replace_range(start + 1..end, "<n>");
+    }
     if let Some(start) = record.find(ELAPSED) {
         record.replace_range(start + ELAPSED.len().., "<n> ms");
+    }
+    if record.contains(LOCATING)
+        && let Some(start) = record.rfind(TOOK)
+    {
+        record.replace_range(start + TOOK.len().., "<n> ms");
     }
     if let Some(start) = record.find(CAUGHT_THREAD)
         && let Some(end) = record[start..].find(']')

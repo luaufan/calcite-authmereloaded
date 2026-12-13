@@ -6,6 +6,7 @@ use super::colors::{ARGB, RGB};
 use super::common::SOUND_EVENT;
 use super::int_providers::INT_PROVIDER;
 use super::particles::PARTICLE;
+use super::promoted::Promoted;
 use crate::decode::{Decoding, decode};
 use crate::schema::{Custom, DOUBLE, FLOAT, INT, NON_NEGATIVE_INT, Preset, Schema, by_name, codec_float_range, defaulted, inline, list, optional, required};
 use crate::value::Value;
@@ -50,9 +51,10 @@ const ENTITY_TYPE: Schema = by_name("minecraft:entity_type");
 const SPAWNER: Schema = Schema::Record(&[required("type", &ENTITY_TYPE), required("count", &INT_PROVIDER)]);
 const WEIGHTED_SPAWNER: Schema = Schema::Record(&[inline(&SPAWNER), required("weight", &NON_NEGATIVE_INT)]);
 pub const SPAWNERS: Schema = list(&WEIGHTED_SPAWNER);
+const PROMOTED_SPAWNERS: Schema = Schema::Custom(&Promoted { schema: &SPAWNERS, prefix: "Spawn data: " });
 const SPAWN_COST: Schema = Schema::Record(&[required("energy_budget", &DOUBLE), required("charge", &DOUBLE)]);
 const MOB_SPAWN_SETTINGS: Schema = Schema::Record(&[
-    required("spawns_by_category", &Schema::Map(&MOB_CATEGORIES, &SPAWNERS)),
+    required("spawns_by_category", &Schema::Map(&MOB_CATEGORIES, &PROMOTED_SPAWNERS)),
     required("spawn_costs", &Schema::Map(&ENTITY_TYPE, &SPAWN_COST)),
 ]);
 

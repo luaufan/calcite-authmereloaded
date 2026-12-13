@@ -8,6 +8,7 @@ use crate::definition::{ElementDef, JigsawStructureDef, NameId, PoolId, Projecti
 use crate::generate::Stub;
 use crate::geometry::{BoundingBox, Rotation, step_y};
 use crate::jigsaw::aliases::Aliases;
+use crate::jigsaw::corners::meets_corner_constraint;
 use crate::jigsaw::elements::{Jigsaw, bounding_box, ground_level_delta, max_size, pool, random_template, shuffled_jigsaws, shuffled_order, shuffled_templates};
 use crate::jigsaw::free::FreeSpace;
 use crate::jigsaw::{JigsawPiece, Junction, projection};
@@ -213,12 +214,15 @@ impl Placer<'_, '_> {
                         if !self.free[children_free].fits(&target_bb) {
                             continue;
                         }
-                        self.free[children_free].remove(target_bb);
                         let target_ground_level_delta = if target_rigid {
                             source_ground_level_delta - delta_y
                         } else {
                             ground_level_delta(target_element)
                         };
+                        if !meets_corner_constraint(self.dimension, target_element, &target_bb) {
+                            continue;
+                        }
+                        self.free[children_free].remove(target_bb);
                         let mut target_piece = pool_piece(
                             target_element,
                             target_position,
@@ -313,7 +317,7 @@ pub fn add_pieces<'g>(ctx: &mut Context, def: JigsawStart, position: [i32; 3], a
     };
     center.move_by(0, bottom_y - (bb.min_y + center_delta), 0);
     let center_bb = center.bb;
-    if too_close_to_limits(dimension, def.dimension_padding, &center_bb) {
+    if too_close_to_limits(dimension, def.dimension_padding, &center_bb) || !meets_corner_constraint(dimension, center_element, &center_bb) {
         return Err(Unplaced::Nothing);
     }
     let center_y = bottom_y + local_anchor[1];

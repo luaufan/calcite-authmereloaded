@@ -5,6 +5,7 @@ mod books;
 mod catalysts;
 mod dolphins;
 mod debug_entities;
+mod player_triggers;
 mod sculk;
 mod sculk_drops;
 mod vibrations;
@@ -173,6 +174,27 @@ mod late_digs;
 mod wall_tops;
 mod cooling_hands;
 mod frost_griefing;
+mod spiked_water;
+mod chorus_border;
+mod empty_lecterns;
+mod negative_cooking;
+mod slot_limits;
+mod missing_pools;
+mod high_fire;
+mod loot_limits;
+mod bucket_splits;
+mod shulker_ice;
+mod stone_hearts;
+mod bed_jumps;
+mod witch_doses;
+mod glide_enchants;
+mod grass_ladders;
+mod seat_enchants;
+mod shutdown_riders;
+mod mount_knockback;
+mod dragon_jabs;
+mod flowing_moisture;
+mod connection_ids;
 mod adventure_predicates;
 mod block_hits;
 mod special_breaks;
@@ -427,6 +449,7 @@ mod sponges;
 mod statistics;
 mod speed;
 mod splashes;
+mod cloud_splash;
 mod spread;
 mod stance;
 mod startup_properties;
@@ -1283,6 +1306,15 @@ const GROUPS: &[Group] = &[
         },
     },
     Group {
+        name: "cloud-splash",
+        mode: Mode::Offline,
+        whitelisted: &[],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            cloud_splash::compare(vanilla, ours)
+        },
+    },
+    Group {
         name: "dying-order",
         mode: Mode::Offline,
         whitelisted: &[],
@@ -1993,6 +2025,204 @@ const GROUPS: &[Group] = &[
         run: |pair| {
             let (vanilla, ours) = pair.addresses();
             frost_griefing::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: spiked_water::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            spiked_water::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: chorus_border::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            chorus_border::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: empty_lecterns::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            empty_lecterns::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: negative_cooking::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            negative_cooking::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: slot_limits::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            slot_limits::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: missing_pools::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            missing_pools::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: high_fire::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            high_fire::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: loot_limits::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            loot_limits::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: bucket_splits::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            bucket_splits::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: shulker_ice::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            shulker_ice::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: stone_hearts::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            stone_hearts::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: bed_jumps::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            bed_jumps::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: witch_doses::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            witch_doses::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: glide_enchants::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            glide_enchants::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: grass_ladders::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            grass_ladders::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: seat_enchants::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            seat_enchants::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: shutdown_riders::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            shutdown_riders::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: mount_knockback::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            mount_knockback::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: dragon_jabs::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            dragon_jabs::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: flowing_moisture::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            flowing_moisture::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: connection_ids::LISTED_GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            connection_ids::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: connection_ids::SEPARATORS_GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            connection_ids::compare(vanilla, ours)
         },
     },
     Group {
@@ -2751,6 +2981,15 @@ const GROUPS: &[Group] = &[
         run: |pair| {
             let (vanilla, ours) = pair.addresses();
             puffer_stings::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: player_triggers::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            player_triggers::compare(vanilla, ours)
         },
     },
     Group {
@@ -4100,6 +4339,15 @@ const GROUPS: &[Group] = &[
         run: |pair| {
             let (vanilla, ours) = pair.addresses();
             copper_golems::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: copper_golems::SPLIT_GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            copper_golems::compare_splits(vanilla, ours)
         },
     },
     Group {

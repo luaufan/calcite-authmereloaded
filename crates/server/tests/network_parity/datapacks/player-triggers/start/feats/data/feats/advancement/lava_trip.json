@@ -1,0 +1,20 @@
+{
+  "parent": "feats:root",
+  "criteria": {
+    "lava_trip": {
+      "trigger": "minecraft:ride_entity_in_lava",
+      "conditions": {
+        "distance": {
+          "absolute": {
+            "min": 5
+          }
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:warped_fungus_on_a_stick",
+    "title": "Lava Trip",
+    "description": "Lava Trip"
+  }
+}

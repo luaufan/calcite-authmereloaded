@@ -51,11 +51,13 @@ impl Game {
     }
 
     pub(super) fn portal_destination(&mut self, id: ConnectionId, used: PortalUse) -> Option<PortalTravel> {
-        match used.kind {
+        let travel = match used.kind {
             PortalKind::Nether => self.nether_portal_destination(id, used),
             PortalKind::End => self.end_portal_destination(id),
             PortalKind::Gateway => self.gateway_destination(id, used),
-        }
+        };
+        self.add_all_worldgen_entities();
+        travel
     }
 
     pub(super) fn teleport_to_portal_destination(&mut self, id: ConnectionId, travel: &PortalTravel) {

@@ -166,6 +166,18 @@ impl Proto {
         }
     }
 
+    pub fn fill_heightmap(&mut self, kind: Heightmap, height: u64) {
+        let packing = self.chunk.height_packing();
+        let mut longs = vec![0; packing.longs()];
+        for column in 0..256 {
+            packing.set(&mut longs, column, height);
+        }
+        *self.heightmap_mut(kind) = longs;
+        if !self.present.contains(&kind) {
+            self.present.push(kind);
+        }
+    }
+
     pub fn copy_heightmap(&mut self, from: Heightmap, to: Heightmap) {
         *self.heightmap_mut(to) = self.heightmap(from).to_vec();
         if !self.present.contains(&to) {

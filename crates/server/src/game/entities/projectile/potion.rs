@@ -71,13 +71,14 @@ pub fn brew(contents: Option<PotionContents>) -> Brew {
     let effects: Vec<EffectInstance> =
         base.iter().map(EffectInstance::from_potion).chain(contents.custom_effects.iter().map(EffectInstance::from_value)).collect();
     let color = contents.custom_color.or_else(|| mixed_color(&effects)).unwrap_or(DEFAULT_COLOR);
+    let plain = contents.potion.filter(|_| contents.custom_effects.is_empty());
     Brew {
         color,
         instant: base.iter().any(|effect| mob_effects()[effect.effect].instantaneous),
-        douses_fire: tagged(contents.potion, DOUSES_FIRE),
-        hurts_water_sensitive: tagged(contents.potion, HURTS_WATER_SENSITIVE),
-        extinguishes: tagged(contents.potion, EXTINGUISHES),
-        rehydrates: tagged(contents.potion, REHYDRATES),
+        douses_fire: tagged(plain, DOUSES_FIRE),
+        hurts_water_sensitive: tagged(plain, HURTS_WATER_SENSITIVE),
+        extinguishes: tagged(plain, EXTINGUISHES),
+        rehydrates: tagged(plain, REHYDRATES),
         effects,
     }
 }

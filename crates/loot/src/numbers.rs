@@ -106,7 +106,7 @@ fn remainder(left: i32, right: i32) -> Checked<i32> {
 }
 
 fn quotient(left: i32, right: i32) -> Checked<i32> {
-    if right == 0 { thrown(BY_ZERO) } else { Ok(left.wrapping_div(right)) }
+    if right == 0 { thrown(BY_ZERO) } else { left.checked_div(right).map_or_else(|| thrown(OVERFLOW), Ok) }
 }
 
 fn power(base: i32, exponent: i32) -> Checked<i32> {

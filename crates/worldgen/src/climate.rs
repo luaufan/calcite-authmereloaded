@@ -228,7 +228,7 @@ fn cost(space: &Space) -> i64 {
     })
 }
 
-fn parameter_distance(parameter: &[i64; 2], target: i64) -> i64 {
+pub(crate) fn parameter_distance(parameter: &[i64; 2], target: i64) -> i64 {
     let above = target.wrapping_sub(parameter[1]).wrapping_add(1);
     let below = parameter[0].wrapping_sub(target);
     if above > 0 { above } else { below.max(0) }

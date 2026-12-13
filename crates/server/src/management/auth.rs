@@ -1,4 +1,4 @@
-use super::http::{Request, response};
+use super::http::{Request, java_trim, response};
 
 const BEARER_PREFIX: &str = "Bearer ";
 const SUBPROTOCOL_PREFIX: &str = "minecraft-v1,";
@@ -42,10 +42,6 @@ impl Authentication {
 
 fn prefixed_token(header: Option<&str>, prefix: &str) -> Option<String> {
     header?.strip_prefix(prefix).map(|token| java_trim(token).to_owned())
-}
-
-pub fn java_trim(text: &str) -> &str {
-    text.trim_matches(|character: char| character <= ' ')
 }
 
 fn java_split(text: &str) -> Vec<String> {

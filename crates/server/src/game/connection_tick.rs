@@ -88,6 +88,7 @@ impl Game {
                         };
                         player.tick_stage(stage, commands, &mut self.shared, &mut packets, &mut scores, &mut reach)
                     };
+                    self.add_all_worldgen_entities();
                     match next {
                         Stage::Inside(halfway) => break halfway,
                         Stage::Used(_) | Stage::Paused(_) => {

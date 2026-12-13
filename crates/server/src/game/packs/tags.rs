@@ -164,6 +164,14 @@ pub fn build_tags<T: Clone + PartialEq>(
     element: impl Fn(&str, bool) -> Option<T>,
     thread: &str,
 ) -> HashMap<String, Vec<T>> {
+    build_tags_reporting(builders, element, |message| log::error_from(thread, &message))
+}
+
+pub fn build_tags_reporting<T: Clone + PartialEq>(
+    builders: &TagBuilders,
+    element: impl Fn(&str, bool) -> Option<T>,
+    mut report: impl FnMut(String),
+) -> HashMap<String, Vec<T>> {
     let mut built: HashMap<String, Vec<T>> = HashMap::new();
     for index in dependency_order(builders) {
         let (id, entries) = &builders[index];
@@ -192,10 +200,7 @@ pub fn build_tags<T: Clone + PartialEq>(
             built.insert(id.clone(), values);
         } else {
             let references: Vec<String> = missing.iter().map(ToString::to_string).collect();
-            log::error_from(
-                thread,
-                &format!("Couldn't load tag {id} as it is missing following references: {}", references.join(", ")),
-            );
+            report(format!("Couldn't load tag {id} as it is missing following references: {}", references.join(", ")));
         }
     }
     built

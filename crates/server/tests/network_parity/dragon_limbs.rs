@@ -1,7 +1,7 @@
 use calcite_data::Direction;
 use calcite_protocol::play::{self, UseItemRequest};
 
-use super::commands::{self as console, step_ticks_in_phase, synced_command};
+use super::commands::{self as console, command_in_phase, step_ticks_in_phase, synced_command};
 use super::dragons::{HALL, LIMB_TICKS, SETTLE, finish};
 use super::interaction::{MAIN_HAND, Sequence};
 use super::join::Session;
@@ -75,6 +75,8 @@ const TRIGGERS: &[&str] = &[
     "setblock 30 -60 0 minecraft:tripwire",
     "tp @e[type=minecraft:ender_dragon,tag=!boss,distance=..70,limit=1] 30.5 -60 0.5",
     "execute if entity @e[type=minecraft:ender_dragon,tag=!boss,distance=..12]",
+];
+const PRESSERS: &[&str] = &[
     r#"summon armor_stand 34.5 -50 2.5 {UUID:[I;7,24,11,2],Tags:["presser"]}"#,
     r#"summon armor_stand 34.5 -50 -6.5 {UUID:[I;7,24,11,4],Tags:["presser"]}"#,
     r#"summon armor_stand 30.5 -60 0.5 {UUID:[I;7,24,11,3],Tags:["presser"]}"#,
@@ -161,6 +163,9 @@ pub(super) fn triggers(session: &mut Session) {
     let summoned = synced_command(session, TRIGGERED, SETTLE);
     step_ticks_in_phase(session, summoned, LIMB_TICKS);
     console::run(session, TRIGGERS);
+    for presser in PRESSERS {
+        command_in_phase(session, summoned, presser, SETTLE);
+    }
     step_ticks_in_phase(session, summoned, TRIGGER_TICKS);
     console::run(session, TRIGGERS_PRESSED);
     step_ticks_in_phase(session, summoned, RECHECK_TICKS);

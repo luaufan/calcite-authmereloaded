@@ -16,13 +16,15 @@ impl Game {
             self.run_chunk_reports();
         }
         self.run_chunk_reports();
-        for level in 0..self.shared.world.levels.len() {
-            self.add_worldgen_entities(level);
-        }
+        self.add_all_worldgen_entities();
         let world = &mut self.shared.world;
         world.finish_preparing(preparing);
-        if creating && world.is_debug {
+        let debug = world.is_debug;
+        if creating && debug {
             self.setup_debug_level();
+        }
+        if debug {
+            self.set_frozen(true);
         }
     }
 

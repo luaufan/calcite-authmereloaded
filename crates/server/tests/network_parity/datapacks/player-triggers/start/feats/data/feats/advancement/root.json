@@ -1,0 +1,13 @@
+{
+  "criteria": {
+    "never": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "icon": "minecraft:stick",
+    "title": "Feats",
+    "description": "Feats",
+    "background": "minecraft:gui/advancements/backgrounds/stone"
+  }
+}

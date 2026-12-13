@@ -1,0 +1,19 @@
+{
+  "parent": "feats:root",
+  "criteria": {
+    "ate_last": {
+      "trigger": "minecraft:consume_item",
+      "conditions": {
+        "item": {
+          "items": "minecraft:apple",
+          "count": 1
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:apple",
+    "title": "Ate Last",
+    "description": "Ate Last"
+  }
+}

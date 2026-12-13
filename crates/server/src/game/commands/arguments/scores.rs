@@ -11,6 +11,7 @@ use super::Value;
 use super::getters::argument;
 
 const OPAQUE: i32 = 0xFF00_0000_u32 as i32;
+pub const HEX_COLOR_EXAMPLES: [&str; 2] = ["F00", "FF0000"];
 const WILDCARD: &str = "*";
 const HIDDEN_PREFIX: char = '#';
 const INVALID_OPERATION: &str = "arguments.operation.invalid";

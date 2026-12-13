@@ -3,11 +3,11 @@ mod legacy;
 mod names;
 mod template;
 
-use calcite_data::Direction;
+use calcite_data::{Direction, identifier};
 use calcite_nbt::{Compound, Tag};
 use calcite_random::LegacyRandom;
 
-use crate::definition::structures;
+use crate::definition::{structure_index, structures};
 use crate::generate::StructureStart;
 use crate::geometry::{BoundingBox, data_2d, from_2d, random_horizontal};
 use crate::jigsaw::elements::{bounding_box, has_bounding_box};
@@ -172,11 +172,6 @@ impl StructureStart {
     }
 }
 
-fn structure_index(id: &str) -> Option<usize> {
-    let id = if id.contains(':') { id.to_owned() } else { format!("minecraft:{id}") };
-    crate::definition::structure_index(&id)
-}
-
 pub fn save_structures<'s>(chunk: [i32; 2], starts: impl IntoIterator<Item = &'s StructureStart>, references: &References) -> Compound {
     let mut saved_starts = Compound::new();
     for start in starts {
@@ -199,8 +194,9 @@ pub fn load_structures(tag: &Compound, chunk: [i32; 2], seed: i64, problems: &mu
     let mut starts = Vec::new();
     let saved_starts = tag.compound("starts").map(Compound::iter_java_order).into_iter().flatten();
     for (key, start) in saved_starts {
-        let Some(structure) = structure_index(key) else {
-            problems.push(Problem::Error(format!("Unknown structure start: {key}")));
+        let id = identifier::parse(key);
+        let Some(structure) = id.as_deref().and_then(structure_index) else {
+            problems.push(Problem::Error(format!("Unknown structure start: {}", id.as_deref().unwrap_or("null"))));
             continue;
         };
         let start = match start {
@@ -213,8 +209,12 @@ pub fn load_structures(tag: &Compound, chunk: [i32; 2], seed: i64, problems: &mu
     let mut references = References::default();
     if let Some(saved) = tag.compound("References") {
         for (key, sources) in saved.iter_java_order() {
-            let Some(structure) = structure_index(key) else {
-                problems.push(Problem::Warning(format!("Found reference to unknown structure '{key}' in chunk [{}, {}], discarding", chunk[0], chunk[1])));
+            let Some(id) = identifier::parse(key) else {
+                problems.push(Problem::Warning(format!("Found reference to a structure with invalid id '{key}' in chunk [{}, {}], discarding", chunk[0], chunk[1])));
+                continue;
+            };
+            let Some(structure) = structure_index(&id) else {
+                problems.push(Problem::Warning(format!("Found reference to an unknown structure '{id}' in chunk [{}, {}], discarding", chunk[0], chunk[1])));
                 continue;
             };
             let Tag::LongArray(sources) = sources else {

@@ -1,0 +1,18 @@
+{
+  "parent": "feats:root",
+  "criteria": {
+    "ate": {
+      "trigger": "minecraft:consume_item",
+      "conditions": {
+        "item": {
+          "items": "minecraft:apple"
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:apple",
+    "title": "Ate",
+    "description": "Ate"
+  }
+}

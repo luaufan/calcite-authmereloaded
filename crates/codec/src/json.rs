@@ -147,16 +147,27 @@ pub fn lenient_field<'a, T>(
     }
 }
 
-pub fn list<'a, T>(input: &'a JsonElement, mut element: impl FnMut(&'a JsonElement) -> DataResult<'a, T>) -> DataResult<'a, Vec<T>> {
+fn not_a_list<T>(input: &JsonElement) -> DataResult<'_, T> {
+    if nbt() {
+        return DataResult::error(move || format!("Not a list: {}", shown(input)));
+    }
+    DataResult::error(move || format!("Not a json array: {input}"))
+}
+
+pub fn list<'a, T>(input: &'a JsonElement, element: impl FnMut(&'a JsonElement) -> DataResult<'a, T>) -> DataResult<'a, Vec<T>> {
+    sized_list(input, (0, usize::MAX), element)
+}
+
+pub fn sized_list<'a, T>(input: &'a JsonElement, (min, max): (usize, usize), mut element: impl FnMut(&'a JsonElement) -> DataResult<'a, T>) -> DataResult<'a, Vec<T>> {
     let JsonElement::Array(values) = input else {
-        if nbt() {
-            return DataResult::error(move || format!("Not a list: {}", shown(input)));
-        }
-        return DataResult::error(move || format!("Not a json array: {input}"));
+        return not_a_list(input);
     };
     let mut decoded = Vec::new();
     let mut messages: Vec<Message<'a>> = Vec::new();
     for value in values {
+        if decoded.len() >= max {
+            continue;
+        }
         match element(value) {
             DataResult::Success(value) => decoded.push(value),
             DataResult::Error(message, partial) => {
@@ -164,6 +175,14 @@ pub fn list<'a, T>(input: &'a JsonElement, mut element: impl FnMut(&'a JsonEleme
                 decoded.extend(partial);
             }
         }
+    }
+    let size = decoded.len();
+    if size < min {
+        return DataResult::error(move || format!("List is too short: {size}, expected range [{min}-{max}]"));
+    }
+    let total = values.len();
+    if total > max {
+        return DataResult::Error(Message::new(move || format!("List is too long: {total}, expected range [{min}-{max}]")), Some(decoded));
     }
     match messages.into_iter().rev().reduce(Message::append) {
         None => DataResult::Success(decoded),

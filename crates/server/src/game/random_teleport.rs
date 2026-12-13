@@ -4,7 +4,7 @@ use calcite_data::BlockState;
 use crate::game::entities::Entities;
 use crate::game::entity_collisions::no_hard_collision;
 use crate::physics::{Aabb, Dimensions, Fluids, no_collision, no_entity_collision};
-use crate::world::interaction::has_tag;
+use crate::world::interaction::{has_tag, hits_border};
 use crate::world::{Level, World};
 
 pub const ATTEMPTS: usize = 16;
@@ -87,7 +87,11 @@ fn is_free(destination: &Destination, target: [f64; 3], invalid: &impl Fn(BlockS
     let area = destination.size.area(target);
     let liquid = |state: BlockState| !state.fluid().is_empty();
     let hard = destination.hard.free(&area);
-    no_collision(destination.world, destination.level, area, Fluids::Pass) && hard && !any_block(level, &area, liquid) && !any_block(level, &area, invalid)
+    no_collision(destination.world, destination.level, area, Fluids::Pass)
+        && hard
+        && !hits_border(&level.border, target, &area)
+        && !any_block(level, &area, liquid)
+        && !any_block(level, &area, invalid)
 }
 
 fn any_block(level: &Level, area: &Aabb, test: impl Fn(BlockState) -> bool) -> bool {

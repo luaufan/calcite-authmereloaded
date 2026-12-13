@@ -37,7 +37,7 @@ impl PlayListener {
     pub fn loot_facts(&self, shared: &Shared) -> EntityFacts {
         let kind = entity_type_id(PLAYER_TYPE).expect("vanilla has players") as u32;
         let empty = || ItemStack::new(0, 0, Patch::default());
-        EntityFacts {
+        let mut facts = EntityFacts {
             kind,
             on_fire: self.timers.fire > 0,
             mainhand: Some(self.inventory.item_by_slot(EquipmentSlot::MainHand).cloned().unwrap_or_else(empty)),
@@ -66,11 +66,12 @@ impl PlayListener {
             uuid: self.profile.id,
             dimension: Some(shared.world.levels[self.level].name.clone()),
             saved: calcite_loot::loot_reads().entity_data.then(|| self.entity_data(shared, &self.store_facts.attached, &|_| true)),
-            vehicle: self.store_facts.vehicle.clone(),
             slots: if calcite_loot::loot_reads().slots { self.slot_items() } else { calcite_loot::SlotItems::default() },
             player: calcite_loot::loot_reads().player.then(|| Box::new(self.player_facts())),
             ..EntityFacts::default()
-        }
+        };
+        crate::game::loot_facts::Relations::riding(self.store_facts.vehicle.clone()).attach(&mut facts);
+        facts
     }
 
     pub fn luck(&self) -> f32 {

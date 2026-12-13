@@ -6,6 +6,8 @@ pub mod dto;
 mod frames;
 mod handshake;
 mod http;
+mod http_aggregator;
+mod http_decoder;
 mod hub;
 mod instant;
 mod keystore;

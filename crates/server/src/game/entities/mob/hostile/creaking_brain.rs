@@ -5,7 +5,7 @@ use calcite_ai::brain::behaviors::{
 use calcite_ai::brain::keys::NEAREST_VISIBLE_ATTACKABLE_PLAYER;
 use calcite_ai::brain::mobs::creaking::{
     ATTACK_INTERVAL, CreakingSwim, CreakingView, FIGHT_SPEED, IDLE_DURATION, IDLE_SPEED, LOOK_DISTANCE, LOOK_DURATION, LOOK_INTERVAL, LOOK_WALK_CLOSE_ENOUGH,
-    still_reachable,
+    still_valid,
 };
 use calcite_ai::brain::sensors::{NearestLivingEntitySensor, PlayerSensor};
 use calcite_ai::brain::{Activity, ActivityData, Brain, BrainView, DoNothing, EntityRef, Fixed, GateBehavior, Ignore, MemoryKind, MemoryStatus, OneShot, PackedMemory, Trigger};
@@ -35,8 +35,8 @@ fn nearest_attackable_player(mob: &mut MobCtx) -> Option<i32> {
     mob.memories().get_copy(NEAREST_VISIBLE_ATTACKABLE_PLAYER).map(|EntityRef(player)| player)
 }
 
-fn unreachable(mob: &mut MobCtx, target: i32) -> bool {
-    !still_reachable(mob, target)
+fn invalid(mob: &mut MobCtx, target: i32) -> bool {
+    !still_valid(mob, target)
 }
 
 fn core() -> ActivityData<MobBehavior> {
@@ -63,7 +63,7 @@ fn fight() -> ActivityData<MobBehavior> {
     let behaviors = vec![
         one_shot(SetWalkTargetFromAttackTargetIfTargetOutOfReach::new(Fixed(FIGHT_SPEED))),
         one_shot(MeleeAttack::when(unfrozen, ATTACK_INTERVAL)),
-        one_shot(StopAttackingIfTargetInvalid::with(unreachable, Ignore, true)),
+        one_shot(StopAttackingIfTargetInvalid::with(invalid, Ignore, true)),
     ];
     ActivityData::ranked(Activity::Fight, 10, behaviors).requiring(&FIGHT_REQUIREMENTS)
 }

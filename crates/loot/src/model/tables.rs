@@ -234,6 +234,7 @@ pub struct LootReads {
     pub score_name: bool,
     pub vehicle: bool,
     pub tags: bool,
+    pub relation_depth: u8,
 }
 
 impl LootReads {
@@ -250,6 +251,7 @@ impl LootReads {
         score_name: false,
         vehicle: false,
         tags: false,
+        relation_depth: 0,
     };
 
     pub const ALL: LootReads = LootReads {
@@ -265,6 +267,7 @@ impl LootReads {
         score_name: true,
         vehicle: true,
         tags: true,
+        relation_depth: 0,
     };
 
     pub(crate) fn with(self, other: LootReads) -> LootReads {
@@ -281,6 +284,7 @@ impl LootReads {
             score_name: self.score_name || other.score_name,
             vehicle: self.vehicle || other.vehicle,
             tags: self.tags || other.tags,
+            relation_depth: self.relation_depth.max(other.relation_depth),
         }
     }
 }

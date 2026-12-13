@@ -1,4 +1,5 @@
 mod aliases;
+mod corners;
 pub mod elements;
 mod free;
 mod placement;

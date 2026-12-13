@@ -56,10 +56,7 @@ fn target(game: &Game, context: &Ctx) -> Result<Target, CommandError> {
     }
     let key = identifier(context, ATTRIBUTE);
     let path = key.strip_prefix(NAMESPACE).unwrap_or(key);
-    let attribute = attributes()
-        .iter()
-        .position(|definition| definition.name == key)
-        .unwrap_or_else(|| panic!("{key} is a vanilla attribute"));
+    let attribute = attribute_index(context);
     let description = Text::translatable(&format!("{DESCRIPTION_PREFIX}{path}"), Vec::new()).into_tag();
     Ok(Target {
         selected,
@@ -67,6 +64,14 @@ fn target(game: &Game, context: &Ctx) -> Result<Target, CommandError> {
         attribute,
         description,
     })
+}
+
+fn attribute_index(context: &Ctx) -> usize {
+    let key = identifier(context, ATTRIBUTE);
+    attributes()
+        .iter()
+        .position(|definition| definition.name == key)
+        .unwrap_or_else(|| panic!("{key} is a vanilla attribute"))
 }
 
 fn no_attribute(target: &Target) -> CommandError {
@@ -80,8 +85,8 @@ fn scale(context: &Ctx) -> f64 {
     context.argument(SCALE).map_or(DEFAULT_SCALE, |_| double(context, SCALE))
 }
 
-fn attributes_of<'a>(game: &'a Game, target: &Target) -> Option<&'a Attributes> {
-    match target.selected {
+fn attributes_of(game: &Game, selected: Selected) -> Option<&Attributes> {
+    match selected {
         Selected::Player(id) => game.player(id).map(PlayListener::attributes),
         Selected::Entity(level, id) => match &game.entities[level].get(id)?.behavior {
             Behavior::Mob(mob) => Some(&mob.living.attributes),
@@ -104,7 +109,7 @@ fn attributes_mut<'a>(game: &'a mut Game, target: &Target) -> Option<&'a mut Att
 }
 
 fn with_attribute(game: &Game, target: &Target) -> Result<(), CommandError> {
-    let has = attributes_of(game, target).is_some_and(|attributes| attributes.has_attribute(target.attribute));
+    let has = attributes_of(game, target.selected).is_some_and(|attributes| attributes.has_attribute(target.attribute));
     if has { Ok(()) } else { Err(no_attribute(target)) }
 }
 
@@ -120,7 +125,7 @@ fn change<T>(game: &mut Game, target: &Target, apply: impl FnOnce(&mut Attribute
 fn get_value(game: &mut Game, context: &Ctx) -> Result<i32, CommandError> {
     let target = target(game, context)?;
     with_attribute(game, &target)?;
-    let value = attributes_of(game, &target).map_or(0.0, |attributes| attributes.value(target.attribute));
+    let value = attributes_of(game, target.selected).map_or(0.0, |attributes| attributes.value(target.attribute));
     report(game, context, "commands.attribute.value.get.success", vec![target.description, target.name, Tag::Double(value)]);
     Ok((value * scale(context)) as i32)
 }
@@ -128,7 +133,7 @@ fn get_value(game: &mut Game, context: &Ctx) -> Result<i32, CommandError> {
 fn get_base(game: &mut Game, context: &Ctx) -> Result<i32, CommandError> {
     let target = target(game, context)?;
     with_attribute(game, &target)?;
-    let value = attributes_of(game, &target).map_or(0.0, |attributes| attributes.base(target.attribute));
+    let value = attributes_of(game, target.selected).map_or(0.0, |attributes| attributes.base(target.attribute));
     report(game, context, "commands.attribute.base_value.get.success", vec![target.description, target.name, Tag::Double(value)]);
     Ok((value * scale(context)) as i32)
 }
@@ -148,7 +153,7 @@ fn reset_base(game: &mut Game, context: &Ctx) -> Result<i32, CommandError> {
     if !reset {
         return Err(no_attribute(&target));
     }
-    let value = attributes_of(game, &target).map_or(0.0, |attributes| attributes.base(target.attribute));
+    let value = attributes_of(game, target.selected).map_or(0.0, |attributes| attributes.base(target.attribute));
     report(game, context, "commands.attribute.base_value.reset.success", vec![target.description, target.name, Tag::Double(value)]);
     Ok(1)
 }
@@ -169,7 +174,7 @@ fn add_modifier(game: &mut Game, context: &Ctx, operation: u8) -> Result<i32, Co
     let target = target(game, context)?;
     instance(game, &target)?;
     let id = identifier(context, ID);
-    let present = attributes_of(game, &target).is_some_and(|attributes| attributes.modifier(target.attribute, id).is_some());
+    let present = attributes_of(game, target.selected).is_some_and(|attributes| attributes.modifier(target.attribute, id).is_some());
     if present {
         return Err(failure(
             "commands.attribute.failed.modifier_already_present",
@@ -199,7 +204,7 @@ fn get_modifier(game: &mut Game, context: &Ctx) -> Result<i32, CommandError> {
     let target = target(game, context)?;
     with_attribute(game, &target)?;
     let id = identifier(context, ID);
-    let Some(value) = attributes_of(game, &target).and_then(|attributes| attributes.modifier(target.attribute, id))
+    let Some(value) = attributes_of(game, target.selected).and_then(|attributes| attributes.modifier(target.attribute, id))
     else {
         return Err(no_modifier(&target, id));
     };
@@ -228,12 +233,18 @@ fn literal(id: &str) -> Tag {
 }
 
 fn suggest_modifiers(game: &Game, context: &Ctx, mut builder: Builder) -> Suggestions<Message> {
-    let Ok(target) = target(game, context) else {
+    let Ok(found) = game.suggested_entities(entity(context, TARGET), &context.source) else {
         return builder.build();
     };
-    if let Some(attributes) = attributes_of(game, &target) {
-        let ids = attributes.modifier_ids(target.attribute);
-        suggest_resources(ids.into_iter(), &mut builder, "");
+    let attribute = attribute_index(context);
+    let mut ids: Vec<&str> = Vec::new();
+    for selected in found {
+        for id in attributes_of(game, selected).map(|attributes| attributes.modifier_ids(attribute)).unwrap_or_default() {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
     }
+    suggest_resources(ids.into_iter(), &mut builder, "");
     builder.build()
 }

@@ -111,8 +111,9 @@ fn finish_drinking(entity: &mut Entity, effects: &mut Vec<Effect>) {
     if let Some(stack) = held.filter(|stack| stack.item == stack_of(POTION).item)
         && let Some(contents) = stack.component(POTION_CONTENTS)
     {
+        let scale = stack.potion_duration_scale();
         for instance in brew(Some(PotionContents::of(contents))).effects {
-            add_effect(entity, instance, effects);
+            add_effect(entity, instance.with_scaled_duration(scale), effects);
         }
     }
     effects.push(game_event(entity, DRINK_EVENT));

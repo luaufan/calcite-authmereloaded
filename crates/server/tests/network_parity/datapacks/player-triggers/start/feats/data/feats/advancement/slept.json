@@ -1,0 +1,28 @@
+{
+  "parent": "feats:root",
+  "criteria": {
+    "slept": {
+      "trigger": "minecraft:slept_in_bed",
+      "conditions": {
+        "player": {
+          "type": "minecraft:entity_properties",
+          "entity": "this",
+          "predicate": {
+            "location": {
+              "position": {
+                "y": {
+                  "min": -61
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:red_bed",
+    "title": "Slept",
+    "description": "Slept"
+  }
+}

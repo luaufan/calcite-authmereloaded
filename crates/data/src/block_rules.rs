@@ -131,6 +131,16 @@ pub enum BounceRule {
     ShelfMushroom,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FellFromRule {
+    Ladder,
+    Vines,
+    WeepingVines,
+    TwistingVines,
+    Scaffolding,
+    OtherClimbable,
+}
+
 pub(crate) struct BlockRules {
     pub(crate) shape: ShapeRule,
     pub(crate) has_loot: bool,
@@ -142,6 +152,7 @@ pub(crate) struct BlockRules {
     pub(crate) turns_into: i32,
     pub(crate) bounce_restitution: f32,
     pub(crate) bounce: BounceRule,
+    pub(crate) fell_from: FellFromRule,
 }
 
 impl Block {
@@ -176,6 +187,10 @@ impl Block {
 
     pub fn bounce_rule(self) -> BounceRule {
         self.rules().bounce
+    }
+
+    pub fn fell_from_rule(self) -> FellFromRule {
+        self.rules().fell_from
     }
 
     pub fn turns_into(self) -> Option<Block> {

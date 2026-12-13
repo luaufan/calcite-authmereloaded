@@ -194,6 +194,11 @@ pub(super) fn read_jigsaw_generate(reader: &mut Reader) -> Result<Serverbound, D
     Ok(Serverbound::JigsawGenerate(JigsawGenerate { pos: unpack_block_position(reader.i64()?), levels: reader.varint()?, keep_jigsaws: reader.bool()? }))
 }
 
+pub fn jigsaw_generate(generate: &JigsawGenerate) -> Vec<u8> {
+    let mut packet = PacketWriter::new(serverbound::JIGSAW_GENERATE);
+    packet.i64(pack_position(generate.pos)).varint(generate.levels).bool(generate.keep_jigsaws).finish()
+}
+
 pub(super) fn read_set_test_block(reader: &mut Reader) -> Result<Serverbound, DecodeError> {
     let pos = unpack_block_position(reader.i64()?);
     let mode = reader.varint()?;

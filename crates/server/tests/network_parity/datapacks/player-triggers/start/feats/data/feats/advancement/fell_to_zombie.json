@@ -1,0 +1,27 @@
+{
+  "parent": "feats:root",
+  "criteria": {
+    "fell_to_zombie": {
+      "trigger": "minecraft:entity_killed_player",
+      "conditions": {
+        "entity": {
+          "type": "minecraft:entity_properties",
+          "entity": "this",
+          "predicate": {
+            "entity_type": "minecraft:zombie"
+          }
+        },
+        "killing_blow": {
+          "direct_entity": {
+            "entity_type": "minecraft:zombie"
+          }
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:zombie_head",
+    "title": "Fell To Zombie",
+    "description": "Fell To Zombie"
+  }
+}

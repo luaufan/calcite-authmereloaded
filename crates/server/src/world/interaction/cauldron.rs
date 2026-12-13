@@ -78,9 +78,9 @@ pub fn water_bottle() -> ItemStack {
 }
 
 pub fn is_water_potion(stack: &ItemStack) -> bool {
-    stack
-        .component(POTION_CONTENTS)
-        .is_some_and(|contents| matches!(contents.field(0), Value::Reference(potion) if *potion == *WATER))
+    stack.component(POTION_CONTENTS).is_some_and(|contents| {
+        matches!(contents.field(0), Value::Reference(potion) if *potion == *WATER) && matches!(contents.field(2), Value::List(effects) if effects.is_empty())
+    })
 }
 
 fn fill_level(state: BlockState) -> i32 {

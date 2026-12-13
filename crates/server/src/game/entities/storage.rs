@@ -131,6 +131,12 @@ impl Game {
         }
     }
 
+    pub(in crate::game) fn add_all_worldgen_entities(&mut self) {
+        for level in 0..self.entities.len() {
+            self.add_worldgen_entities(level);
+        }
+    }
+
     pub(in crate::game) fn add_worldgen_entities(&mut self, level: usize) {
         let generated = self.shared.world.levels[level].take_worldgen_entities();
         for _ in 0..generated.created {

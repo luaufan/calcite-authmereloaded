@@ -19,8 +19,8 @@ impl Fluids {
         Fluids { apply, to_fill: Vec::new(), locked: HashSet::new() }
     }
 
-    pub fn before<L: TemplateLevel>(&self, level: &L, pos: [i32; 3]) -> Option<Fluid> {
-        self.apply.then(|| level.fluid(pos))
+    pub fn before<L: TemplateLevel>(&self, level: &mut L, pos: [i32; 3]) -> Option<Fluid> {
+        self.apply.then(|| level.loading_fluid(pos))
     }
 
     pub fn after<L: TemplateLevel>(&mut self, level: &mut L, random: &mut L::Random, pos: [i32; 3], state: BlockState, previous: Option<Fluid>) {
@@ -43,13 +43,13 @@ impl Fluids {
         while filled && !self.to_fill.is_empty() {
             filled = false;
             self.to_fill.retain(|&pos| {
-                let mut to_place = level.fluid(pos);
+                let mut to_place = level.loading_fluid(pos);
                 for direction in FILL_DIRECTIONS {
                     if to_place.is_source() {
                         break;
                     }
                     let neighbor_pos = direction.relative(pos);
-                    let neighbor = level.fluid(neighbor_pos);
+                    let neighbor = level.loading_fluid(neighbor_pos);
                     if neighbor.is_source() && !locked.contains(&neighbor_pos) {
                         to_place = neighbor;
                     }
@@ -57,7 +57,7 @@ impl Fluids {
                 if !to_place.is_source() {
                     return true;
                 }
-                let state = level.block(pos);
+                let state = level.loading_block(pos);
                 if liquid_container(state.block()) == LiquidContainer::None {
                     return true;
                 }

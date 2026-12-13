@@ -81,6 +81,8 @@ pub const CONSOLE: &[&str] = &[
     "trigger trig",
     "scoreboard players set Console o3 9",
     "execute if score Dave o3 matches 2",
+    "setworldspawn 4 -50 6",
+    "setworldspawn ~1 ~ ~",
     "kick Nobody too long aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 ];
 

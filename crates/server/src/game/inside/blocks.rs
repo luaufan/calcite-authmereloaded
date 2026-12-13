@@ -80,13 +80,17 @@ fn stamps_eggs(insider: &impl Insider, around: &Surroundings, pos: [i32; 3]) -> 
 }
 
 fn cracks_brittle_ice(insider: &impl Insider, around: &Surroundings, pos: [i32; 3]) -> bool {
-    if !insider.living() || in_entity_tag(insider.kind(), DOES_NOT_BREAK_BRITTLE_ICE) {
+    insider.living() && living_cracks_brittle_ice(insider.kind(), insider.player().then(|| insider.spawn_protected(pos)), around.mob_griefing)
+}
+
+pub fn living_cracks_brittle_ice(kind: usize, player_spawn_protected: Option<bool>, mob_griefing: bool) -> bool {
+    if in_entity_tag(kind, DOES_NOT_BREAK_BRITTLE_ICE) {
         return false;
     }
-    if insider.player() {
-        return !insider.spawn_protected(pos);
+    match player_spawn_protected {
+        Some(protected) => !protected,
+        None => mob_griefing,
     }
-    around.mob_griefing
 }
 
 pub(super) fn step_on(insider: &mut impl Insider, around: &Surroundings, pos: [i32; 3], state: BlockState) {

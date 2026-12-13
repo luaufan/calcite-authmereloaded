@@ -42,7 +42,7 @@ pub use particle::{PARTICLE_TYPES, ParticleInput};
 pub use resource_or_tag::{ResourceOrTag, suggest_resource_or_tag};
 pub use loaded::LoadedRegistry;
 pub use slot_source::{SlotArgument, suggest_item_slot, suggest_slot_source};
-pub use scores::{OPERATIONS, Operation, ScoreHolders, criteria, display_slot, operation, score_holders, style, team_color};
+pub use scores::{HEX_COLOR_EXAMPLES, OPERATIONS, Operation, ScoreHolders, criteria, display_slot, operation, score_holders, style, team_color};
 use scores::{parse_criteria, parse_operation, parse_score_holder, parse_slot, parse_style, parse_team_color, parse_hex_color};
 use keywords::{parse_anchor, parse_heightmap, parse_named, parse_swing_animation, parse_swizzle};
 

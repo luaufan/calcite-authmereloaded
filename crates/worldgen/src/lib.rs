@@ -13,6 +13,7 @@ mod compile;
 pub mod context;
 pub mod debug;
 pub mod definition;
+pub mod density_samplers;
 pub mod feature;
 pub mod flat;
 pub mod interval;

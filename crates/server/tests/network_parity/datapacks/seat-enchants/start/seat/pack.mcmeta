@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "Tags whoever ticks in marked boots while riding or carrying",
+    "min_format": 121,
+    "max_format": 121
+  }
+}

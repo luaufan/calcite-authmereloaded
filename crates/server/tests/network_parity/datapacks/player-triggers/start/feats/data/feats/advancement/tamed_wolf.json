@@ -1,0 +1,22 @@
+{
+  "parent": "feats:root",
+  "criteria": {
+    "tamed_wolf": {
+      "trigger": "minecraft:tame_animal",
+      "conditions": {
+        "entity": {
+          "type": "minecraft:entity_properties",
+          "entity": "this",
+          "predicate": {
+            "entity_type": "minecraft:wolf"
+          }
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:bone",
+    "title": "Tamed Wolf",
+    "description": "Tamed Wolf"
+  }
+}

@@ -181,19 +181,11 @@ fn enumerated<'a>(names: &'static [&'static str], input: &'a JsonElement) -> Dat
 }
 
 fn list<'a>(decoding: &Decoding, shape: &'static ListShape, input: &'a JsonElement) -> DataResult<'a, Value> {
-    json::list(input, |element| decode(decoding, shape.element, element)).flat_map(move |items| {
-        let (min, max, size) = (shape.min, shape.max, items.len());
-        if size < min && min == 1 && max == usize::MAX {
-            return DataResult::fixed("List must have contents");
-        }
-        if size < min {
-            return DataResult::error(move || format!("List is too short: {size}, expected range [{min}-{max}]"));
-        }
-        if size > max {
-            return DataResult::error(move || format!("List is too long: {size}, expected range [{min}-{max}]"));
-        }
-        DataResult::Success(Value::List(items))
-    })
+    let element = |element| decode(decoding, shape.element, element);
+    if shape.min == 1 && shape.max == usize::MAX {
+        return json::list(input, element).flat_map(|items| if items.is_empty() { DataResult::fixed("List must have contents") } else { DataResult::Success(Value::List(items)) });
+    }
+    json::sized_list(input, (shape.min, shape.max), element).map(Value::List)
 }
 
 fn compact<'a>(decoding: &Decoding, element: &'static Schema, input: &'a JsonElement) -> DataResult<'a, Value> {

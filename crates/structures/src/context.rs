@@ -1,6 +1,7 @@
 use calcite_random::LegacyRandom;
 use calcite_worldgen::biome_manager::BiomeMask;
 use calcite_worldgen::debug::DEBUG_SHAPE;
+use calcite_worldgen::density_samplers::CornerSamplers;
 use calcite_worldgen::flat::FLAT_SHAPE;
 use calcite_worldgen::providers::Generation;
 use calcite_worldgen::{
@@ -21,19 +22,24 @@ pub struct Dimension<'a> {
     pub generator: Generator<'a>,
     pub min_y: i32,
     pub height: i32,
+    pub corners: Option<&'a CornerSamplers>,
 }
 
 impl<'a> Dimension<'a> {
     pub fn noise(state: &'a RandomState, noise: &'a NoiseGenerator, biomes: &'a BiomeSource<'a>, [min_y, height]: [i32; 2]) -> Dimension<'a> {
-        Dimension { generator: Generator::Noise { state, noise, biomes }, min_y, height }
+        Dimension { generator: Generator::Noise { state, noise, biomes }, min_y, height, corners: None }
     }
 
     pub fn flat(terrain: &'a FlatTerrain, [min_y, height]: [i32; 2]) -> Dimension<'a> {
-        Dimension { generator: Generator::Flat(terrain), min_y, height }
+        Dimension { generator: Generator::Flat(terrain), min_y, height, corners: None }
     }
 
     pub fn debug(biome: Biome, [min_y, height]: [i32; 2]) -> Dimension<'a> {
-        Dimension { generator: Generator::Debug(biome), min_y, height }
+        Dimension { generator: Generator::Debug(biome), min_y, height, corners: None }
+    }
+
+    pub fn with_corners(self, corners: &'a CornerSamplers) -> Dimension<'a> {
+        Dimension { corners: Some(corners), ..self }
     }
 
     pub fn fixed_biome(&self) -> Option<Biome> {
@@ -68,7 +74,7 @@ impl<'a> Dimension<'a> {
         match self.generator {
             Generator::Noise { state, noise, .. } => noise.base_height(state, [x, z], [self.min_y, self.height], kind),
             Generator::Flat(terrain) => terrain.base_height(kind, [self.min_y, self.height]),
-            Generator::Debug(_) => 0,
+            Generator::Debug(_) => self.min_y,
         }
     }
 

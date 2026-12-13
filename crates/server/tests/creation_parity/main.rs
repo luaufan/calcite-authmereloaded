@@ -1,13 +1,22 @@
 mod bonus;
+mod corner_constraints;
 mod crash;
+mod debug_world;
 mod folders;
+mod frozen_debug;
 mod game_test_server;
 #[path = "../common/keystore.rs"]
 mod keystore;
 mod launch;
+mod links;
 mod old_lists;
+mod oversized_chunks;
 mod registries;
 mod startup;
+mod state_providers;
+mod structure_refs;
+mod unfinished_starts;
+mod unloaded_pieces;
 #[path = "../network_parity/regions.rs"]
 mod regions;
 #[path = "../network_parity/saved.rs"]
@@ -277,6 +286,11 @@ fn flat_worlds() {
 #[test]
 fn bonus_chest_world() {
     run(&Case { name: "bonus", properties: "level-seed=99\nlevel-type=flat\n", args: &["--bonusChest"], chunks: false, starts: true });
+}
+
+#[test]
+fn shifted_spawn_world() {
+    run(&Case { name: "shifted-spawn", properties: "level-seed=33626\n", args: &[], chunks: false, starts: true });
 }
 
 fn with_keystore(dir: &Path) {

@@ -197,6 +197,16 @@ impl Container {
         self.value_for(old)
     }
 
+    pub fn fill(&mut self, kind: Kind, global_bits: u8, indices: std::ops::Range<usize>, value: u32) {
+        let id = self.id_for(kind, global_bits, value);
+        if self.bits == 0 {
+            return;
+        }
+        for index in indices {
+            write(&mut self.data, self.bits, index, id);
+        }
+    }
+
     fn value_for(&self, id: u32) -> u32 {
         match &self.palette {
             Palette::Single(value) => *value,
@@ -337,8 +347,8 @@ impl Container {
 }
 
 const RECIPROCAL_SHIFT: u32 = 32;
-const RECIPROCALS: [u64; 65] = reciprocals();
-const PER_LONG: [usize; 65] = per_long();
+static RECIPROCALS: [u64; 65] = reciprocals();
+static PER_LONG: [usize; 65] = per_long();
 
 const fn per_long() -> [usize; 65] {
     let mut table = [0; 65];

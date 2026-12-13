@@ -8,10 +8,10 @@ const PING_CHANNEL: &str = "MC|PingHost";
 const MIN_PING_PROTOCOL: u8 = 73;
 const FAKE_PROTOCOL_VERSION: i32 = 127;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LegacyPing {
     Before1_3,
-    Since1_4,
+    Since1_4(Option<String>),
 }
 
 pub fn detect(first_read: &[u8]) -> Option<LegacyPing> {
@@ -26,31 +26,30 @@ pub fn detect(first_read: &[u8]) -> Option<LegacyPing> {
     if version != GET_INFO_VERSION_1 {
         return None;
     }
-    if payload.is_empty() || is_ping_host(payload).unwrap_or(false) {
-        Some(LegacyPing::Since1_4)
-    } else {
-        None
+    if payload.is_empty() {
+        return Some(LegacyPing::Since1_4(None));
     }
+    ping_host(payload).ok().flatten().map(|host| LegacyPing::Since1_4(Some(host)))
 }
 
-fn is_ping_host(payload: &[u8]) -> Result<bool, DecodeError> {
+fn ping_host(payload: &[u8]) -> Result<Option<String>, DecodeError> {
     let mut reader = Reader::new(payload);
     if reader.u8()? != CUSTOM_PAYLOAD {
-        return Ok(false);
+        return Ok(None);
     }
     if read_string(&mut reader)? != PING_CHANNEL {
-        return Ok(false);
+        return Ok(None);
     }
     let size = reader.u16()?;
     if reader.remaining() != usize::from(size) {
-        return Ok(false);
+        return Ok(None);
     }
     if reader.u8()? < MIN_PING_PROTOCOL {
-        return Ok(false);
+        return Ok(None);
     }
-    read_string(&mut reader)?;
+    let host = read_string(&mut reader)?;
     let port = i32::from_be_bytes([reader.u8()?, reader.u8()?, reader.u8()?, reader.u8()?]);
-    Ok(port <= 65535)
+    Ok((port <= 65535).then_some(host))
 }
 
 fn read_string(reader: &mut Reader) -> Result<String, DecodeError> {

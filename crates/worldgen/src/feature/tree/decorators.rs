@@ -77,7 +77,7 @@ impl<'c, L: FeatureLevel> Context<'c, L> {
     }
 
     fn provided(&mut self, provider: &ProviderDef, position: [i32; 3]) -> BlockState {
-        provider.state(&*self.level, self.random, position)
+        provider.state(&mut *self.level, self.random, position)
     }
 
     fn lowest_trunk_or_root(&self) -> Vec<[i32; 3]> {
@@ -271,7 +271,7 @@ impl<'c, L: FeatureLevel> Context<'c, L> {
                 let column = offset(center, x, 0, z);
                 for dy in (-3..=2).rev() {
                     let cursor = offset(column, 0, dy, 0);
-                    if let Some(state) = provider.optional_state(&*self.level, self.random, cursor) {
+                    if let Some(state) = provider.optional_state(&mut *self.level, self.random, cursor) {
                         self.set_block(cursor, state);
                         break;
                     }

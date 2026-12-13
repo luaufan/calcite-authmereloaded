@@ -60,9 +60,12 @@ fn reaction(interaction: Interaction) -> (GolemState, GolemSound) {
 }
 
 pub fn on_target_interaction<C: CopperGolemView>(mob: &mut C, interaction: Interaction, target: &TransportTarget, ticks: i32) {
+    let Some(container) = mob.target_container(target) else {
+        return;
+    };
     let (state, sound) = reaction(interaction);
     if ticks == OPEN_TICK {
-        mob.open_container(&target.container);
+        mob.open_container(&container);
         mob.set_opened_chest(Some(target.pos));
         mob.set_golem_state(state);
     }
@@ -70,7 +73,7 @@ pub fn on_target_interaction<C: CopperGolemView>(mob: &mut C, interaction: Inter
         mob.play_golem_sound(sound);
     }
     if ticks == TARGET_INTERACTION_TIME {
-        mob.close_container_if_open(&target.container);
+        mob.close_container_if_open(&container);
         mob.set_opened_chest(None);
     }
 }

@@ -9,7 +9,6 @@ use calcite_protocol::play;
 
 use crate::game::play::PlayListener;
 use crate::game::{Game, send};
-use crate::game::entities::controlling::controlling_player;
 use crate::game::entities::{Behavior, Member, mob};
 use crate::game::entities::projectile::{NewOwner, redirectable, set_owner};
 use crate::game::play::DamageSource;
@@ -102,9 +101,7 @@ impl Game {
                         Behavior::Mob(mob) => ([x, y + f64::from(size.eye_height), z], mob.living.attributes.value(EXPLOSION_KNOCKBACK_RESISTANCE)),
                         _ => ([x, y + f64::from(size.eye_height), z], 0.0),
                     };
-                    let store = &self.entities[level];
-                    let hands_of = |id: i32| store.player_connection(id).and_then(|connection| self.player(connection)).map(|player| player.hand_items());
-                    let controller = controlling_player(entity, hands_of).and_then(|id| store.player_connection(id));
+                    let controller = self.controlling_connection(level, entity);
                     targets.push(Target {
                         member,
                         position: entity.body.position,

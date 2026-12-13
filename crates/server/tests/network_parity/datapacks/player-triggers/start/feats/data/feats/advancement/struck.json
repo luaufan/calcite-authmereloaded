@@ -1,0 +1,13 @@
+{
+  "parent": "feats:root",
+  "criteria": {
+    "struck": {
+      "trigger": "minecraft:lightning_strike"
+    }
+  },
+  "display": {
+    "icon": "minecraft:lightning_rod",
+    "title": "Struck",
+    "description": "Struck"
+  }
+}

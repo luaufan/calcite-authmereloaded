@@ -94,6 +94,8 @@ const SUGGESTIONS: &[&str] = &[
     "/execute if items entity @s ",
     "/execute if biome ~ ~ ~ ",
     "/execute if slots block ~ ~ ~ ",
+    "/waypoint modify @s color hex ",
+    "/waypoint modify @s color hex f",
 ];
 
 pub fn compare(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {

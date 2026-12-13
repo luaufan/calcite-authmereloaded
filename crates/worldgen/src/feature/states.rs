@@ -8,7 +8,7 @@ use crate::feature::defs::{IntDef, ProviderDef, ProviderNoise, StateId};
 use crate::feature::level::LevelReader;
 
 impl ProviderDef {
-    pub fn state<L: LevelReader + ?Sized>(&self, region: &L, random: &mut impl RandomSource, position: [i32; 3]) -> BlockState {
+    pub fn state<L: LevelReader + ?Sized>(&self, region: &mut L, random: &mut impl RandomSource, position: [i32; 3]) -> BlockState {
         match self {
             ProviderDef::RuleBased { .. } => {
                 self.optional_state(region, random, position).unwrap_or_else(|| region.block(position))
@@ -21,7 +21,7 @@ impl ProviderDef {
 
     pub fn optional_state<L: LevelReader + ?Sized>(
         &self,
-        region: &L,
+        region: &mut L,
         random: &mut impl RandomSource,
         position: [i32; 3],
     ) -> Option<BlockState> {
@@ -30,7 +30,7 @@ impl ProviderDef {
             ProviderDef::CopyProperties(source) => Some(source.state(region, random, position).with_properties_of(region.block(position))),
             ProviderDef::RuleBased { fallback, rules } => {
                 for (test, then) in rules.iter() {
-                    if test.test(region, position)
+                    if test.test(&*region, position)
                         && let Some(state) = then.optional_state(region, random, position)
                     {
                         return Some(state);
@@ -86,13 +86,13 @@ impl ProviderDef {
             }
             ProviderDef::RandomizedInt { source, property, values } => {
                 let state = source.state(region, random, position);
-                Some(randomized(state, property, values, random))
+                Some(randomized(region, state, (property, values), random))
             }
         }
     }
 }
 
-fn randomized(state: BlockState, name: &str, values: &IntDef, random: &mut impl RandomSource) -> BlockState {
+fn randomized<L: LevelReader + ?Sized>(region: &mut L, state: BlockState, (name, values): (&str, &IntDef), random: &mut impl RandomSource) -> BlockState {
     let Some(property) = state.block().property(name) else {
         return state;
     };
@@ -100,7 +100,9 @@ fn randomized(state: BlockState, name: &str, values: &IntDef, random: &mut impl 
         return state;
     }
     let supported = |value: i32| property.values().iter().any(|known| *known == value.to_string());
-    if !(values.min_inclusive()..=values.max_inclusive()).all(supported) {
+    if let Some(unsupported) = (values.min_inclusive()..=values.max_inclusive()).find(|&value| !supported(value)) {
+        let range = values.java_text();
+        region.log_error(format!("Tried to randomize int for property {name} that does not support value {unsupported} in randomized range {range}"));
         return state;
     }
     let value = values.sample(random).to_string();

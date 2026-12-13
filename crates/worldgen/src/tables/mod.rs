@@ -76,7 +76,7 @@ fn build(registries: &[LoadedRegistry]) -> Tables {
         pools: registry(registries, "minecraft:worldgen/template_pool"),
         biomes: registry(registries, "minecraft:worldgen/biome"),
     };
-    let (features, structures) = features::feature_tables(sources, &mut processors, |builder| structure_tables(structure_sources, builder));
+    let (features, structures) = features::feature_tables(sources, &mut processors, |builder| structure_tables(structure_sources, builder, &mut density));
     let mut settings = settings::noise_settings(registry(registries, "minecraft:worldgen/noise_settings"), &mut density, &mut materials);
     let mut inline_settings = Vec::new();
     for (compound, def) in settings::inline_noise_settings(level_stems(registries), &mut density, &mut materials) {

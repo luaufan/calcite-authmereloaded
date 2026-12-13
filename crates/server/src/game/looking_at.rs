@@ -27,7 +27,7 @@ impl Game {
         if !self.player_sees(id, seen) {
             return None;
         }
-        self.related_facts(seen).map(Box::new)
+        self.facts_to_depth(seen, calcite_loot::loot_reads().relation_depth.saturating_sub(1)).map(Box::new)
     }
 
     fn looked_at(&self, id: ConnectionId, turned: Option<[f32; 2]>) -> Option<Target> {

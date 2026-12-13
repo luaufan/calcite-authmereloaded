@@ -59,6 +59,14 @@ impl HeightmapKind {
         HeightmapKind::MotionBlockingNoLeaves,
     ];
 
+    pub fn finished(self) -> HeightmapKind {
+        match self {
+            HeightmapKind::WorldSurfaceWg => HeightmapKind::WorldSurface,
+            HeightmapKind::OceanFloorWg => HeightmapKind::OceanFloor,
+            other => other,
+        }
+    }
+
     pub fn is_opaque(self, state: BlockState) -> bool {
         static MOTION: OnceLock<BlockTag> = OnceLock::new();
         static NO_LEAVES: OnceLock<BlockTag> = OnceLock::new();

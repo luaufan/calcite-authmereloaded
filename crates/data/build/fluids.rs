@@ -108,9 +108,10 @@ fn block_rules(block: &Value) -> String {
             .unwrap_or_else(|| panic!("{} is picked up by {class}, which is not ported", text(0))),
     };
     format!(
-        "BlockFluidRules {{ container: LiquidContainer::{container}, pickup: PickupRule::{pickup}, pickup_item: {}, pickup_sound: {} }}",
+        "BlockFluidRules {{ container: LiquidContainer::{container}, pickup: PickupRule::{pickup}, pickup_item: {}, pickup_sound: {}, ice: {} }}",
         number(&fields[4]),
-        number(&fields[5])
+        number(&fields[5]),
+        flag(&fields[6])
     )
 }
 

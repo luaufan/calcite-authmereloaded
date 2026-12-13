@@ -105,7 +105,7 @@ pub fn has_required_logs(level: &Level, state: BlockState, pos: Pos) -> bool {
         .filter(|direction| ["x", "y", "z"][direction.axis()] == axis)
         .all(|direction| {
             let neighbour = level.block(direction.relative(pos));
-            neighbour.is_in_tag(PALE_OAK_LOGS) && value(neighbour, AXIS) == Some(axis)
+            neighbour.is_in_tag(PALE_OAK_LOGS) && value(neighbour, AXIS).unwrap_or(axis) == axis
         })
 }
 

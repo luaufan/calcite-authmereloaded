@@ -1,5 +1,6 @@
 mod attempts;
 mod custom;
+mod debug_grid;
 mod generation;
 mod golems;
 mod mobs;
@@ -32,6 +33,7 @@ pub use custom::CustomSpawners;
 pub use placement::is_block_dangerous;
 pub(crate) use custom::{is_village, is_village_poi};
 pub(crate) use placement::is_spawn_position_ok;
+pub use debug_grid::spawn_debug_entities;
 pub use generation::spawn_original_mobs;
 pub use natural::Spawning;
 pub use wardens::WardenSummons;

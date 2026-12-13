@@ -89,6 +89,7 @@ impl World {
     fn original_mobs(&self) -> OriginalMobs {
         OriginalMobs {
             spawn: self.spawn_original,
+            spawn_debug: self.spawn_debug,
             spawn_mobs: self.rules.boolean(SPAWN_MOBS),
         }
     }

@@ -1,0 +1,23 @@
+{
+  "parent": "feats:root",
+  "criteria": {
+    "blasted": {
+      "trigger": "minecraft:player_killed_entity",
+      "conditions": {
+        "killing_blow": {
+          "tags": [
+            {
+              "id": "#minecraft:is_explosion",
+              "expected": true
+            }
+          ]
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:tnt",
+    "title": "Blasted",
+    "description": "Blasted"
+  }
+}

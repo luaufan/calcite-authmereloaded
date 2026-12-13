@@ -7,6 +7,7 @@ use super::attributes::{ATTRIBUTES, NETWORK_ATTRIBUTES};
 use super::carvers::CARVER_DIRECT;
 use super::colors::STRING_RGB_COLOR;
 use super::features::PLACED_STEP;
+use super::promoted::Promoted;
 use crate::decode::{Decoding, decode};
 use crate::encode::encode;
 use crate::schema::{Custom, FLOAT, HolderSetShape, Preset, Schema, defaulted, inline, list, optional, required};
@@ -59,7 +60,9 @@ const CARVERS: Schema = Schema::Holders(HolderSetShape {
     always_list: false,
 });
 static FEATURES: Schema = list(&PLACED_STEP);
-static GENERATION: Schema = Schema::Record(&[required("carvers", &CARVERS), required("features", &FEATURES)]);
+static PROMOTED_CARVERS: Schema = Schema::Custom(&Promoted { schema: &CARVERS, prefix: "Carver: " });
+static PROMOTED_FEATURES: Schema = Schema::Custom(&Promoted { schema: &FEATURES, prefix: "Features: " });
+static GENERATION: Schema = Schema::Record(&[required("carvers", &PROMOTED_CARVERS), required("features", &PROMOTED_FEATURES)]);
 const EMPTY_MAP: Preset = Preset::Built(|| Value::Map(Vec::new()));
 
 pub static BIOME: Schema = Schema::Record(&[

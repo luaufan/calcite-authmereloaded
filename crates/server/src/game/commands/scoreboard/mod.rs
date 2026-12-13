@@ -24,6 +24,8 @@ const READ_ONLY: &str = "arguments.objective.readonly";
 const NO_ENTITIES: &str = "argument.entity.notfound.entity";
 const NO_HOLDERS: &str = "argument.scoreHolder.empty";
 
+type EntitySearch = fn(&Game, &super::selector::EntitySelector, &CommandSource) -> Result<Vec<Target>, CommandError>;
+
 pub const EXECUTORS: &[(&str, Executor)] = &[
     ("scoreboard objectives list", objectives::list),
     ("scoreboard objectives add objective criteria", objectives::add),
@@ -102,11 +104,19 @@ impl Game {
     }
 
     pub(in crate::game) fn score_holders(&self, context: &Ctx, name: &str, tracked_wildcard: bool) -> Result<Vec<Holder>, CommandError> {
+        self.holders_found_by(context, name, tracked_wildcard, Game::find_entities)
+    }
+
+    pub(in crate::game) fn suggested_score_holders(&self, context: &Ctx, name: &str, tracked_wildcard: bool) -> Result<Vec<Holder>, CommandError> {
+        self.holders_found_by(context, name, tracked_wildcard, Game::suggested_entities)
+    }
+
+    fn holders_found_by(&self, context: &Ctx, name: &str, tracked_wildcard: bool, search: EntitySearch) -> Result<Vec<Holder>, CommandError> {
         let shown = self.shows_holders(context);
         let holder_of = |target| if shown { self.holder_of(target) } else { self.bare_holder_of(target) };
         let holders = match score_holders(context, name) {
             ScoreHolders::Selector(selector) => {
-                let entities = self.find_entities(selector, &context.source)?;
+                let entities = search(self, selector, &context.source)?;
                 if entities.is_empty() {
                     return Err(failure(NO_ENTITIES, Vec::new()));
                 }

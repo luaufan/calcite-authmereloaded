@@ -77,7 +77,7 @@ pub(crate) fn weights(state: BlockState) -> [u16; 7] {
     ]
 }
 
-fn state(id: u32) -> BlockState {
+pub(crate) fn state(id: u32) -> BlockState {
     u16::try_from(id)
         .ok()
         .and_then(BlockState::from_id)

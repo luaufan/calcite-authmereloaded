@@ -23,6 +23,7 @@ mod mob_stabbing;
 mod boat_pushing;
 mod crowding;
 mod boating;
+mod controlled_knockback;
 mod chest_vehicles;
 mod steeds;
 mod perching;
@@ -189,7 +190,6 @@ use crate::world::Relayed;
 const CLOSED_CHANNEL: &str = "io.netty.channel.StacklessClosedChannelException";
 use boss_bars::BossBars;
 use undelivered::SystemChat;
-use commands::CommandSource;
 use configuration::{ConfigurationListener, Joining};
 use login::LoginListener;
 use play::PlayListener;
@@ -206,6 +206,7 @@ pub fn generation_hooks() -> crate::world::GenerationHooks {
         finalize: entities::finalize_structure_entity,
         create: entities::create_structure_entity,
         spawn_original: spawning::spawn_original_mobs,
+        spawn_debug: spawning::spawn_debug_entities,
     }
 }
 pub use spawning::check as check_spawning;
@@ -273,7 +274,7 @@ pub struct Game {
     ticks_until_autosave: i32,
     stopping: bool,
     no_save: bool,
-    console_input: Vec<(String, CommandSource)>,
+    console_input: Vec<String>,
     command_output: command_blocks::CommandOutput,
     trace: std::cell::RefCell<Option<commands::Tracer>>,
     profiles: profile_resolver::ProfileResolver,

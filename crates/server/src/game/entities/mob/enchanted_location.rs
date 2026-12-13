@@ -48,7 +48,7 @@ fn stance<'a>(entity: &Entity, below: &'a dyn Fn() -> Option<calcite_data::Block
     Stance {
         loot,
         on_ground: entity.body.on_ground,
-        flying: false,
+        flying: super::gliding::fall_flying(entity),
         in_vehicle: entity.vehicle.is_some(),
         below,
         horizontal_speed_sqr: x * x + z * z,

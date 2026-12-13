@@ -7,7 +7,7 @@ use calcite_registries::{File, KnownPack, LoadedRegistry, Source, WORLD_REGISTRI
 
 use super::config::PACKS;
 use super::registry_load::RegistryErrors;
-use super::tags::{read_tags, required_elements, tags_dir};
+use super::tags::{build_tags_reporting, read_tags, required_elements, tags_dir};
 use super::{Pack, PackSource, Resources};
 use crate::log;
 
@@ -51,6 +51,11 @@ impl Source for PackSourceView<'_> {
     fn tag_elements(&self, registry: &str) -> Vec<String> {
         let (builders, _) = read_tags(self.resources, &tags_dir(registry), self.thread);
         required_elements(&builders).map(str::to_owned).collect()
+    }
+
+    fn tag_values(&self, registry: &str, tag: &str) -> Vec<String> {
+        let (builders, _) = read_tags(self.resources, &tags_dir(registry), self.thread);
+        build_tags_reporting(&builders, |id, _| Some(id.to_owned()), drop).remove(tag).unwrap_or_default()
     }
 
     fn tag_exists(&self, registry: &str, tag: &str) -> bool {

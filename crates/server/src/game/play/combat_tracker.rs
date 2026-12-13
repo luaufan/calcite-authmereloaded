@@ -1,5 +1,5 @@
 use calcite_data::damage_tags::{ALWAYS_MOST_SIGNIFICANT_FALL, IS_FALL};
-use calcite_data::{BlockState, DeathMessageType};
+use calcite_data::{BlockState, DeathMessageType, FellFromRule};
 use calcite_nbt::Tag;
 
 use super::combat::{Culprit, DamageSource};
@@ -9,7 +9,6 @@ const DAMAGE_RESET_TICKS: u32 = 100;
 const COMBAT_RESET_TICKS: u32 = 300;
 const SIGNIFICANT_FALL: f32 = 5.0;
 const SIGNIFICANT_DAMAGE: f32 = 5.0;
-const TRAPDOORS: &str = "minecraft:trapdoors";
 const BUG_LINK: &str = "https://bugs.mojang.com/browse/MCPE-28723";
 const BUG_ID: &str = "MCPE-28723";
 
@@ -33,14 +32,13 @@ impl FallLocation {
     }
 
     fn of_block(state: BlockState) -> FallLocation {
-        match state.block().name() {
-            "minecraft:ladder" => FallLocation::Ladder,
-            _ if state.is_in_tag(TRAPDOORS) => FallLocation::Ladder,
-            "minecraft:vine" => FallLocation::Vines,
-            "minecraft:weeping_vines" | "minecraft:weeping_vines_plant" => FallLocation::WeepingVines,
-            "minecraft:twisting_vines" | "minecraft:twisting_vines_plant" => FallLocation::TwistingVines,
-            "minecraft:scaffolding" => FallLocation::Scaffolding,
-            _ => FallLocation::OtherClimbable,
+        match state.block().fell_from_rule() {
+            FellFromRule::Ladder => FallLocation::Ladder,
+            FellFromRule::Vines => FallLocation::Vines,
+            FellFromRule::WeepingVines => FallLocation::WeepingVines,
+            FellFromRule::TwistingVines => FallLocation::TwistingVines,
+            FellFromRule::Scaffolding => FallLocation::Scaffolding,
+            FellFromRule::OtherClimbable => FallLocation::OtherClimbable,
         }
     }
 

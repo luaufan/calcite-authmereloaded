@@ -93,7 +93,7 @@ const PLACES: &[&str] = &[
     "fill 8 -61 -24 60 -50 -12 air",
     "fill 8 -61 -24 60 -61 -12 grass_block",
 ];
-const PLACE_SUGGESTIONS: &[&str] = &["/place template sharp:", "/place template sharp:pass 1 2 3 c", "/place template sharp:pass 1 2 3 none f"];
+const PLACE_SUGGESTIONS: &[&str] = &["/place template sharp:", "/place template sharp:pass 1 2 3 c", "/place template sharp:pass 1 2 3 none f", "/test run ", "/test run sharp:p", "/test locate "];
 
 const BROKEN: &[i32] = &[40, 100];
 const CLEAN: &[&str] = &["test clearall", "tp @s 8.5 -60 8.5 0 0", "test verify always_pass"];

@@ -11,7 +11,7 @@ use calcite_world::{Chunk, ChunkStorage, ReadFailure, SavedParts, serialize};
 
 use super::chunk_report::{ChunkReporter, Storage};
 use super::loader::{Read, Request};
-use super::region_log::{log_header_problem, log_stream_problem};
+use super::region_log::{log_region_reports, log_stream_problem};
 use super::save_pacing::{Next, Pacing};
 use super::workers::{Dispatch, Work};
 use super::proto::{Proto, serialize_proto};
@@ -225,7 +225,7 @@ impl Io<'_> {
                     Payload::Proto(proto, structures) => serialize_proto(&proto, structures, dimension_type, job.game_time),
                 };
                 let written = storage.write(x, z, &tag);
-                log_header_problems(storage);
+                log_region_reports(storage);
                 if let Err(error) = written {
                     log::error_from(IO_THREAD, &format!("Failed to store chunk [{x}, {z}]\n{error}"));
                     reporter.save_failed(IO_THREAD, Storage::Chunk, (x, z), &error);
@@ -244,7 +244,7 @@ impl Io<'_> {
                     Some(tag) => storage.write(x, z, &tag),
                     None => storage.clear(x, z),
                 };
-                log_header_problems(storage);
+                log_region_reports(storage);
                 nbt_strings::report_from_io(&storage.take_oversized());
                 if let Err(error) = written {
                     log::error_from(IO_THREAD, &format!("Failed to store chunk [{x}, {z}]\n{error}"));
@@ -266,7 +266,7 @@ impl Io<'_> {
 
     fn close(&mut self) {
         for storage in self.storages.values_mut().chain(self.entity_storages.values_mut()) {
-            log_header_problems(storage);
+            log_region_reports(storage);
             if let Err(error) = storage.close() {
                 log::error(&format!("Failed to close a region file\n{error}"));
             }
@@ -284,7 +284,7 @@ fn loaded(storage: &mut ChunkStorage, (x, z): (i32, i32)) -> Result<Option<Compo
 
 fn read(storage: &mut ChunkStorage, pos: (i32, i32)) -> Result<Option<Compound>, String> {
     let read = storage.read_checked(pos.0, pos.1);
-    log_header_problems(storage);
+    log_region_reports(storage);
     if storage.take_mixed_streams() {
         log::warn_from(IO_THREAD, "Chunk has both internal and external streams");
     }
@@ -295,11 +295,5 @@ fn read(storage: &mut ChunkStorage, pos: (i32, i32)) -> Result<Option<Compound>,
             Ok(None)
         }
         Err(ReadFailure::Broken(error)) => Err(error),
-    }
-}
-
-fn log_header_problems(storage: &mut ChunkStorage) {
-    for (path, problem) in storage.take_header_problems() {
-        log_header_problem(IO_THREAD, &path, &problem);
     }
 }

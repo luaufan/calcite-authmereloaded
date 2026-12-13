@@ -7,6 +7,7 @@ use calcite_datafix::{upgrade_chunk_to, upgrade_typed};
 use calcite_nbt::{Compound, Tag};
 use calcite_world::ChunkStorage;
 
+use super::super::region_log::log_region_reports;
 use super::files::read_compressed;
 use super::level_dat::read_level;
 use super::progress::Progress;
@@ -130,10 +131,14 @@ fn store(base: &Path, dimension: &Dimension, generator: &str, structures: HashMa
     let mut storage = ChunkStorage::new(base.join(dimension.folder));
     let mut pending = 0;
     for ((x, z), legacy) in entries {
-        let Some(chunk) = storage.read(x, z).map_err(io::Error::other)? else { continue };
+        let read = storage.read(x, z);
+        log_region_reports(&mut storage);
+        let Some(chunk) = read.map_err(io::Error::other)? else { continue };
         let mut chunk = upgrade_chunk_to(chunk, dimension.key, Some(generator), VERSION);
         apply(&mut chunk, legacy);
-        storage.write(x, z, &chunk.into_java_order()).map_err(io::Error::other)?;
+        let written = storage.write(x, z, &chunk.into_java_order());
+        log_region_reports(&mut storage);
+        written.map_err(io::Error::other)?;
         let finished = if pending >= CONCURRENCY { 1 } else { 0 };
         pending = (pending + 1).min(CONCURRENCY);
         progress.finish_operations(finished);

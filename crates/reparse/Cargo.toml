@@ -1,0 +1,9 @@
+[package]
+name = "calcite-reparse"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Tells a Windows symbolic link from the other reparse points, which std reports alike."
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_System_SystemServices"] }

@@ -78,6 +78,13 @@ impl From<io::Error> for RegionError {
     }
 }
 
+pub struct ExternalWrite {
+    pub x: i32,
+    pub z: i32,
+    pub bytes: usize,
+    pub path: PathBuf,
+}
+
 pub struct RegionFile {
     file: File,
     external_dir: PathBuf,
@@ -86,6 +93,7 @@ pub struct RegionFile {
     timestamps: [u32; CHUNKS],
     sectors: Sectors,
     mixed_streams: bool,
+    external_writes: Vec<ExternalWrite>,
 }
 
 impl RegionFile {
@@ -152,6 +160,7 @@ impl RegionFile {
             timestamps,
             sectors,
             mixed_streams: false,
+            external_writes: Vec::new(),
         };
         Ok((region, problems))
     }
@@ -241,6 +250,10 @@ impl RegionFile {
         std::mem::take(&mut self.mixed_streams)
     }
 
+    pub fn take_external_writes(&mut self) -> Vec<ExternalWrite> {
+        std::mem::take(&mut self.external_writes)
+    }
+
     pub fn write_chunk(&mut self, x: i32, z: i32, nbt: &[u8]) -> io::Result<()> {
         self.write_chunk_at(x, z, nbt, DEFAULT_DEFLATE_LEVEL)
     }
@@ -256,6 +269,7 @@ impl RegionFile {
         let sectors_needed = data.len().div_ceil(SECTOR_BYTES);
         let external = self.external_path(x, z);
         if sectors_needed >= EXTERNAL_CHUNK_THRESHOLD {
+            self.external_writes.push(ExternalWrite { x, z, bytes: data.len(), path: external.clone() });
             let sector = self.sectors.allocate(1);
             let temporary = self.external_dir.join(format!("tmp.{x}.{z}.tmp"));
             fs::write(&temporary, &data[CHUNK_HEADER_SIZE..])?;

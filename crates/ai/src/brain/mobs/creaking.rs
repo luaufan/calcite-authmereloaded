@@ -4,6 +4,7 @@ use crate::brain::behaviors::Swim;
 use crate::brain::keys::NEAREST_VISIBLE_ATTACKABLE_PLAYERS;
 use crate::brain::memory::Entities;
 use crate::brain::view::BrainMob;
+use crate::combat::{CombatView, can_attack};
 
 pub const SWIM_CHANCE: f32 = 0.8;
 pub const LOOK_DURATION: (i32, i32) = (45, 90);
@@ -54,8 +55,9 @@ impl<C: CreakingView> Task<C> for CreakingSwim {
     }
 }
 
-pub fn still_reachable<C: BrainView>(mob: &C, target: i32) -> bool {
+pub fn still_valid<C: BrainView + CombatView>(mob: &C, target: i32) -> bool {
     mob.memories().get(NEAREST_VISIBLE_ATTACKABLE_PLAYERS).is_some_and(|Entities(players)| players.contains(&target))
+        && mob.combatant(target).is_some_and(|target| can_attack(mob, &target))
 }
 
 pub fn update_activity<C: CreakingView>(mob: &mut C) {

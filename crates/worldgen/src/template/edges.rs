@@ -32,10 +32,10 @@ pub fn update_placed<L: TemplateLevel>(level: &mut L, random: &mut L::Random, pl
 }
 
 fn update_from_neighbour_shapes<L: TemplateLevel>(level: &mut L, random: &mut L::Random, pos: [i32; 3], flags: u32) {
-    let state = level.block(pos);
+    let state = level.loading_block(pos);
     let mut updated = state;
     for direction in UPDATE_SHAPE_ORDER {
-        let neighbor = level.block(direction.relative(pos));
+        let neighbor = level.loading_block(direction.relative(pos));
         updated = level.update_shape(random, updated, pos, direction, neighbor);
     }
     if updated != state {

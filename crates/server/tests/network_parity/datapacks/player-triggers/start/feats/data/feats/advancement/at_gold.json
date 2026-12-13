@@ -1,0 +1,26 @@
+{
+  "parent": "feats:root",
+  "criteria": {
+    "at_gold": {
+      "trigger": "minecraft:location",
+      "conditions": {
+        "player": {
+          "type": "minecraft:entity_properties",
+          "entity": "this",
+          "predicate": {
+            "stepping_on": {
+              "block": {
+                "blocks": "minecraft:gold_block"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:gold_block",
+    "title": "At Gold",
+    "description": "At Gold"
+  }
+}

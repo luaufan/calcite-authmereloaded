@@ -1,14 +1,24 @@
 use std::collections::HashMap;
 
+use calcite_data::identifier;
 use calcite_nbt::{Compound, Tag};
-use calcite_structures::definition::structures;
+use calcite_structures::definition::structure_index;
 
 use super::chunk_io::Scanned;
+use super::chunk_map::ChunkStatus;
 
 type ChunkPos = (i32, i32);
 
 const STORAGE_MISSES_LIMIT: usize = 131_072;
-const STARTS_PATHS: [&[&str]; 2] = [&["Level", "Structures", "Starts"], &["structures", "starts"]];
+type Selector = (&'static [&'static str], fn(&Tag) -> bool);
+
+const SCANNED_FIELDS: [Selector; 5] = [
+    (&["Level", "Structures", "Starts"], is_compound),
+    (&["structures", "starts"], is_compound),
+    (&["status"], is_string),
+    (&["Status"], is_string),
+    (&["Level", "Status"], is_string),
+];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Presence {
@@ -106,20 +116,28 @@ pub fn stored_starts_fixed(chunk: &Compound, dimension: &str, generator: Option<
     if let Some(version @ Tag::Int(_)) = chunk.get("DataVersion") {
         collected.insert("DataVersion".to_owned(), version.copy());
     }
-    for path in STARTS_PATHS {
-        collect(chunk, path, &mut collected);
+    for (path, wanted) in SCANNED_FIELDS {
+        collect(chunk, path, wanted, &mut collected);
     }
     calcite_datafix::upgrade_chunk(collected, dimension, generator)
 }
 
-fn collect(from: &Compound, path: &[&str], into: &mut Compound) {
+fn is_compound(tag: &Tag) -> bool {
+    matches!(tag, Tag::Compound(_))
+}
+
+fn is_string(tag: &Tag) -> bool {
+    matches!(tag, Tag::String(_))
+}
+
+fn collect(from: &Compound, path: &[&str], wanted: fn(&Tag) -> bool, into: &mut Compound) {
     let Some((&last, parents)) = path.split_last() else { return };
     let mut source = from;
     for &key in parents {
         let Some(child) = source.compound(key) else { return };
         source = child;
     }
-    let Some(found @ Tag::Compound(_)) = source.get(last) else { return };
+    let Some(found) = source.get(last).filter(|found| wanted(found)) else { return };
     let mut target = into;
     for &key in parents {
         if !matches!(target.get(key), Some(Tag::Compound(_))) {
@@ -132,11 +150,14 @@ fn collect(from: &Compound, path: &[&str], into: &mut Compound) {
 }
 
 fn stored_starts(chunk: &Compound) -> Option<Vec<(usize, i32)>> {
+    let status = chunk.string("status").and_then(ChunkStatus::read).unwrap_or(ChunkStatus::Empty);
+    if status <= ChunkStatus::StructureStarts {
+        return None;
+    }
     let starts = chunk.compound("structures")?.compound("starts")?;
     let mut known = Vec::new();
     for (key, tag) in starts.iter() {
-        let name = if key.contains(':') { key.to_owned() } else { format!("minecraft:{key}") };
-        let Some(structure) = structures().iter().position(|definition| definition.name == name) else {
+        let Some(structure) = identifier::parse(key).as_deref().and_then(structure_index) else {
             continue;
         };
         let Tag::Compound(start) = tag else {

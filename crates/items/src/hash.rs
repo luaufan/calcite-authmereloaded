@@ -38,7 +38,7 @@ pub fn install_dialog_hasher(hasher: DialogHasher) {
 }
 
 const CASTAGNOLI: u32 = 0x82F6_3B78;
-const TABLE: [u32; 256] = table();
+static TABLE: [u32; 256] = table();
 
 const fn table() -> [u32; 256] {
     let mut table = [0u32; 256];

@@ -56,7 +56,7 @@ mod villagers;
 pub use name_hash::{NameHasher, NameMap};
 pub use bounds::{DoubleBounds, IntBounds};
 pub use attributes::{AttributeDefinition, attribute_id, attribute_supplier, attributes};
-pub use block_rules::{BounceRule, Direction, FallRule, ShapeRule, WallTest};
+pub use block_rules::{BounceRule, Direction, FallRule, FellFromRule, ShapeRule, WallTest};
 pub use block_transformers::{
     DropStrategy, TransformData, TransformParticle, block_transformer, install_block_transformers,
 };
@@ -122,7 +122,7 @@ pub use translations::translation;
 #[allow(clippy::all)]
 mod generated {
     use crate::attributes::AttributeDefinition;
-    use crate::block_rules::{BlockRules, BounceRule, FallRule, ShapeRule, StateRules};
+    use crate::block_rules::{BlockRules, BounceRule, FallRule, FellFromRule, ShapeRule, StateRules};
     use crate::blocks::{BlockDefinition, PropertyDefinition};
     use crate::effects::{EffectKind, EffectModifier, MobEffectDefinition, PotionEffect, SuspiciousEffect};
     use crate::entity_data::{DataDefault, EntityDataSlot};

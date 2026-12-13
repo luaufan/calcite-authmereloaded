@@ -1,6 +1,6 @@
 use std::f64::consts::TAU;
 
-use crate::climate::quantize;
+use crate::climate::{parameter_distance, quantize};
 use crate::context::SamplerContext;
 use crate::random_state::{RandomState, SpawnBound};
 
@@ -58,14 +58,8 @@ fn point_fitness(point: &[SpawnBound], state: &RandomState, ctx: &mut SamplerCon
         .iter()
         .map(|parameter| {
             let value = quantize(state.sample(ctx, parameter.function, x, 0, z));
-            let distance = distance(parameter, value);
+            let distance = parameter_distance(&[parameter.min, parameter.max], value);
             distance.wrapping_mul(distance)
         })
         .fold(0i64, i64::wrapping_add)
-}
-
-fn distance(parameter: &SpawnBound, value: i64) -> i64 {
-    let above = value - parameter.max;
-    let below = parameter.min - value;
-    if above > 0 { above } else { below.max(0) }
 }

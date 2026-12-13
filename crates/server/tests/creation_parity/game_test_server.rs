@@ -20,6 +20,7 @@ const BROKEN_JSON: &str = r#"{"type":"minecraft:function","environment":"minecra
 const EVERY_THREAD: [&[&str]; 1] = [&["["]];
 const POSITION: &str = " tests are now running at position ";
 const COMPLETE_IN: &str = " GAME TESTS COMPLETE IN ";
+const OVERLOADED: &str = "Can't keep up! Is the server overloaded?";
 const MASKED_ATTRIBUTES: [&str; 2] = ["time=\"", "timestamp=\""];
 const MESSAGE_START: &str = "]: ";
 const PROGRESS_MARKS: &str = " +xX_";
@@ -155,7 +156,7 @@ fn mask_console(dir: &Path) -> Option<[i64; 2]> {
     let mut corner = None;
     let mut masked = Vec::new();
     for (index, line) in text.lines().enumerate() {
-        if is_progress_bar(line) && Some(index) != last_bar {
+        if is_progress_bar(line) && Some(index) != last_bar || line.contains(OVERLOADED) {
             continue;
         }
         if let Some(start) = line.find(POSITION) {

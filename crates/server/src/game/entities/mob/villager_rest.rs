@@ -14,7 +14,7 @@ use crate::physics::no_collision_for;
 use calcite_pathfinding::Path;
 
 const MOB_DOORS: &str = "minecraft:mob_interactable_doors";
-const BEDS: &str = "minecraft:beds";
+const JUMPABLE_BEDS: &str = "minecraft:villager_babies_can_jump_on_bed";
 const OPEN: &str = "open";
 
 fn step_of(path: Option<&Path>) -> Option<PathStep> {
@@ -104,7 +104,7 @@ impl RestView for MobCtx<'_> {
     }
 
     fn jumpable_bed(&self, pos: [i32; 3]) -> bool {
-        self.me.world.block_state(self.me.level, pos).is_in_tag(BEDS)
+        self.me.world.block_state(self.me.level, pos).is_in_tag(JUMPABLE_BEDS)
     }
 
     fn jump(&mut self) {

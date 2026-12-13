@@ -1,0 +1,18 @@
+{
+  "parent": "feats:root",
+  "criteria": {
+    "beacon_two": {
+      "trigger": "minecraft:construct_beacon",
+      "conditions": {
+        "level": {
+          "min": 2
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:beacon",
+    "title": "Beacon Two",
+    "description": "Beacon Two"
+  }
+}

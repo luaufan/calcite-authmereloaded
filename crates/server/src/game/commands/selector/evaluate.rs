@@ -77,15 +77,28 @@ impl Game {
         if !selector.includes_entities {
             return Ok(self.find_players(selector, source)?.into_iter().map(Target::Player).collect());
         }
+        Ok(self.search_entities(selector, source))
+    }
+
+    pub(in crate::game) fn suggested_entities(&self, selector: &EntitySelector, source: &CommandSource) -> Result<Vec<Target>, CommandError> {
+        selector.check_permissions(source)?;
+        let mut found = self.search_entities(selector, source);
+        if !selector.includes_entities {
+            found.retain(|target| matches!(target, Target::Player(_)));
+        }
+        Ok(found)
+    }
+
+    fn search_entities(&self, selector: &EntitySelector, source: &CommandSource) -> Vec<Target> {
         if let Some(name) = &selector.player_name {
-            return Ok(self.player_by_name(name).map(Target::Player).into_iter().collect());
+            return self.player_by_name(name).map(Target::Player).into_iter().collect();
         }
         if let Some(uuid) = selector.entity_uuid {
-            return Ok(self.target_by_uuid(uuid).filter(|target| !self.is_arriving(*target)).into_iter().collect());
+            return self.target_by_uuid(uuid).filter(|target| !self.is_arriving(*target)).into_iter().collect();
         }
         let origin = selector.origin(source);
         if selector.current_entity {
-            return Ok(self.current_target(selector, source.entity, &origin).into_iter().collect());
+            return self.current_target(selector, source.entity, &origin).into_iter().collect();
         }
         let limit = selector.result_limit();
         let mut result = Vec::new();
@@ -94,7 +107,7 @@ impl Game {
                 self.add_entities(selector, &origin, level, limit, &mut result);
             }
         }
-        Ok(self.sort_and_limit(selector, &origin, result))
+        self.sort_and_limit(selector, &origin, result)
     }
 
     pub(in crate::game) fn any_entity(&self, selector: &EntitySelector, source: &CommandSource) -> Result<bool, CommandError> {

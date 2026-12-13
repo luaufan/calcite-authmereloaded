@@ -9,7 +9,7 @@ use super::attribute_values::{argument_schema, value_schema};
 use super::attributes::{attribute, operation, ranged};
 use crate::decode::{Decoding, decode};
 use crate::encode::encode;
-use crate::load::{LoadError, LoadedRegistry};
+use crate::load::{LoadError, LoadedRegistry, Validation};
 use crate::references::identifier;
 use crate::schema::{Custom, FLOAT, NON_NEGATIVE_INT, POSITIVE_INT, Preset, Schema, defaulted, fixed_reference, optional, required, filtered};
 use crate::value::Value;
@@ -262,7 +262,7 @@ impl Custom for Timeline {
     }
 }
 
-pub fn validate_timelines(registry: &LoadedRegistry) -> Vec<LoadError> {
+pub fn validate_timelines(registry: &LoadedRegistry, _: &Validation) -> Vec<LoadError> {
     let mut seen: HashSet<(String, String)> = HashSet::new();
     let mut errors = Vec::new();
     for entry in &registry.entries {

@@ -1,4 +1,4 @@
-use calcite_data::Block;
+use calcite_data::{Block, BlockState};
 use calcite_nbt::{Compound, Tag};
 use calcite_structures::definition::{set_index, structure_set_tag};
 use calcite_world::biome_registry;
@@ -115,19 +115,16 @@ fn structure_overrides(tag: Option<&Tag>) -> Option<Vec<usize>> {
 pub fn build_terrain(terrain: &FlatTerrain, proto: &mut Proto) {
     let min_y = proto.chunk.min_y;
     let height = proto.chunk.sections.len() * 16;
-    for (index, state) in terrain.terrain_layers(height) {
-        let y = min_y + index as i32;
-        for x in 0..16 {
-            for z in 0..16 {
-                proto.chunk.set_block(x, y, z, state);
-            }
-        }
+    let layers: Vec<(usize, BlockState)> = terrain.terrain_layers(height).collect();
+    for &(index, state) in &layers {
+        proto.chunk.fill_layer(min_y + index as i32, state);
+    }
+    for &kind in Heightmap::after(ChunkStatus::Terrain) {
+        let top = layers.iter().rev().find(|(_, state)| kind.is_opaque(*state)).map_or(0, |(index, _)| *index as u64 + 1);
+        proto.fill_heightmap(kind, top);
     }
     proto.copy_heightmap(Heightmap::WorldSurface, Heightmap::WorldSurfaceWg);
     proto.copy_heightmap(Heightmap::OceanFloor, Heightmap::OceanFloorWg);
-    for &kind in Heightmap::after(ChunkStatus::Terrain) {
-        proto.prime(kind);
-    }
 }
 
 fn qualified(name: &str) -> String {

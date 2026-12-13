@@ -140,7 +140,7 @@ impl Entity {
     }
 
     fn splash(&mut self, delta: [f64; 3], effects: &mut Vec<Effect>) {
-        if matches!(self.behavior, Behavior::Orb(_)) {
+        if matches!(self.behavior, Behavior::Orb(_) | Behavior::Cloud(_)) {
             return;
         }
         let speed = match self.wetness.controller_motion {

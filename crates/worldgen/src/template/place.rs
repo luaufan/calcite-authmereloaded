@@ -102,7 +102,7 @@ pub fn place_in_world<L: TemplateLevel>(id: TemplateId, position: [i32; 3], refe
     if template.block_count(palette) == 0 && !has_entities || template.size.iter().any(|&size| size < 1) {
         return false;
     }
-    let mut context = Context { level: &**level, template, position, reference, random: settings_random(own, random) };
+    let mut context = Context { level: &mut **level, template, position, reference, random: settings_random(own, random) };
     let processed = process_blocks(&mut context, settings, palette);
     let mut fluids = Fluids::new(settings.apply_waterlogging);
     let mut placed = Vec::new();
@@ -110,7 +110,7 @@ pub fn place_in_world<L: TemplateLevel>(id: TemplateId, position: [i32; 3], refe
         if !settings.is_inside(info.pos) {
             continue;
         }
-        let previous = fluids.before(&**level, info.pos);
+        let previous = fluids.before(&mut **level, info.pos);
         let state = rotate(mirror(info.state, settings.mirror), settings.rotation);
         let has_tag = !matches!(info.tag, TagRef::None);
         if has_tag {

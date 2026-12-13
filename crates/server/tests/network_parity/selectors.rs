@@ -86,6 +86,11 @@ const SCORES: &[&str] = &[
     "execute unless entity @e[type=pig,name=Zulu]",
     "say @e[type=pig]",
     "say @e[limit=2,sort=nearest]",
+    r#"summon pig -6.5 -60 -6.5 {NoAI:1b,Silent:1b,UUID:[I;0,0,0,10],CustomName:{keybind:"key.jump"}}"#,
+    r#"summon pig -8.5 -60 -6.5 {NoAI:1b,Silent:1b,UUID:[I;0,0,0,11],CustomName:{selector:"@p",extra:[{keybind:"key.sneak"},{score:{name:"x",objective:"points"}}]}}"#,
+    "execute if entity @e[name=key.jump]",
+    "execute if entity @e[name=\"@pkey.sneak\"]",
+    "execute if entity @e[name=]",
 ];
 
 const MOVED: &[&str] = &[

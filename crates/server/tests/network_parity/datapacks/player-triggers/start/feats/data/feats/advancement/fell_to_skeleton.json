@@ -1,0 +1,22 @@
+{
+  "parent": "feats:root",
+  "criteria": {
+    "fell_to_skeleton": {
+      "trigger": "minecraft:entity_killed_player",
+      "conditions": {
+        "entity": {
+          "type": "minecraft:entity_properties",
+          "entity": "this",
+          "predicate": {
+            "entity_type": "minecraft:skeleton"
+          }
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:skeleton_skull",
+    "title": "Fell To Skeleton",
+    "description": "Fell To Skeleton"
+  }
+}

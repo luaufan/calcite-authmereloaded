@@ -50,6 +50,10 @@ impl ChunkStatus {
         ChunkStatus::ALL.get(id).copied()
     }
 
+    pub fn read(text: &str) -> Option<ChunkStatus> {
+        ChunkStatus::named(&calcite_data::identifier::parse(text)?)
+    }
+
     pub fn next(self) -> Option<ChunkStatus> {
         ChunkStatus::ALL.get(self.index() + 1).copied()
     }

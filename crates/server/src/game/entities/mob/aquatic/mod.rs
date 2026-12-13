@@ -30,7 +30,7 @@ pub use breath::handle_air_supply;
 pub use dolphin::{Dolphin, MAX_AIR as DOLPHIN_MAX_AIR, MAX_HEAD_ROT as DOLPHIN_MAX_HEAD_ROT};
 pub use dolphin_view::{Thrown, after_think, attack_sound, dolphin_interact, dolphin_pick_up, probe_treasure, tick_end};
 pub use squid::Squid;
-pub use bucket::{bucket_pickup, load_bucket_data};
+pub use bucket::{bucket_pickup, copy_from_bucket, load_bucket_data};
 pub use fish::{Fish, FishKind, flop as fish_flop};
 pub use fish_spawn::{add_follower, finalize_fish};
 pub use pufferfish::{is_pufferfish, puff_state, scale as pufferfish_scale, tick_start};

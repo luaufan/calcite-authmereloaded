@@ -43,7 +43,7 @@ impl<L: FeatureLevel> Grower<'_, L> {
         if !self.def.trunk.valid_tree_pos(self.level.block(position)) {
             return false;
         }
-        let state = self.def.trunk_provider.state(&*self.level, self.random, position);
+        let state = self.def.trunk_provider.state(&mut *self.level, self.random, position);
         self.set_trunk(position, axis.map_or(state, |axis| try_axis(state, axis)));
         true
     }
@@ -55,7 +55,7 @@ impl<L: FeatureLevel> Grower<'_, L> {
     }
 
     pub(super) fn place_below_trunk(&mut self, position: [i32; 3]) {
-        if let Some(state) = self.def.below_trunk.optional_state(&*self.level, self.random, position) {
+        if let Some(state) = self.def.below_trunk.optional_state(&mut *self.level, self.random, position) {
             self.set_trunk(position, state);
         }
     }

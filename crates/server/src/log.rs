@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Mutex;
 
@@ -31,8 +31,19 @@ pub fn connection_reset() -> &'static str {
 const HIDDEN_ADDRESS: &str = "IP hidden";
 pub const IO_THREAD: &str = "IO-Worker-1";
 
+thread_local! {
+    static DEFAULT_THREAD: Cell<&'static str> = const { Cell::new(SERVER_THREAD) };
+}
+
+pub fn as_thread<T>(thread: &'static str, run: impl FnOnce() -> T) -> T {
+    let previous = DEFAULT_THREAD.replace(thread);
+    let result = run();
+    DEFAULT_THREAD.set(previous);
+    result
+}
+
 pub fn info(message: &str) {
-    line(SERVER_THREAD, "INFO", message);
+    line(DEFAULT_THREAD.get(), "INFO", message);
 }
 
 pub fn info_from(thread: &str, message: &str) {
@@ -40,7 +51,7 @@ pub fn info_from(thread: &str, message: &str) {
 }
 
 pub fn warn(message: &str) {
-    line(SERVER_THREAD, "WARN", message);
+    line(DEFAULT_THREAD.get(), "WARN", message);
 }
 
 pub fn warn_from(thread: &str, message: &str) {
@@ -48,7 +59,7 @@ pub fn warn_from(thread: &str, message: &str) {
 }
 
 pub fn error(message: &str) {
-    line(SERVER_THREAD, "ERROR", message);
+    line(DEFAULT_THREAD.get(), "ERROR", message);
 }
 
 pub fn error_from(thread: &str, message: &str) {

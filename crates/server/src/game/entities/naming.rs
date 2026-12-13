@@ -118,6 +118,10 @@ impl Entity {
         self.title().display(team)
     }
 
+    pub fn type_description(&self) -> Component {
+        translatable(self.definition().description, Vec::new())
+    }
+
     pub fn title(&self) -> Title {
         Title { name: self.name(), kind: self.definition().name, uuid: self.uuid }
     }
@@ -127,10 +131,10 @@ impl Entity {
             (Behavior::Item(item), None) => item.name(),
             (Behavior::Mob(mob), None) => match mob.type_name(&self.data) {
                 Some(key) => translatable(&key, Vec::new()),
-                None => translatable(self.definition().description, Vec::new()),
+                None => self.type_description(),
             },
             (Behavior::Orb(_) | Behavior::Tnt(_) | Behavior::Projectile(_) | Behavior::Arrow(_) | Behavior::Cloud(_) | Behavior::Hook(_) | Behavior::Lightning(_) | Behavior::Knot(_) | Behavior::Crystal | Behavior::Frame(_) | Behavior::Painting(_) | Behavior::Boat(_) | Behavior::Minecart(_) | Behavior::Eye(_) | Behavior::Cushion(_) | Behavior::Marker | Behavior::Limb(_) | Behavior::Interaction(_) | Behavior::Display(_) | Behavior::Fangs(_) | Behavior::ItemSpawner(_), None) => {
-                translatable(self.definition().description, Vec::new())
+                self.type_description()
             }
             (Behavior::Falling(falling), None) => {
                 let block = falling.state.block().name().replacen(':', ".", 1);

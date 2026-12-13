@@ -46,7 +46,6 @@ pub struct TransportTarget {
     pub pos: [i32; 3],
     pub state: u32,
     pub entity: u64,
-    pub container: Vec<[i32; 3]>,
     pub source: bool,
     pub destination: bool,
     pub locked: bool,
@@ -60,6 +59,8 @@ pub trait TransportView: BrainMob {
     fn transport_target_at(&self, pos: [i32; 3]) -> Option<TransportTarget>;
 
     fn connected_targets(&self, target: &TransportTarget) -> Vec<TransportTarget>;
+
+    fn target_container(&self, target: &TransportTarget) -> Option<Vec<[i32; 3]>>;
 
     fn target_unchanged(&self, target: &TransportTarget) -> bool;
 
@@ -149,8 +150,12 @@ impl TransportItems {
             stop_in_place(mob);
             self.phase = Phase::Queuing;
         } else if mob.within_target_distance(target, interaction_range(mob), center) {
-            self.interaction = Some(reached_interaction(mob, &target.container));
-            self.phase = Phase::Interacting;
+            if let Some(container) = mob.target_container(target) {
+                self.interaction = Some(reached_interaction(mob, &container));
+                self.phase = Phase::Interacting;
+            } else {
+                self.stop_targeting(mob);
+            }
         } else {
             self.walk_towards_target(mob);
         }
@@ -169,13 +174,16 @@ impl TransportItems {
             mob.on_target_interaction(interaction, target, self.ticks);
         }
         if self.ticks >= TARGET_INTERACTION_TIME {
-            self.finish_interaction(target, mob);
-            self.start_travelling(mob);
+            if let Some(container) = mob.target_container(target) {
+                self.finish_interaction(&container, mob);
+                self.start_travelling(mob);
+            } else {
+                self.stop_targeting(mob);
+            }
         }
     }
 
-    fn finish_interaction<C: TransportView>(&mut self, target: &TransportTarget, mob: &mut C) {
-        let container = &target.container;
+    fn finish_interaction<C: TransportView>(&mut self, container: &[[i32; 3]], mob: &mut C) {
         if mob.picking_up_items() {
             if mob.container_empty(container) {
                 self.stop_targeting(mob);

@@ -173,7 +173,6 @@ impl Game {
         self.restore_leash(level, id);
         self.begin_boat_tick(level, id);
         let colliders = if self.entities[level].collidables() { self.entity_colliders(level, id) } else { Vec::new() };
-        let trade_parts = self.pending_trade_parts(level, id);
         let own_texts = match self.entities[level].get(id) {
             Some(entity) if mob::sheds_soon(entity) => self.own_texts(crate::game::commands::Target::Entity(level, id)),
             _ => Vec::new(),
@@ -182,14 +181,11 @@ impl Game {
             self.entities[level].lend_reins(id);
         }
         let controller_motion = self.controller_motion(level, id);
-        let Some(mut entity) = self.entities[level].take(id) else {
+        let Some(mut entity) = self.take_related(level, id) else {
             return;
         };
         entity.body.colliders = colliders;
         entity.loot_texts = own_texts;
-        if let Some(villager) = mob::villager_of_mut(&mut entity) {
-            villager.trade_parts = trade_parts;
-        }
         entity.wetness.controller_motion = controller_motion;
         entity.wetness.vehicle_cover = entity.vehicle.and_then(|vehicle| self.entities[level].get(vehicle)).and_then(super::boat::passenger_cover);
         if riding {
@@ -241,10 +237,7 @@ impl Game {
             };
             (discarded, removed, paused) = finished;
         }
-        if self.entities[level].get(id).and_then(mob::villager_of).is_some()
-            && let Some(villager) = self.entities[level].get_mut(id).and_then(mob::villager_of_mut)
-        {
-            villager.trade_parts = None;
+        if let Some(villager) = self.entities[level].get_mut(id).and_then(mob::villager_of_mut) {
             villager.trade_facts = None;
         }
         if removed && !discarded {
@@ -264,7 +257,7 @@ impl Game {
     }
 
     fn finish_paused_tick(&mut self, level: usize, id: i32, onlookers: &Onlookers, paused: Paused) -> Option<(bool, bool, Option<Paused>)> {
-        let mut entity = self.entities[level].take(id)?;
+        let mut entity = self.take_related(level, id)?;
         let Game { entities, shared, scoreboard, .. } = self;
         let around = Around { onlookers, marks: &[], shooter: None, board: scoreboard, rider: None, experimental_carts: false };
         let (effects, paused) = finish_paused(&mut entity, &mut entities[level], &mut shared.world, level, &around, paused);

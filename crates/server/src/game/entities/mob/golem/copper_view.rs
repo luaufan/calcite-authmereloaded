@@ -81,6 +81,15 @@ impl MobCtx<'_> {
         self.store.search(&area).into_iter().filter_map(|id| self.store.get(id)).any(|entity| sitting_cat(entity) && entity.bounding_box().intersects(&area))
     }
 
+    fn container_at(&self, pos: Pos, state: BlockState) -> Option<Vec<Pos>> {
+        let level = self.level_ref();
+        if state.block().use_rule() == UseRule::Chest {
+            return Some(chest_halves(level, state, pos, |pos| self.chest_blocked_at(pos))?.positions());
+        }
+        level.block_entity(pos)?.container()?;
+        Some(vec![pos])
+    }
+
     fn chest_blocked_at(&self, pos: Pos) -> bool {
         blocked_by_block(self.level_ref(), pos) || self.cat_sitting_on(pos)
     }
@@ -119,17 +128,12 @@ impl TransportView for MobCtx<'_> {
         let level = self.level_ref();
         let entity = level.block_entity(pos)?;
         let state = entity.state;
-        let container = if state.block().use_rule() == UseRule::Chest {
-            chest_halves(level, state, pos, |pos| self.chest_blocked_at(pos))?.positions()
-        } else {
-            entity.container()?;
-            vec![pos]
-        };
+        self.container_at(pos, state)?;
         let locked = entity.container().is_some_and(|container| is_locked(container.lock.as_ref()));
         let block = state.block();
         let source = has_tag(state, SOURCE_TAG);
         let destination = matches!(block.name(), CHEST | TRAPPED_CHEST);
-        Some(TransportTarget { pos, state: u32::from(state.id()), entity: entity.serial, container, source, destination, locked })
+        Some(TransportTarget { pos, state: u32::from(state.id()), entity: entity.serial, source, destination, locked })
     }
 
     fn connected_targets(&self, target: &TransportTarget) -> Vec<TransportTarget> {
@@ -138,6 +142,11 @@ impl TransportView for MobCtx<'_> {
         let mut targets = vec![target.clone()];
         targets.extend(connected.and_then(|pos| self.transport_target_at(pos)));
         targets
+    }
+
+    fn target_container(&self, target: &TransportTarget) -> Option<Vec<Pos>> {
+        let state = BlockState::from_id(target.state as u16).expect("targets hold real states");
+        self.container_at(target.pos, state)
     }
 
     fn target_unchanged(&self, target: &TransportTarget) -> bool {

@@ -32,6 +32,7 @@ impl Game {
         let Some(entities) = self.shared.world.levels[level].place_template(id, position, placement, random) else {
             return false;
         };
+        self.add_worldgen_entities(level);
         self.spawn_template_entities(level, entities);
         true
     }

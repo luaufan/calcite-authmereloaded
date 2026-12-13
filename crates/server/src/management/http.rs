@@ -1,97 +1,90 @@
-use std::io::{self, Read};
+#[derive(Clone, Copy)]
+pub struct Version {
+    pub major: u32,
+    pub minor: u32,
+    pub keep_alive_default: bool,
+    pub canonical_1_1: bool,
+}
 
-const MAX_HEADERS: usize = 64;
-const MAX_HEAD: usize = 8192 + 4096;
-const MAX_CONTENT: usize = 65536;
-const READ_CHUNK: usize = 4096;
+impl Version {
+    pub fn at_least_1_1(&self) -> bool {
+        (self.major, self.minor) >= (1, 1)
+    }
+}
+
+pub const HTTP_1_0: Version = Version { major: 1, minor: 0, keep_alive_default: false, canonical_1_1: false };
+pub const HTTP_1_1: Version = Version { major: 1, minor: 1, keep_alive_default: true, canonical_1_1: true };
 
 pub struct Request {
     pub method: String,
     pub uri: String,
+    pub version: Version,
     pub headers: Vec<(String, String)>,
-}
-
-pub enum Received {
-    Request(Request),
-    Closed,
+    pub failed: bool,
 }
 
 impl Request {
-    fn invalid() -> Request {
-        Request { method: "GET".to_owned(), uri: "/bad-request".to_owned(), headers: Vec::new() }
-    }
-
     pub fn header(&self, name: &str) -> Option<&str> {
         self.headers.iter().find(|(key, _)| key.eq_ignore_ascii_case(name)).map(|(_, value)| value.as_str())
+    }
+
+    pub fn values(&self, name: &str) -> Vec<&str> {
+        self.headers.iter().filter(|(key, _)| key.eq_ignore_ascii_case(name)).map(|(_, value)| value.as_str()).collect()
+    }
+
+    pub fn has(&self, name: &str) -> bool {
+        self.headers.iter().any(|(key, _)| key.eq_ignore_ascii_case(name))
     }
 
     pub fn has_token(&self, name: &str, token: &str) -> bool {
         self.headers
             .iter()
             .filter(|(key, _)| key.eq_ignore_ascii_case(name))
-            .any(|(_, value)| value.split(',').any(|part| part.trim().eq_ignore_ascii_case(token)))
+            .any(|(_, value)| value.split(',').any(|part| java_trim(part).eq_ignore_ascii_case(token)))
     }
 
     pub fn has_value(&self, name: &str, wanted: &str) -> bool {
         self.headers.iter().any(|(key, value)| key.eq_ignore_ascii_case(name) && value.eq_ignore_ascii_case(wanted))
     }
-}
 
-pub fn read_request(stream: &mut impl Read, pending: &mut Vec<u8>) -> io::Result<Received> {
-    loop {
-        if let Some(end) = head_end(pending) {
-            let request = parse_head(&pending[..end]);
-            let length = request.as_ref().map_or(0, content_length);
-            let total = end + length.min(MAX_CONTENT);
-            while pending.len() < total {
-                if !fill(stream, pending)? {
-                    return Ok(Received::Closed);
-                }
+    pub fn remove(&mut self, name: &str) {
+        self.headers.retain(|(key, _)| !key.eq_ignore_ascii_case(name));
+    }
+
+    pub fn set(&mut self, name: &str, value: String) {
+        self.remove(name);
+        self.headers.push((name.to_owned(), value));
+    }
+
+    pub fn names(&self) -> Vec<&str> {
+        let mut names: Vec<&str> = Vec::new();
+        for (name, _) in &self.headers {
+            if !names.contains(&name.as_str()) {
+                names.push(name);
             }
-            pending.drain(..total);
-            return Ok(Received::Request(request.unwrap_or_else(Request::invalid)));
         }
-        if pending.len() > MAX_HEAD {
-            pending.clear();
-            return Ok(Received::Request(Request::invalid()));
-        }
-        if !fill(stream, pending)? {
-            return Ok(Received::Closed);
-        }
+        names
+    }
+
+    pub fn keep_alive(&self) -> bool {
+        !self.has_token("connection", "close") && (self.version.keep_alive_default || self.has_token("connection", "keep-alive"))
+    }
+
+    pub fn continue_expected(&self) -> bool {
+        self.version.at_least_1_1() && self.has_value("expect", "100-continue")
+    }
+
+    pub fn unsupported_expectation(&self) -> bool {
+        self.version.at_least_1_1() && self.header("expect").is_some_and(|value| !value.eq_ignore_ascii_case("100-continue"))
     }
 }
 
-fn fill(stream: &mut impl Read, pending: &mut Vec<u8>) -> io::Result<bool> {
-    let mut chunk = [0u8; READ_CHUNK];
-    let read = stream.read(&mut chunk)?;
-    pending.extend_from_slice(&chunk[..read]);
-    Ok(read > 0)
+pub fn java_trim(text: &str) -> &str {
+    text.trim_matches(|character: char| character <= ' ')
 }
 
-fn head_end(bytes: &[u8]) -> Option<usize> {
-    bytes.windows(4).position(|window| window == b"\r\n\r\n").map(|index| index + 4)
-}
-
-fn parse_head(head: &[u8]) -> Option<Request> {
-    let mut headers = [httparse::EMPTY_HEADER; MAX_HEADERS];
-    let mut parsed = httparse::Request::new(&mut headers);
-    match parsed.parse(head) {
-        Ok(httparse::Status::Complete(_)) => {}
-        _ => return None,
-    }
-    Some(Request {
-        method: parsed.method?.to_owned(),
-        uri: parsed.path?.to_owned(),
-        headers: parsed
-            .headers
-            .iter()
-            .map(|header| (header.name.to_owned(), String::from_utf8_lossy(header.value).into_owned()))
-            .collect(),
-    })
-}
-
-fn content_length(request: &Request) -> usize {
-    request.header("content-length").and_then(|value| value.trim().parse().ok()).unwrap_or(0)
+pub fn latin1(bytes: &[u8]) -> String {
+    bytes.iter().map(|&byte| char::from(byte)).collect()
 }
 
 pub fn response(status: &str, headers: &[(&str, String)], body: &[u8]) -> Vec<u8> {

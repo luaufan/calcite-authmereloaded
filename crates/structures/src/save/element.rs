@@ -43,11 +43,14 @@ pub fn encode(element: &ElementDef) -> Compound {
             put("feature", (*feature_tag).clone());
             put("projection", string(name_of(&PROJECTIONS, *projection)));
         }
-        ElementDef::List { elements, projection } => {
+        ElementDef::List { elements, projection, .. } => {
             put("element_type", string(LIST));
             put("elements", Tag::List(elements.iter().map(|inner| Tag::Compound(encode(inner))).collect()));
             put("projection", string(name_of(&PROJECTIONS, *projection)));
         }
+    }
+    if let Some(constraint) = element.corner_constraint() {
+        put("corner_constraint", constraint.tag.clone());
     }
     tag
 }

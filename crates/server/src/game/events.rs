@@ -6,7 +6,6 @@ use super::configuration::{ConfigurationListener, Reply};
 use super::login::LoginListener;
 use super::play::{self, Handled, PlayListener, StoreFacts, packet_report};
 use super::{Game, Listener, Peer};
-use crate::game::commands::CommandSource;
 use crate::messages::{Event, packet_error};
 use crate::uncaught::suppressing;
 use calcite_loot::Escaped;
@@ -200,7 +199,7 @@ impl Game {
             Event::AuthResolved { request, id, outcome } => self.auth_resolved(request, id, outcome),
             Event::SkinResolved { request, id, profile } => self.skins_resolved(request, id, profile),
             Event::Console(line) => {
-                self.console_input.push((line, CommandSource::console(&self.shared.world)));
+                self.console_input.push(line);
             }
             Event::ConsoleSuggestions(command) => self.suggest_for_console(&command),
             Event::Rcon(request) => self.submit_rcon(request),

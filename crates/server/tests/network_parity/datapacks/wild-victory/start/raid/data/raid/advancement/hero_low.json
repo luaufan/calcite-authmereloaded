@@ -1,0 +1,28 @@
+{
+  "parent": "raid:root",
+  "criteria": {
+    "hero_low": {
+      "trigger": "minecraft:hero_of_the_village",
+      "conditions": {
+        "player": {
+          "type": "minecraft:entity_properties",
+          "entity": "this",
+          "predicate": {
+            "location": {
+              "position": {
+                "y": {
+                  "max": -59
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:white_banner",
+    "title": "Hero Low",
+    "description": "Hero Low"
+  }
+}

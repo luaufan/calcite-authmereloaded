@@ -19,7 +19,7 @@ impl<L: FeatureLevel> Grower<'_, L> {
 
     fn place_root(&mut self, roots: &RootsDef, position: [i32; 3]) {
         if roots.muddy_roots_in.contains(self.level.block(position)) {
-            let state = roots.muddy_provider.state(&*self.level, self.random, position);
+            let state = roots.muddy_provider.state(&mut *self.level, self.random, position);
             let state = self.waterlogged(position, state);
             self.set_root(position, state);
             return;
@@ -27,13 +27,13 @@ impl<L: FeatureLevel> Grower<'_, L> {
         if !self.can_place_root(roots, position) {
             return;
         }
-        let state = roots.provider.state(&*self.level, self.random, position);
+        let state = roots.provider.state(&mut *self.level, self.random, position);
         let state = self.waterlogged(position, state);
         self.set_root(position, state);
         if let Some((provider, chance)) = &roots.above {
             let up = above(position);
             if self.random.next_float() < *chance && self.level.block(up).is_air() {
-                let state = provider.state(&*self.level, self.random, up);
+                let state = provider.state(&mut *self.level, self.random, up);
                 let state = self.waterlogged(up, state);
                 self.set_root(up, state);
             }

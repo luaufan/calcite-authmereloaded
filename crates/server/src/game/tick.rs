@@ -6,6 +6,7 @@ use calcite_protocol::play;
 
 const TICKS_PER_SECOND: i32 = 20;
 
+use super::commands::CommandSource;
 use super::{Game, LATENCY_BROADCAST_TICKS, Listener, TIME_SYNC_INTERVAL, send};
 use crate::gui::PlayerEntry;
 
@@ -153,7 +154,8 @@ impl Game {
     }
 
     fn handle_console_inputs(&mut self) {
-        for (line, source) in std::mem::take(&mut self.console_input) {
+        for line in std::mem::take(&mut self.console_input) {
+            let source = CommandSource::console(&self.shared.world);
             self.perform_prefixed_command(Rc::new(source), &line);
         }
     }

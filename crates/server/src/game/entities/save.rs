@@ -136,6 +136,9 @@ impl Entities {
     }
 
     fn save_passengers(&self, entity: &Entity, mut tag: Compound) -> Option<Compound> {
+        if entity.passengers.is_empty() {
+            return Some(tag);
+        }
         let passengers: Vec<Tag> = entity
             .passengers
             .iter()
@@ -143,8 +146,10 @@ impl Entities {
             .filter_map(|passenger| self.save_with_passengers(passenger))
             .map(Tag::Compound)
             .collect();
-        if !passengers.is_empty() {
-            tag.insert(PASSENGERS.to_owned(), Tag::List(passengers));
+        let none_saved = passengers.is_empty();
+        tag.insert(PASSENGERS.to_owned(), Tag::List(passengers));
+        if none_saved {
+            tag.remove(PASSENGERS);
         }
         Some(tag)
     }

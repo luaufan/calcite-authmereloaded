@@ -1,3 +1,6 @@
+use std::io::{ErrorKind, Read};
+use std::time::Duration;
+
 use super::ws::{self, Client, connect, http_exchange, upgrade_request};
 
 pub const SECRET: &str = "ParitySecret0123456789abcdefABCDEFghijkl";
@@ -7,6 +10,7 @@ pub const USER_CACHE: &str = r#"[{"name":"Alice","uuid":"11111111-2222-4333-8444
 const SILENT: [&str; 3] = [r#""result":{"ok""#, r#""result":1}"#, r#""error":{"code":1"#];
 const SYNC: &str = r#"{"jsonrpc":"2.0","id":"sync","method":"minecraft:serversettings/motd"}"#;
 const SYNC_MARKER: &str = r#""id":"sync""#;
+const IDLE_LIMIT: Duration = Duration::from_secs(12);
 
 const REQUESTS: &[&str] = &[
     r#"{"jsonrpc":"2.0","id":1,"method":"minecraft:allowlist"}"#,
@@ -225,4 +229,19 @@ pub fn shutdown_watch(port: u16) -> Client {
 
 pub fn shutdown_transcript(mut client: Client) -> Vec<String> {
     client.rest().into_iter().map(|frame| format!("at stop: {frame}")).collect()
+}
+
+pub fn idle_transcript(port: u16) -> Vec<String> {
+    let mut upgraded = Client::open(port, SECRET);
+    let mut idle = connect(port);
+    idle.set_read_timeout(Some(IDLE_LIMIT)).expect("the timeout is valid");
+    let mut byte = [0u8; 1];
+    let ending = match idle.read(&mut byte) {
+        Ok(0) => "closed".to_owned(),
+        Ok(_) => "answered".to_owned(),
+        Err(error) if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => "still open".to_owned(),
+        Err(error) => format!("{:?}", error.kind()),
+    };
+    upgraded.send(SYNC);
+    vec![format!("idle: {ending}"), format!("upgraded after the idle wait: {:?}", upgraded.until(SYNC_MARKER))]
 }

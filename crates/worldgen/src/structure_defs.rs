@@ -3,6 +3,7 @@ use calcite_nbt::Tag;
 
 use crate::HeightmapKind;
 use crate::biome::Biome;
+use crate::definition::DefId;
 use crate::feature::defs::{HeightDef, PlacedId};
 use crate::names::NameId;
 use crate::template::TemplateId;
@@ -182,10 +183,49 @@ pub enum Projection {
     Rigid,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Corners {
+    Top,
+    Bottom,
+    All,
+}
+
+#[derive(Debug)]
+pub struct DensityPredicate {
+    pub function: DefId,
+    pub acceptable: [f64; 2],
+    pub padding: i32,
+    pub corners: Corners,
+    pub required: [i32; 2],
+}
+
+#[derive(Debug)]
+pub struct CornerConstraint {
+    pub tag: &'static Tag,
+    pub predicates: Option<&'static [DensityPredicate]>,
+}
+
 #[derive(Debug)]
 pub enum ElementDef {
     Empty,
-    Single { template: TemplateId, legacy: bool, projection: Projection, processors: u16, processors_tag: &'static Tag, override_waterlogging: Option<bool> },
-    Feature { feature: PlacedId, feature_tag: &'static Tag, projection: Projection },
-    List { elements: &'static [ElementDef], projection: Projection },
+    Single {
+        template: TemplateId,
+        legacy: bool,
+        projection: Projection,
+        processors: u16,
+        processors_tag: &'static Tag,
+        override_waterlogging: Option<bool>,
+        corner_constraint: Option<&'static CornerConstraint>,
+    },
+    Feature { feature: PlacedId, feature_tag: &'static Tag, projection: Projection, corner_constraint: Option<&'static CornerConstraint> },
+    List { elements: &'static [ElementDef], projection: Projection, corner_constraint: Option<&'static CornerConstraint> },
+}
+
+impl ElementDef {
+    pub fn corner_constraint(&self) -> Option<&'static CornerConstraint> {
+        match self {
+            ElementDef::Empty => None,
+            ElementDef::Single { corner_constraint, .. } | ElementDef::Feature { corner_constraint, .. } | ElementDef::List { corner_constraint, .. } => *corner_constraint,
+        }
+    }
 }

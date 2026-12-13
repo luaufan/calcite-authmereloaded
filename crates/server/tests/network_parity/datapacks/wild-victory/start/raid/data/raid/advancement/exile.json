@@ -1,0 +1,13 @@
+{
+  "parent": "raid:root",
+  "criteria": {
+    "exile": {
+      "trigger": "minecraft:voluntary_exile"
+    }
+  },
+  "display": {
+    "icon": "minecraft:white_banner",
+    "title": "Exile",
+    "description": "Exile"
+  }
+}

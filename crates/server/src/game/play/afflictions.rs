@@ -257,7 +257,7 @@ impl PlayListener {
             EffectKind::Saturation => self.food.eat(amplifier + 1, SATURATION_MODIFIER),
             EffectKind::Absorption => return self.entity_data.absorption() > 0.0,
             EffectKind::BadOmen => return !self.bad_omen_turns(amplifier, arena),
-            EffectKind::RaidOmen => return !self.raid_omen_ends(amplifier),
+            EffectKind::RaidOmen => return !self.raid_omen_ends(amplifier, arena.commands),
             EffectKind::Freezing => self.freeze_for_ticks(EFFECT_FREEZE_TICKS),
             _ => {}
         }

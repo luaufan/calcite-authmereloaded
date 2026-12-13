@@ -51,7 +51,7 @@ pub(crate) fn apply<R: LootRandom>(function: &LootFunction, mut stack: ItemStack
             let min = min.as_ref().map(|min| int(min, context));
             let max = max.as_ref().map(|max| int(max, context));
             stack.count = match (min, max) {
-                (Some(min), Some(max)) => stack.count.max(min).min(max),
+                (Some(min), Some(max)) => stack.count.clamp(min, max.max(min)),
                 (Some(min), None) => stack.count.max(min),
                 (None, Some(max)) => stack.count.min(max),
                 (None, None) => stack.count,

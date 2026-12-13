@@ -109,7 +109,7 @@ pub fn player<'a>(input: &'a JsonElement, references: &References) -> DataResult
         let stats = fields.take(json::optional_field(members, "stats", |list| json::list(list, stat)));
         let recipes = fields.take(json::optional_field(members, "recipes", |map| flags(map, resource_key)));
         let advancements = fields.take(json::optional_field(members, "advancements", advancements));
-        let looking_at = fields.take(json::optional_field(members, "looking_at", |value| entity_predicate_with(value, references)));
+        let looking_at = fields.take(json::optional_field(members, "looking_at", |value| references.related(|| entity_predicate_with(value, references))));
         let input = fields.take(json::optional_field(members, "input", input_test));
         if looking_at.as_ref().is_some_and(Option::is_some) {
             references.reads_looking_at();
@@ -137,7 +137,7 @@ pub fn lightning<'a>(input: &'a JsonElement, references: &References) -> DataRes
     json::map(input).flat_map(|members| {
         let mut fields = Fields::new();
         let fire = fields.take(ints(members, "blocks_set_on_fire"));
-        let struck = fields.take(json::optional_field(members, "entity_struck", |value| entity_predicate_with(value, references)));
+        let struck = fields.take(json::optional_field(members, "entity_struck", |value| references.related(|| entity_predicate_with(value, references))));
         fields.finish(|| {
             references.reads_lightning();
             Some(LightningTest { fire: fire?, struck: struck?.map(owned) })

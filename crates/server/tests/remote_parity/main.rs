@@ -5,6 +5,7 @@ mod keystore;
 mod launch;
 mod tls;
 mod management;
+mod management_http;
 mod query;
 mod rcon;
 #[allow(dead_code)]
@@ -41,7 +42,7 @@ fn side(name: &str, vanilla: bool, (extra, ready): (&str, &str), exchange: fn(u1
     (Side { transcript }, dir)
 }
 
-fn management_side(name: &str, vanilla: bool, _: (&str, &str), _: fn(u16) -> Vec<String>) -> (Side, std::path::PathBuf) {
+fn management_side(name: &str, vanilla: bool, _: (&str, &str), exchange: fn(u16) -> Vec<String>) -> (Side, std::path::PathBuf) {
     let dir = scratch_dir(&format!("remote-{name}-{}", if vanilla { "vanilla" } else { "ours" }));
     let port = launch::free_port();
     launch::prepare(&dir, &format!("{BASE_PROPERTIES}{}management-server-port={port}\n", management::PROPERTIES));
@@ -56,7 +57,7 @@ fn management_side(name: &str, vanilla: bool, _: (&str, &str), _: fn(u16) -> Vec
     };
     let mut server = Server::start(command, &dir);
     server.wait_for(DONE);
-    let mut transcript = management::transcript(port);
+    let mut transcript = exchange(port);
     let watcher = management::shutdown_watch(port);
     server.stop();
     transcript.extend(management::shutdown_transcript(watcher));
@@ -109,6 +110,16 @@ fn rcon_with_experiments_matches_vanilla() {
 #[test]
 fn management_matches_vanilla() {
     compare_with("management", (management::PROPERTIES, management::READY), management::transcript, management_side);
+}
+
+#[test]
+fn management_idle_handshake_matches_vanilla() {
+    compare_with("management-idle", (management::PROPERTIES, management::READY), management::idle_transcript, management_side);
+}
+
+#[test]
+fn management_http_matches_vanilla() {
+    compare_with("management-http", (management::PROPERTIES, management::READY), management_http::transcript, management_side);
 }
 
 #[test]

@@ -57,7 +57,7 @@ impl Heightmap {
         }
     }
 
-    fn is_opaque(self, state: BlockState) -> bool {
+    pub fn is_opaque(self, state: BlockState) -> bool {
         match self {
             Heightmap::WorldSurfaceWg | Heightmap::WorldSurface => !state.is_air(),
             Heightmap::OceanFloorWg | Heightmap::OceanFloor => state.blocks_motion_in_heightmap(),

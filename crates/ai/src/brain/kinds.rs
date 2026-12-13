@@ -129,7 +129,7 @@ pub enum MemoryCodec {
     Uuid,
 }
 
-const NAMES: [&str; 115] = [
+static NAMES: [&str; 115] = [
     "dummy",
     "home",
     "job_site",

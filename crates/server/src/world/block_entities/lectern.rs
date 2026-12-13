@@ -58,7 +58,7 @@ pub fn unresolved_written(book: &ItemStack) -> bool {
 }
 
 pub fn clamp_page(page: i32, page_count: i32) -> i32 {
-    page.max(0).min(page_count - 1)
+    page.clamp(0, (page_count - 1).max(0))
 }
 
 impl Lectern {

@@ -307,7 +307,8 @@ impl Game {
             }
             return Some(blow);
         }
-        let mut entity = self.entities[level].take(target)?;
+        let mut entity = self.take_related(level, target)?;
+        let controlled = self.controlled(level, &entity);
         let living_health = |entity: &super::entities::Entity| if living { health(&entity.data) } else { 0.0 };
         let old_health = living_health(&entity);
         let mut effects = Vec::new();
@@ -326,13 +327,16 @@ impl Game {
             true => shoves.resolve(&StruckVictim::of_entity(&entity, &self.shared.world.levels[level], source, shoves.reads_loot()), &mut entity.random),
             false => Vec::new(),
         };
-        for shove in shoves.iter().filter(|shove| shove.power > 0.0) {
-            let (x, z) = shove.direction;
-            if let Behavior::Mob(_) = &entity.behavior {
-                mob::knock_back(&mut entity, source, (f64::from(shove.power), x, z), (damage, shove.from_effect), &mut effects);
-            } else {
-                entity.push([f64::from(-(x as f32) * shove.power), NON_LIVING_LIFT, f64::from(-(z as f32) * shove.power)]);
+        for shove in &shoves {
+            if shove.power > 0.0 {
+                let (x, z) = shove.direction;
+                if let Behavior::Mob(_) = &entity.behavior {
+                    mob::knock_back(&mut entity, source, (f64::from(shove.power), x, z), (damage, shove.from_effect), &mut effects);
+                } else {
+                    entity.push([f64::from(-(x as f32) * shove.power), NON_LIVING_LIFT, f64::from(-(z as f32) * shove.power)]);
+                }
             }
+            controlled.sync(&mut entity, &mut effects);
         }
         let blow = Blow {
             hurt,

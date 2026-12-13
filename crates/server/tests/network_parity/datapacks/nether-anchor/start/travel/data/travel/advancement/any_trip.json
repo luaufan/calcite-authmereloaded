@@ -1,0 +1,13 @@
+{
+  "parent": "travel:root",
+  "criteria": {
+    "any_trip": {
+      "trigger": "minecraft:nether_travel"
+    }
+  },
+  "display": {
+    "icon": "minecraft:netherrack",
+    "title": "Any Trip",
+    "description": "Any Trip"
+  }
+}

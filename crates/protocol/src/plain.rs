@@ -9,56 +9,136 @@ enum Part<'a> {
 const DEFAULT_NAMESPACE: &str = "minecraft";
 const DEFAULT_ATLAS: &str = "minecraft:blocks";
 const DEFAULT_ATLAS_PATH: &str = "blocks";
+const MAX_PIECES: usize = 65536;
+const MAX_LENGTH: usize = 1048576;
+const UNPAIRED_SURROGATE: char = '?';
+const UNRESOLVED_KINDS: [&str; 4] = ["keybind", "score", "selector", "nbt"];
 
 pub fn plain_text(component: &Tag) -> String {
-    let mut out = String::new();
-    push_component(component, &mut out);
-    out
+    let mut visitor = Visitor::default();
+    visitor.component(component);
+    visitor.out
 }
 
-fn push_component(component: &Tag, out: &mut String) {
-    match component {
-        Tag::String(text) => out.push_str(text),
-        Tag::List(parts) => {
-            for part in parts {
-                push_component(part, out);
-            }
+#[derive(Default)]
+struct Visitor {
+    out: String,
+    length: usize,
+    pieces: usize,
+    stopped: bool,
+}
+
+impl Visitor {
+    fn accept(&mut self, text: &str) {
+        if self.stopped {
+            return;
         }
-        Tag::Compound(fields) => {
-            match (fields.get("text"), fields.get("translate")) {
-                (Some(Tag::String(text)), _) => out.push_str(text),
-                (_, Some(Tag::String(key))) => push_translated(key, fields, out),
-                _ if fields.get("player").is_some() || fields.get("sprite").is_some() => push_object(fields, out),
-                _ => {}
+        self.pieces += 1;
+        let remaining = MAX_LENGTH.saturating_sub(self.length);
+        if self.pieces > MAX_PIECES || remaining == 0 {
+            self.stopped = true;
+            return;
+        }
+        for character in text.chars() {
+            let width = character.len_utf16();
+            if self.length + width > MAX_LENGTH {
+                if self.length < MAX_LENGTH {
+                    self.out.push(UNPAIRED_SURROGATE);
+                    self.length += 1;
+                }
+                return;
             }
-            if let Some(Tag::List(extra)) = fields.get("extra") {
-                for sibling in extra {
-                    push_component(sibling, out);
+            self.out.push(character);
+            self.length += width;
+        }
+    }
+
+    fn component(&mut self, component: &Tag) {
+        match component {
+            Tag::String(text) => self.accept(text),
+            Tag::List(parts) => {
+                for part in parts {
+                    self.component(part);
                 }
             }
+            Tag::Compound(fields) => {
+                match (fields.get("text"), fields.get("translate")) {
+                    (Some(Tag::String(text)), _) => self.accept(text),
+                    (_, Some(Tag::String(key))) => self.translated(key, fields),
+                    _ => self.other_contents(fields),
+                }
+                if let Some(Tag::List(extra)) = fields.get("extra") {
+                    for sibling in extra {
+                        self.component(sibling);
+                    }
+                }
+            }
+            other => self.primitive(other),
         }
-        other => push_primitive(other, out),
     }
-}
 
-fn push_object(fields: &Compound, out: &mut String) {
-    if let Some(fallback) = fields.get("fallback") {
-        push_component(fallback, out);
-        return;
+    fn other_contents(&mut self, fields: &Compound) {
+        match UNRESOLVED_KINDS.into_iter().find_map(|kind| fields.get(kind).map(|value| (kind, value))) {
+            Some(("keybind" | "selector", Tag::String(text))) => self.accept(text),
+            Some(_) => {}
+            None if fields.get("player").is_some() || fields.get("sprite").is_some() => self.object(fields),
+            None => {}
+        }
     }
-    match (fields.get("player"), fields.get("sprite")) {
-        (Some(player), _) => match player_name(player) {
-            Some(name) => out.push_str(&format!("[{name} head]")),
-            None => out.push_str("[unknown player head]"),
-        },
-        (_, Some(Tag::String(sprite))) => {
-            let sprite = short_name(sprite);
-            match fields.get("atlas") {
-                Some(Tag::String(atlas)) if !is_default_atlas(atlas) => out.push_str(&format!("[{sprite}@{}]", short_name(atlas))),
-                _ => out.push_str(&format!("[{sprite}]")),
+
+    fn object(&mut self, fields: &Compound) {
+        if let Some(fallback) = fields.get("fallback") {
+            self.component(fallback);
+            return;
+        }
+        match (fields.get("player"), fields.get("sprite")) {
+            (Some(player), _) => match player_name(player) {
+                Some(name) => self.accept(&format!("[{name} head]")),
+                None => self.accept("[unknown player head]"),
+            },
+            (_, Some(Tag::String(sprite))) => {
+                let sprite = short_name(sprite);
+                match fields.get("atlas") {
+                    Some(Tag::String(atlas)) if !is_default_atlas(atlas) => self.accept(&format!("[{sprite}@{}]", short_name(atlas))),
+                    _ => self.accept(&format!("[{sprite}]")),
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn translated(&mut self, key: &str, fields: &Compound) {
+        let fallback = match fields.get("fallback") {
+            Some(Tag::String(fallback)) => Some(fallback.as_str()),
+            _ => None,
+        };
+        let template = translation(key).or(fallback).unwrap_or(key);
+        let arguments = match fields.get("with") {
+            Some(Tag::List(arguments)) => arguments.as_slice(),
+            _ => &[],
+        };
+        let Some(parts) = decompose(template, arguments.len()) else {
+            self.accept(template);
+            return;
+        };
+        for part in parts {
+            match part {
+                Part::Text(text) => self.accept(text),
+                Part::Argument(index) => self.component(&arguments[index]),
             }
         }
-        _ => {}
+    }
+
+    fn primitive(&mut self, value: &Tag) {
+        match value {
+            Tag::Byte(value) => self.accept(&value.to_string()),
+            Tag::Short(value) => self.accept(&value.to_string()),
+            Tag::Int(value) => self.accept(&value.to_string()),
+            Tag::Long(value) => self.accept(&value.to_string()),
+            Tag::Double(value) => self.accept(&calcite_java::double_to_string(*value)),
+            Tag::Float(value) => self.accept(&calcite_java::float_to_string(*value)),
+            _ => {}
+        }
     }
 }
 
@@ -83,40 +163,6 @@ fn short_name(id: &str) -> &str {
 
 fn is_default_atlas(atlas: &str) -> bool {
     atlas == DEFAULT_ATLAS || atlas == DEFAULT_ATLAS_PATH
-}
-
-fn push_translated(key: &str, fields: &Compound, out: &mut String) {
-    let fallback = match fields.get("fallback") {
-        Some(Tag::String(fallback)) => Some(fallback.as_str()),
-        _ => None,
-    };
-    let template = translation(key).or(fallback).unwrap_or(key);
-    let arguments = match fields.get("with") {
-        Some(Tag::List(arguments)) => arguments.as_slice(),
-        _ => &[],
-    };
-    let Some(parts) = decompose(template, arguments.len()) else {
-        out.push_str(template);
-        return;
-    };
-    for part in parts {
-        match part {
-            Part::Text(text) => out.push_str(text),
-            Part::Argument(index) => push_component(&arguments[index], out),
-        }
-    }
-}
-
-fn push_primitive(value: &Tag, out: &mut String) {
-    match value {
-        Tag::Byte(value) => out.push_str(&value.to_string()),
-        Tag::Short(value) => out.push_str(&value.to_string()),
-        Tag::Int(value) => out.push_str(&value.to_string()),
-        Tag::Long(value) => out.push_str(&value.to_string()),
-        Tag::Double(value) => out.push_str(&calcite_java::double_to_string(*value)),
-        Tag::Float(value) => out.push_str(&calcite_java::float_to_string(*value)),
-        _ => {}
-    }
 }
 
 fn decompose(template: &str, argument_count: usize) -> Option<Vec<Part<'_>>> {

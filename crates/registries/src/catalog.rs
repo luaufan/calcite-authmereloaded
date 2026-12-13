@@ -1,4 +1,5 @@
 use crate::codecs::biome::{BIOME, BIOME_NETWORK};
+use crate::codecs::feature_domain::validate_biomes;
 use crate::codecs::carvers::CARVER_DIRECT;
 use crate::codecs::features::{FEATURE_DIRECT, PLACED_FEATURE_DIRECT};
 use crate::codecs::pools::TEMPLATE_POOL_DIRECT;
@@ -27,13 +28,13 @@ use crate::codecs::trial_spawner::TRIAL_SPAWNER_CONFIG;
 use crate::codecs::timeline::{TIMELINE, TIMELINE_NETWORK, validate_timelines};
 use crate::codecs::variants::*;
 use crate::codecs::simple::{BANNER_PATTERN, DECORATED_POT_PATTERN, INSTRUMENT, JUKEBOX_SONG, PAINTING_VARIANT, TRIM_MATERIAL, TRIM_PATTERN, WORLD_CLOCK};
-use crate::load::{LoadError, LoadedRegistry};
+use crate::load::{LoadError, LoadedRegistry, Validation};
 use crate::schema::Schema;
 
 pub enum Validator {
     None,
     NonEmpty,
-    Custom(fn(&LoadedRegistry) -> Vec<LoadError>),
+    Custom(fn(&LoadedRegistry, &Validation) -> Vec<LoadError>),
 }
 
 pub struct RegistryData {
@@ -61,7 +62,7 @@ const fn sounds(name: &'static str, element: &'static Schema) -> RegistryData {
 }
 
 pub static WORLD_REGISTRIES: [RegistryData; 54] = [
-    RegistryData { name: "minecraft:worldgen/biome", element: &BIOME, network: Some(&BIOME_NETWORK), validator: Validator::None, synced: true },
+    RegistryData { name: "minecraft:worldgen/biome", element: &BIOME, network: Some(&BIOME_NETWORK), validator: Validator::Custom(validate_biomes), synced: true },
     ported("minecraft:chat_type", &CHAT_TYPE),
     ported("minecraft:trim_pattern", &TRIM_PATTERN),
     ported("minecraft:trim_material", &TRIM_MATERIAL),

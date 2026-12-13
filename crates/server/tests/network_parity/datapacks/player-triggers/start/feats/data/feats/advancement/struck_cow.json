@@ -1,0 +1,22 @@
+{
+  "parent": "feats:root",
+  "criteria": {
+    "struck_cow": {
+      "trigger": "minecraft:lightning_strike",
+      "conditions": {
+        "bystander": {
+          "type": "minecraft:entity_properties",
+          "entity": "this",
+          "predicate": {
+            "entity_type": "minecraft:cow"
+          }
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:beef",
+    "title": "Struck Cow",
+    "description": "Struck Cow"
+  }
+}

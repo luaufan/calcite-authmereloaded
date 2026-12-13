@@ -9,7 +9,7 @@ use calcite_world::{ChunkStorage, ReadFailure};
 use super::UPGRADER_THREAD;
 use super::progress::{Kind, Progress, Status};
 use crate::log;
-use crate::world::region_log::{log_header_problem, log_stream_problem};
+use crate::world::region_log::{log_external_write, log_header_problem, log_stream_problem};
 
 const IO_THREAD: &str = log::IO_THREAD;
 const RECREATED_PREFIX: &str = "new_";
@@ -120,7 +120,12 @@ pub fn upgrade(storage: &Storage, files: Vec<FileToUpgrade>, progress: &Progress
 fn process(storage: &Storage, source: &mut ChunkStorage, target: Option<&mut ChunkStorage>, (x, z): (i32, i32)) -> bool {
     let Some(upgraded) = upgraded_chunk(storage, source, x, z) else { return false };
     let written = upgraded.into_java_order();
-    if let Err(error) = target.unwrap_or(source).write(x, z, &written) {
+    let output = target.unwrap_or(source);
+    let stored = output.write(x, z, &written);
+    for write in output.take_external_writes() {
+        log_external_write(IO_THREAD, &write);
+    }
+    if let Err(error) = stored {
         log::error_from(UPGRADER_THREAD, &format!("Failed to store chunk [{x}, {z}]\n{error}"));
     }
     true

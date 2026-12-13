@@ -33,7 +33,7 @@ impl Packs {
             None => (PACKS.default_enabled.clone(), Vec::new()),
         };
         let mut repository = PackRepository::new(world_dir, validator);
-        repository.reload();
+        log::as_thread(STARTUP_THREAD, || repository.reload());
         if safe {
             return Packs::safe(repository, features);
         }
@@ -90,7 +90,7 @@ impl Packs {
 
     pub fn configure_game_test(world_dir: &Path, universe: &Path) -> (Packs, DataPackLists) {
         let mut repository = PackRepository::new(world_dir, DirectoryValidator::read(universe));
-        repository.reload();
+        log::as_thread(STARTUP_THREAD, || repository.reload());
         let mut enabled: Vec<String> = repository.available_ids().filter(|id| *id != PACKS.vanilla_id).map(str::to_owned).collect();
         enabled.insert(0, PACKS.vanilla_id.clone());
         let lists = DataPackLists { enabled, disabled: Vec::new() };

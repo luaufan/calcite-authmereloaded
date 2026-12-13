@@ -1,0 +1,28 @@
+{
+  "parent": "raid:root",
+  "criteria": {
+    "exile_high": {
+      "trigger": "minecraft:voluntary_exile",
+      "conditions": {
+        "player": {
+          "type": "minecraft:entity_properties",
+          "entity": "this",
+          "predicate": {
+            "location": {
+              "position": {
+                "y": {
+                  "min": 0
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:white_banner",
+    "title": "Exile High",
+    "description": "Exile High"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "parent": "feats:root",
+  "criteria": {
+    "struck_pig": {
+      "trigger": "minecraft:lightning_strike",
+      "conditions": {
+        "bystander": {
+          "type": "minecraft:entity_properties",
+          "entity": "this",
+          "predicate": {
+            "entity_type": "minecraft:pig"
+          }
+        }
+      }
+    }
+  },
+  "display": {
+    "icon": "minecraft:porkchop",
+    "title": "Struck Pig",
+    "description": "Struck Pig"
+  }
+}

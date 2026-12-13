@@ -10,7 +10,7 @@ use super::{Game, send, translatable};
 use calcite_protocol::play;
 use crate::log;
 use crate::nbt_strings;
-use crate::messages::Command;
+use crate::messages::ConnectionId;
 use crate::log::SERVER_THREAD;
 use crate::world::saved_reads::{MINECRAFT, load_saved, read_saved};
 use crate::world::{ChunkSave, World};
@@ -198,6 +198,7 @@ impl Game {
         log::info("Stopping server");
         log::info("Saving players");
         self.no_save = false;
+        self.add_all_worldgen_entities();
         self.save_all(true, true);
         self.disconnect_for_shutdown();
         log::info("Saving worlds");
@@ -207,11 +208,11 @@ impl Game {
         self.shared.world.close_chunk_writer();
     }
 
-    fn disconnect_for_shutdown(&self) {
-        for (id, _) in self.in_game() {
-            let commands = &self.peers[&id].commands;
-            let _ = commands.send(Command::Disconnect(translatable("multiplayer.disconnect.server_shutdown")));
-            commands.release();
+    fn disconnect_for_shutdown(&mut self) {
+        let leaving: Vec<ConnectionId> = self.in_game().map(|(id, _)| id).collect();
+        for id in leaving {
+            self.disconnect(id, translatable("multiplayer.disconnect.server_shutdown"));
+            self.finish_closing(id);
         }
     }
 

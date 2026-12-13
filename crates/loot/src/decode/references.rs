@@ -17,6 +17,7 @@ pub struct References {
     paths: Option<PathCheck>,
     reads: Cell<LootReads>,
     local_reads: Cell<LootReads>,
+    relation_depth: Cell<u8>,
     local_refers: RefCell<Vec<(String, String)>>,
     queries: RefCell<PlayerQueries>,
     texts: RefCell<Vec<SharedText>>,
@@ -102,6 +103,15 @@ impl References {
 
     pub fn reads_components(&self) {
         self.read(|reads| reads.components = true);
+    }
+
+    pub fn related<T>(&self, decode: impl FnOnce() -> T) -> T {
+        let depth = self.relation_depth.get() + 1;
+        self.relation_depth.set(depth);
+        self.read(|reads| reads.relation_depth = reads.relation_depth.max(depth));
+        let decoded = decode();
+        self.relation_depth.set(depth - 1);
+        decoded
     }
 
     pub fn reads_vehicle(&self) {

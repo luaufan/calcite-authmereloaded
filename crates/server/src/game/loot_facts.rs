@@ -8,23 +8,54 @@ use super::play::{DamageSource, KillingBlow};
 use super::entities::mob;
 use super::entities::slot_items::entity_slots;
 
-pub struct OwnParts {
+#[derive(Clone, Default)]
+pub struct Relations {
     vehicle: Option<Box<EntityFacts>>,
     passengers: Vec<EntityFacts>,
+    target: Option<Box<EntityFacts>>,
+}
+
+impl Relations {
+    pub fn riding(vehicle: Option<Box<EntityFacts>>) -> Relations {
+        Relations { vehicle, ..Relations::default() }
+    }
+
+    pub fn attach(self, facts: &mut EntityFacts) {
+        let related = self.vehicle.is_some() || !self.passengers.is_empty() || self.target.is_some();
+        facts.vehicle = self.vehicle;
+        facts.passengers = self.passengers;
+        facts.target = self.target;
+        if !related {
+            return;
+        }
+        let live = EntityFacts { vehicle: None, passengers: Vec::new(), target: None, lightning: None, ..facts.clone() };
+        for related in facts.vehicle.as_deref_mut().into_iter().chain(&mut facts.passengers).chain(facts.target.as_deref_mut()) {
+            relink_self(related, &live);
+        }
+    }
+}
+
+fn relink_self(facts: &mut EntityFacts, live: &EntityFacts) {
+    if facts.uuid == live.uuid {
+        let (vehicle, passengers, target, lightning) = (facts.vehicle.take(), std::mem::take(&mut facts.passengers), facts.target.take(), facts.lightning.take());
+        *facts = EntityFacts { vehicle, passengers, target, lightning, ..live.clone() };
+    }
+    for related in facts.vehicle.as_deref_mut().into_iter().chain(&mut facts.passengers).chain(facts.target.as_deref_mut()) {
+        relink_self(related, live);
+    }
+}
+
+pub struct OwnParts {
+    relations: Relations,
     saved_passengers: Option<calcite_nbt::Tag>,
 }
 
 impl OwnParts {
-    pub fn complete(self, facts: &mut EntityFacts) {
-        if facts.vehicle.is_none() {
-            facts.vehicle = self.vehicle;
+    pub fn complete(&self, facts: &mut EntityFacts) {
+        if let (Some(saved), Some(passengers)) = (facts.saved.as_mut(), self.saved_passengers.as_ref()) {
+            saved.insert(PASSENGERS.to_owned(), passengers.clone());
         }
-        if facts.passengers.is_empty() {
-            facts.passengers = self.passengers;
-        }
-        if let (Some(saved), Some(passengers)) = (facts.saved.as_mut(), self.saved_passengers) {
-            saved.insert(PASSENGERS.to_owned(), passengers);
-        }
+        self.relations.clone().attach(facts);
     }
 }
 
@@ -90,21 +121,32 @@ impl Game {
     }
 
     pub(super) fn related_facts(&self, target: Target) -> Option<EntityFacts> {
-        let reads = calcite_loot::loot_reads();
+        self.facts_to_depth(target, calcite_loot::loot_reads().relation_depth)
+    }
+
+    pub(super) fn facts_to_depth(&self, target: Target, depth: u8) -> Option<EntityFacts> {
         let mut facts = self.own_facts(target)?;
-        if reads.vehicle {
-            facts.vehicle = self.vehicle_facts(target).map(Box::new);
+        if calcite_loot::loot_reads().lightning {
+            facts.lightning = self.lightning_facts(target, depth.checked_sub(1)).map(Box::new);
         }
-        if reads.passengers {
-            facts.passengers = self.passengers_of(target).into_iter().filter_map(|passenger| self.own_facts(passenger)).collect();
-        }
-        if reads.lightning {
-            facts.lightning = self.lightning_facts(target).map(Box::new);
-        }
-        if reads.targets {
-            facts.target = self.mob_target(target).and_then(|aimed| self.own_facts(aimed)).map(Box::new);
-        }
+        self.relations(target, depth).attach(&mut facts);
         Some(facts)
+    }
+
+    pub(super) fn relations(&self, target: Target, depth: u8) -> Relations {
+        let Some(below) = depth.checked_sub(1) else {
+            return Relations::default();
+        };
+        let reads = calcite_loot::loot_reads();
+        let related = |other: Target| self.facts_to_depth(other, below);
+        Relations {
+            vehicle: reads.vehicle.then(|| self.vehicle_of(target).and_then(related).map(Box::new)).flatten(),
+            passengers: match reads.passengers {
+                true => self.passengers_of(target).into_iter().filter_map(related).collect(),
+                false => Vec::new(),
+            },
+            target: reads.targets.then(|| self.mob_target(target).and_then(related).map(Box::new)).flatten(),
+        }
     }
 
     pub(in crate::game) fn target_slots(&self, target: Target) -> SlotItems {
@@ -128,21 +170,37 @@ impl Game {
     }
 
     pub(in crate::game) fn own_parts(&self, level: usize, id: i32) -> OwnParts {
-        let target = Target::Entity(level, id);
-        let passengers = match calcite_loot::loot_reads().passengers {
-            true => self.passengers_of(target).into_iter().filter_map(|passenger| self.own_facts(passenger)).collect(),
-            false => Vec::new(),
-        };
-        OwnParts { vehicle: self.vehicle_facts(target).map(Box::new), passengers, saved_passengers: self.entities[level].passengers_tag(id) }
+        let relations = self.relations(Target::Entity(level, id), calcite_loot::loot_reads().relation_depth);
+        OwnParts { relations, saved_passengers: self.entities[level].passengers_tag(id) }
     }
 
-    fn lightning_facts(&self, target: Target) -> Option<LightningFacts> {
+    pub(in crate::game) fn take_related(&mut self, level: usize, id: i32) -> Option<Box<super::entities::Entity>> {
+        let parts = self.taken_parts(level, id);
+        let mut entity = self.entities[level].take(id)?;
+        entity.own_parts = parts;
+        Some(entity)
+    }
+
+    fn taken_parts(&self, level: usize, id: i32) -> Option<Box<OwnParts>> {
+        let entity = self.entities[level].get(id)?;
+        if entity.vehicle.is_none() && entity.passengers.is_empty() && mob::state(entity).is_none_or(|mob| mob.target.is_none()) {
+            return None;
+        }
+        let reads = calcite_loot::loot_reads();
+        let wanted = reads.relation_depth > 0 || (reads.entity_data && !entity.passengers.is_empty());
+        wanted.then(|| Box::new(self.own_parts(level, id)))
+    }
+
+    fn lightning_facts(&self, target: Target, below: Option<u8>) -> Option<LightningFacts> {
         let Target::Entity(level, id) = target else {
             return None;
         };
         let store = &self.entities[level];
         let (fire, hit) = super::entities::lightning::bolt_record(store.get(id)?)?;
-        let struck = hit.iter().filter_map(|member| self.own_facts(Target::of(level, *member))).collect();
+        let struck = match below {
+            Some(below) => hit.iter().filter_map(|member| self.facts_to_depth(Target::of(level, *member), below)).collect(),
+            None => Vec::new(),
+        };
         Some(LightningFacts { fire, struck })
     }
 
@@ -153,16 +211,17 @@ impl Game {
         }
     }
 
-    pub(super) fn vehicle_facts(&self, target: Target) -> Option<EntityFacts> {
+    fn vehicle_of(&self, target: Target) -> Option<Target> {
         let level = self.level_of(target)?;
         let vehicle = match target {
             Target::Player(id) => self.player(id)?.vehicle()?,
             Target::Entity(level, id) => self.entities[level].get(id)?.vehicle?,
         };
-        let ridden = Target::Entity(level, vehicle);
-        let mut facts = self.own_facts(ridden)?;
-        facts.vehicle = self.vehicle_facts(ridden).map(Box::new);
-        Some(facts)
+        Some(Target::Entity(level, vehicle))
+    }
+
+    pub(super) fn player_vehicle_facts(&self, id: crate::messages::ConnectionId) -> Option<Box<EntityFacts>> {
+        self.relations(Target::Player(id), calcite_loot::loot_reads().relation_depth).vehicle
     }
 
     fn passengers_of(&self, target: Target) -> Vec<Target> {

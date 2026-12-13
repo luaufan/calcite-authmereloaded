@@ -1,0 +1,13 @@
+{
+  "criteria": {
+    "never": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "icon": "minecraft:white_banner",
+    "title": "Raid",
+    "description": "Raid",
+    "background": "minecraft:gui/advancements/backgrounds/adventure"
+  }
+}

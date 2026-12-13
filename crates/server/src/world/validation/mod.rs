@@ -1,4 +1,5 @@
 mod allow_list;
+mod attributes;
 mod glob;
 
 use std::fs;
@@ -6,15 +7,44 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use allow_list::AllowList;
+pub use attributes::Attributes;
 
 use crate::log;
 
 const CONFIG: &str = "allowed_symlinks.txt";
 const VALIDATION_EXCEPTION: &str = "net.minecraft.world.level.validation.ContentValidationException";
+const JUNCTION_SUFFIX: &str = " (Allowing Junctions is not supported)";
 
-pub struct ForbiddenSymlink {
+pub struct ForbiddenLink {
     link: PathBuf,
     target: PathBuf,
+    junction: bool,
+}
+
+pub struct Refusal {
+    directory: PathBuf,
+    issues: Vec<ForbiddenLink>,
+}
+
+impl Refusal {
+    pub fn message(&self) -> String {
+        let links: Vec<String> = self
+            .issues
+            .iter()
+            .map(|issue| format!("{}->{}{}", issue.link.display(), issue.target.display(), if issue.junction { JUNCTION_SUFFIX } else { "" }))
+            .collect();
+        format!("Failed to validate '{}'. Found forbidden symlinks: {}", self.directory.display(), links.join(", "))
+    }
+
+    pub fn exception(&self) -> String {
+        format!("{VALIDATION_EXCEPTION}: {}", self.message())
+    }
+}
+
+pub enum Link {
+    None,
+    Allowed(PathBuf),
+    Forbidden(Refusal),
 }
 
 #[derive(Default)]
@@ -38,54 +68,57 @@ impl DirectoryValidator {
         }
     }
 
-    pub fn validate_symlink(&self, path: &Path, issues: &mut Vec<ForbiddenSymlink>) -> io::Result<()> {
-        let target = fs::read_link(path)?;
-        if !self.allowed.matches(&target) {
-            issues.push(ForbiddenSymlink { link: path.to_owned(), target });
-        }
-        Ok(())
+    pub fn validate_and_resolve_link(&self, path: &Path, attributes: &Attributes) -> io::Result<Link> {
+        let forbidden = if attributes.symbolic_link {
+            let target = fs::read_link(path)?;
+            if self.allowed.matches(&target) {
+                return Ok(Link::Allowed(target));
+            }
+            ForbiddenLink { link: path.to_owned(), target, junction: false }
+        } else if attributes.reparse_point {
+            ForbiddenLink { link: path.to_owned(), target: attributes::real_path(path)?, junction: true }
+        } else {
+            return Ok(Link::None);
+        };
+        Ok(Link::Forbidden(Refusal { directory: path.to_owned(), issues: vec![forbidden] }))
     }
 
-    pub fn validate_directory(&self, directory: &Path, allow_top_symlink: bool) -> io::Result<Vec<ForbiddenSymlink>> {
-        let mut issues = Vec::new();
-        let attributes = match fs::symlink_metadata(directory) {
+    pub fn validate_directory(&self, directory: &Path, allow_top_symlink: bool) -> io::Result<Option<Refusal>> {
+        let attributes = match Attributes::read(directory) {
             Ok(attributes) => attributes,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(issues),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error),
         };
-        if attributes.is_file() {
+        if attributes.regular_file {
             return Err(io::Error::other(format!("Path {} is not a directory", directory.display())));
         }
-        if !attributes.is_symlink() {
-            self.validate_known_directory(directory, &mut issues)?;
-        } else if allow_top_symlink {
-            self.validate_known_directory(&fs::read_link(directory)?, &mut issues)?;
-        } else {
-            self.validate_symlink(directory, &mut issues)?;
+        let mut directory = directory.to_owned();
+        if !allow_top_symlink {
+            if let Link::Forbidden(refusal) = self.validate_and_resolve_link(&directory, &attributes)? {
+                return Ok(Some(refusal));
+            }
+        } else if attributes.symbolic_link {
+            directory = fs::read_link(&directory)?;
         }
-        Ok(issues)
+        self.validate_known_directory(&directory)
     }
 
-    pub fn validate_known_directory(&self, directory: &Path, issues: &mut Vec<ForbiddenSymlink>) -> io::Result<()> {
-        let attributes = fs::symlink_metadata(directory)?;
-        if attributes.is_symlink() {
-            return self.validate_symlink(directory, issues);
+    pub fn validate_known_directory(&self, directory: &Path) -> io::Result<Option<Refusal>> {
+        let mut issues = Vec::new();
+        self.walk(directory, &mut issues)?;
+        Ok((!issues.is_empty()).then(|| Refusal { directory: directory.to_owned(), issues }))
+    }
+
+    fn walk(&self, path: &Path, issues: &mut Vec<ForbiddenLink>) -> io::Result<()> {
+        let attributes = Attributes::read(path)?;
+        if let Link::Forbidden(refusal) = self.validate_and_resolve_link(path, &attributes)? {
+            issues.extend(refusal.issues);
         }
-        if !attributes.is_dir() {
-            return Ok(());
-        }
-        for entry in fs::read_dir(directory)? {
-            self.validate_known_directory(&entry?.path(), issues)?;
+        if attributes.directory {
+            for entry in fs::read_dir(path)? {
+                self.walk(&entry?.path(), issues)?;
+            }
         }
         Ok(())
     }
-}
-
-pub fn message(directory: &Path, issues: &[ForbiddenSymlink]) -> String {
-    let links: Vec<String> = issues.iter().map(|issue| format!("{}->{}", issue.link.display(), issue.target.display())).collect();
-    format!("Failed to validate '{}'. Found forbidden symlinks: {}", directory.display(), links.join(", "))
-}
-
-pub fn exception(directory: &Path, issues: &[ForbiddenSymlink]) -> String {
-    format!("{VALIDATION_EXCEPTION}: {}", message(directory, issues))
 }

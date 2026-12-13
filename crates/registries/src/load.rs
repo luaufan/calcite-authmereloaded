@@ -30,6 +30,17 @@ pub struct LoadedRegistry {
     pub entries: Vec<Entry>,
 }
 
+pub struct Validation<'a> {
+    pub registries: &'a [LoadedRegistry],
+    pub source: &'a dyn Source,
+}
+
+impl Validation<'_> {
+    pub fn registry(&self, name: &str) -> Option<&LoadedRegistry> {
+        self.registries.iter().find(|registry| registry.data.name == name)
+    }
+}
+
 #[derive(Default)]
 struct Pending {
     references: BTreeMap<&'static str, BTreeSet<String>>,
@@ -55,8 +66,9 @@ pub fn load(source: &dyn Source, registries: &'static [RegistryData], text: Text
         freeze(registry, source, &mut pending);
     }
     if pending.errors.is_empty() {
+        let validation = Validation { registries: &loaded, source };
         for registry in &loaded {
-            validate(registry, &mut pending.errors);
+            validate(registry, &validation, &mut pending.errors);
         }
     }
     if pending.errors.is_empty() { Ok(loaded) } else { Err(pending.errors) }
@@ -123,7 +135,7 @@ fn unbound(references: Option<&BTreeSet<String>>, known: impl Fn(&str) -> bool) 
     missing
 }
 
-fn validate(registry: &LoadedRegistry, errors: &mut Vec<LoadError>) {
+fn validate(registry: &LoadedRegistry, validation: &Validation, errors: &mut Vec<LoadError>) {
     let name = registry.data.name;
     match registry.data.validator {
         Validator::None => {}
@@ -133,6 +145,6 @@ fn validate(registry: &LoadedRegistry, errors: &mut Vec<LoadError>) {
             errors.push(LoadError { registry: ROOT.to_owned(), element: name.to_owned(), exception: vec![message] });
         }
         Validator::NonEmpty => {}
-        Validator::Custom(check) => errors.extend(check(registry)),
+        Validator::Custom(check) => errors.extend(check(registry, validation)),
     }
 }

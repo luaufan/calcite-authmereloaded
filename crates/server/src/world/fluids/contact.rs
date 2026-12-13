@@ -12,7 +12,6 @@ use crate::world::recall::Recall;
 pub type FluidMemo = Option<Box<Recall<(Pos, Pos), bool>>>;
 
 const BLOCKS_FLUID_FLOW: &str = "minecraft:blocks_fluid_flow";
-const ICE_BLOCKS: [&str; 2] = ["minecraft:ice", "minecraft:frosted_ice"];
 const DROP_HEIGHT: f32 = 0.888_888_9;
 const SHALLOW: f64 = 0.4;
 const FALLING_PULL: f64 = -6.0;
@@ -316,6 +315,6 @@ impl Level {
         if direction == Direction::Up {
             return true;
         }
-        !ICE_BLOCKS.contains(&state.block().name()) && self.face_sturdy(state, pos, direction, SupportType::Full)
+        !state.block().is_ice() && self.face_sturdy(state, pos, direction, SupportType::Full)
     }
 }

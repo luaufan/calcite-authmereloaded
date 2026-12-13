@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "Tags whoever moves while flying in marked boots",
+    "min_format": 121,
+    "max_format": 121
+  }
+}

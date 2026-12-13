@@ -18,6 +18,9 @@ pub trait Source {
     fn tag_elements(&self, _registry: &str) -> Vec<String> {
         Vec::new()
     }
+    fn tag_values(&self, _registry: &str, _tag: &str) -> Vec<String> {
+        Vec::new()
+    }
     fn log_error(&self, _message: &str) {}
 }
 

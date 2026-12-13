@@ -8,11 +8,12 @@ use calcite_protocol::play::{self, SuggestionEntry};
 use calcite_world::HeightmapKind;
 
 use super::super::component::NAMED_COLORS;
+use super::super::gametest::test_instances;
 use super::super::scoreboard::{Criteria, SLOT_COUNT, slot_name};
 use super::super::text::Text;
 use super::super::{Game, send};
 use super::arguments::{
-    ANCHORS, GAME_MODES, OPERATIONS, PARTICLE_TYPES, Parser, SWING_ANIMATIONS, TIME_UNITS, heightmap_name,
+    ANCHORS, GAME_MODES, HEX_COLOR_EXAMPLES, OPERATIONS, PARTICLE_TYPES, Parser, SWING_ANIMATIONS, TIME_UNITS, heightmap_name,
     suggest_item, suggest_item_predicate, suggest_item_slot, suggest_resource_or_tag, suggest_slot_source,
 };
 use super::blocks::suggest_block;
@@ -218,6 +219,12 @@ impl Game {
                 builder.build()
             }
             Parser::TeamColor => matching(NAMED_COLORS, builder),
+            Parser::HexColor => matching(HEX_COLOR_EXAMPLES, builder),
+            Parser::ResourceSelector { .. } => {
+                let tests = test_instances();
+                suggest_resources(tests.iter().map(|test| test.id.as_str()), &mut builder, "");
+                builder.build()
+            }
             Parser::GameMode => matching(GAME_MODES, builder),
             Parser::Anchor => matching(ANCHORS.iter().map(|(name, _)| *name), builder),
             Parser::SwingAnimation => matching(SWING_ANIMATIONS, builder),
@@ -310,15 +317,13 @@ impl Game {
             | Parser::Message
             | Parser::Identifier
             | Parser::IntRange
-            | Parser::HexColor
             | Parser::Uuid
             | Parser::FloatRange
             | Parser::Swizzle
             | Parser::NbtCompound
             | Parser::NbtPath
             | Parser::ScoreHolder { .. }
-            | Parser::Function
-            | Parser::ResourceSelector { .. } => Suggestions::empty(),
+            | Parser::Function => Suggestions::empty(),
         }
     }
 }

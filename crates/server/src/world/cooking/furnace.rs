@@ -100,7 +100,7 @@ fn cookable<'a>(furnace: &mut Furnace, kind: CookingKind, data: &'a RecipeData, 
     let ingredient = furnace.items[INPUT].as_ref().map(|input| input.item);
     if !step.is_lit && (furnace.items[FUEL].is_none() || ingredient.is_none()) {
         if furnace.cooking_timer > 0 {
-            furnace.cooking_timer = (furnace.cooking_timer - BURN_COOL_SPEED).max(0).min(furnace.cooking_total_time);
+            furnace.cooking_timer = (furnace.cooking_timer - BURN_COOL_SPEED).clamp(0, furnace.cooking_total_time.max(0));
         }
         return None;
     }

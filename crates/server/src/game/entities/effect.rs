@@ -76,6 +76,7 @@ pub enum Effect {
     Lay,
     Raid([i32; 3], i32),
     ToPlayerPassengers(Vec<u8>),
+    ToPlayer(crate::messages::ConnectionId, Vec<u8>),
     Ride(u128),
     Board(i32),
     Carried(i32, [f64; 3]),

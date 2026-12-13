@@ -325,6 +325,7 @@ impl Entities {
     }
 
     pub(in crate::game) fn restore(&mut self, mut entity: Box<Entity>) {
+        entity.own_parts = None;
         self.reaches.settle(&entity);
         self.index_restored_tags(entity.id, &entity.tags);
         let section = section_key(block_of(entity.body.position));

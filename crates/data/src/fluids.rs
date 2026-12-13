@@ -47,6 +47,7 @@ pub(crate) struct BlockFluidRules {
     pub(crate) pickup: PickupRule,
     pub(crate) pickup_item: i32,
     pub(crate) pickup_sound: i32,
+    pub(crate) ice: bool,
 }
 
 pub struct BucketPickup {
@@ -249,6 +250,10 @@ impl Block {
             item: u32::try_from(rules.pickup_item).unwrap_or(0),
             sound: u32::try_from(rules.pickup_sound).ok(),
         })
+    }
+
+    pub fn is_ice(self) -> bool {
+        self.fluid_rules().ice
     }
 
     pub fn is_washed_away_by_fluids(self) -> bool {

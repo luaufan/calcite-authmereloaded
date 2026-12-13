@@ -147,7 +147,6 @@ pub struct Villager {
     pub trading_player: Option<i32>,
     pub last_traded_player: Option<u128>,
     pub trade_facts: Option<Box<calcite_loot::EntityParams>>,
-    pub trade_parts: Option<Box<crate::game::loot_facts::OwnParts>>,
     pub retired_brain: Option<Box<super::MobBrain>>,
 }
 
@@ -168,7 +167,6 @@ impl Default for Villager {
             trading_player: None,
             last_traded_player: None,
             trade_facts: None,
-            trade_parts: None,
             retired_brain: None,
         }
     }

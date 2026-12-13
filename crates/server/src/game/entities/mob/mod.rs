@@ -176,6 +176,7 @@ pub use fauna::{is_cat, sitting_cat};
 pub use fauna::{Keeper, MORNING_GIFT_TABLE, apply_stack_components as apply_fauna_components, forget_and_refresh as forget_and_refresh_anger, stepping_carefully};
 pub use fauna::{PARROT, PARROT_IMITATION_VOLUME, Perch, adopt, imitate_nearby_mobs, parrot_ambient_sound, parrot_pitch, shoulder_variant};
 pub use enchanted_location::{DiskPlacement, changed_block};
+pub use villager_offers::awaits_trades;
 use crate::game::play::Located;
 pub use hurt::{Place, brain_hurt_by, dead_or_dying, hurt, in_entity_tag, hurt_with_clean_water, invulnerable_to, knock_back};
 pub use mooshroom::struck_by_lightning;
@@ -183,7 +184,7 @@ pub use interact::{EggBaby, EggOffspring, Held, egg_wasted, Interacted, Interact
 pub use gear_shearing::shear_equipment;
 pub use wear::{equipment_broken, hurt_and_break};
 pub use wearing::{can_equip_with_dispenser, equip_with_dispenser, pick_up_banner, set_item_slot, slot_for_item, worn_value_enchantments};
-pub use living::{Living, health, left_handed, no_ai, set_aggressive};
+pub use living::{Living, health, left_handed, no_ai, set_aggressive, set_no_ai};
 use navigation::Navigation;
 pub use offspring::pass_on;
 pub use hostile::charge as charge_creeper;

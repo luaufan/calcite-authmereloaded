@@ -1,8 +1,14 @@
 use std::path::Path;
 
-use calcite_anvil::{HeaderProblem, RegionError};
+use calcite_anvil::{ExternalWrite, HeaderProblem, RegionError};
+use calcite_world::ChunkStorage;
 
-use crate::log;
+use crate::log::{self, IO_THREAD};
+
+pub fn log_external_write(thread: &str, write: &ExternalWrite) {
+    let ExternalWrite { x, z, bytes, path } = write;
+    log::warn_from(thread, &format!("Saving oversized chunk [{x}, {z}] ({bytes} bytes) to external file {}", path.display()));
+}
 
 pub fn log_header_problem(thread: &str, path: &Path, problem: &HeaderProblem) {
     let path = path.display();
@@ -39,5 +45,14 @@ pub fn log_stream_problem(thread: &str, (x, z): (i32, i32), error: &RegionError)
             None => log::error_from(thread, &format!("Invalid custom compression id {name}")),
         },
         RegionError::MissingExternalFile(path) => log::error_from(thread, &format!("External chunk path {} is not file", path.display())),
+    }
+}
+
+pub fn log_region_reports(storage: &mut ChunkStorage) {
+    for (path, problem) in storage.take_header_problems() {
+        log_header_problem(IO_THREAD, &path, &problem);
+    }
+    for write in storage.take_external_writes() {
+        log_external_write(IO_THREAD, &write);
     }
 }

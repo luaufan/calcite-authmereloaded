@@ -95,6 +95,7 @@ pub struct Entity {
     pub wetness: Wetness,
     pub tags: super::tag_set::TagSet,
     pub loot_texts: Vec<calcite_loot::ResolvedText>,
+    pub own_parts: Option<Box<crate::game::loot_facts::OwnParts>>,
     pub custom_data: Option<Tag>,
     uuid_key: UuidKey,
     uuid_text: Box<str>,
@@ -171,6 +172,7 @@ impl Entity {
             last_known_position: None,
             old_position: None,
             loot_texts: Vec::new(),
+            own_parts: None,
             behavior,
         }
     }

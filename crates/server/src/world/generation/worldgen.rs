@@ -18,6 +18,7 @@ use calcite_worldgen::biome_manager::{obfuscate_seed, remembered_zoomed_quart};
 use calcite_worldgen::blending::{Blender, generate_border_ticks};
 use calcite_worldgen::context::ContextSampler;
 use calcite_worldgen::definition::settings;
+use calcite_worldgen::density_samplers::CornerSamplers;
 use calcite_worldgen::spawn_finder::find_spawn_position;
 use calcite_worldgen::debug::{BARRIER_HEIGHT, DEBUG_SHAPE, STATE_HEIGHT, debug_state};
 use calcite_worldgen::flat::FLAT_SHAPE;
@@ -71,6 +72,7 @@ pub struct Worldgen {
     decorator: Decorator,
     level_height: [i32; 2],
     structures: Option<OnceLock<StructureState>>,
+    corners: CornerSamplers,
     finalize: Finalize,
     create: CreateEntity,
 }
@@ -90,6 +92,14 @@ pub struct WorldgenSetup {
 
 thread_local! {
     static CACHES: RefCell<HashMap<usize, (LastResult, CarverBiomes)>> = RefCell::new(HashMap::new());
+}
+
+fn terrain_shape(terrain: &Terrain) -> GeneratorShape {
+    match terrain {
+        Terrain::Noise(noise) => noise.generator.shape(),
+        Terrain::Flat(_) => FLAT_SHAPE,
+        Terrain::Debug(_) => DEBUG_SHAPE,
+    }
 }
 
 impl Worldgen {
@@ -134,6 +144,9 @@ impl Worldgen {
     }
 
     fn build(setup: WorldgenSetup, terrain: Terrain, decorator: Decorator) -> Worldgen {
+        let shape = terrain_shape(&terrain);
+        let [level_min_y, level_height] = setup.level_height;
+        let corners = CornerSamplers::new(setup.seed, shape.legacy_random_source, shape.generation(level_min_y, level_height));
         Worldgen {
             seed: setup.seed,
             zoom_seed: obfuscate_seed(setup.seed),
@@ -141,6 +154,7 @@ impl Worldgen {
             decorator,
             level_height: setup.level_height,
             structures: setup.generate_structures.then(OnceLock::new),
+            corners,
             finalize: setup.finalize,
             create: setup.create,
         }
@@ -161,11 +175,7 @@ impl Worldgen {
     }
 
     fn shape(&self) -> GeneratorShape {
-        match &self.terrain {
-            Terrain::Noise(noise) => noise.generator.shape(),
-            Terrain::Flat(_) => FLAT_SHAPE,
-            Terrain::Debug(_) => DEBUG_SHAPE,
-        }
+        terrain_shape(&self.terrain)
     }
 
     fn with_caches<T>(&self, level: usize, work: impl FnOnce(&mut LastResult, &mut CarverBiomes) -> T) -> T {
@@ -218,10 +228,10 @@ impl Worldgen {
         match &self.terrain {
             Terrain::Noise(noise) => {
                 let source = source_of(&noise.biomes);
-                work(&Dimension::noise(&noise.state, &noise.generator, &source, self.level_height))
+                work(&Dimension::noise(&noise.state, &noise.generator, &source, self.level_height).with_corners(&self.corners))
             }
-            Terrain::Flat(flat) => work(&Dimension::flat(&flat.terrain, self.level_height)),
-            Terrain::Debug(biome) => work(&Dimension::debug(*biome, self.level_height)),
+            Terrain::Flat(flat) => work(&Dimension::flat(&flat.terrain, self.level_height).with_corners(&self.corners)),
+            Terrain::Debug(biome) => work(&Dimension::debug(*biome, self.level_height).with_corners(&self.corners)),
         }
     }
 

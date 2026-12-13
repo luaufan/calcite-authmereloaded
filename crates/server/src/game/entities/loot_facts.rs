@@ -53,7 +53,7 @@ pub fn plain_facts(entity: &Entity) -> EntityFacts {
         }
         false => Vec::new(),
     };
-    EntityFacts {
+    let mut facts = EntityFacts {
         kind: entity.kind as u32,
         on_fire: entity.on_fire(),
         position: entity.body.position,
@@ -64,5 +64,9 @@ pub fn plain_facts(entity: &Entity) -> EntityFacts {
         components,
         slots: if reads.slots { super::slot_items::entity_slots(entity) } else { SlotItems::default() },
         ..EntityFacts::default()
+    };
+    if let Some(parts) = &entity.own_parts {
+        parts.complete(&mut facts);
     }
+    facts
 }

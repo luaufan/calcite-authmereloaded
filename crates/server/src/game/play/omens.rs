@@ -1,9 +1,12 @@
 use calcite_data::effect_ids::RAID_OMEN;
+use tokio::sync::oneshot;
 
 use super::{PlayListener, Signal};
 use super::combat::Arena;
 use super::effects::EffectInstance;
 use crate::game::spawning::is_village;
+use crate::messages::Command;
+use crate::outbox::Outbox;
 use crate::world::raids::MAX_OMEN_LEVEL;
 
 const PEACEFUL: u8 = 0;
@@ -27,14 +30,16 @@ impl PlayListener {
         true
     }
 
-    pub(super) fn raid_omen_ends(&mut self, amplifier: i32) -> bool {
+    pub(super) fn raid_omen_ends(&mut self, amplifier: i32, commands: &Outbox) -> bool {
         if self.is_spectator() {
             return false;
         }
         let Some(origin) = self.carried.raid_omen_position() else {
             return false;
         };
-        self.signal(Signal::RaidOmen { origin, amplifier });
+        let (packets, reserved) = oneshot::channel();
+        let _ = commands.send(Command::Reserved(reserved));
+        self.signal(Signal::RaidOmen { origin, amplifier, packets });
         self.carried.clear_raid_omen_position();
         true
     }

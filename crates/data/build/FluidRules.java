@@ -26,6 +26,7 @@ import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.BucketPickup;
+import net.minecraft.world.level.block.IceBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.LiquidBlockContainer;
 import net.minecraft.world.level.block.PowderSnowBlock;
@@ -191,7 +192,7 @@ public class FluidRules {
             }
             blocks.append("[\"").append(BuiltInRegistries.BLOCK.getKey(block)).append("\",\"").append(place)
                 .append("\",\"").append(canPlace).append("\",\"").append(pickup).append("\",")
-                .append(pickupItem).append(',').append(pickupSound).append(']');
+                .append(pickupItem).append(',').append(pickupSound).append(',').append(block instanceof IceBlock).append(']');
         }
         StringBuilder buckets = new StringBuilder();
         for (Item item : BuiltInRegistries.ITEM) {

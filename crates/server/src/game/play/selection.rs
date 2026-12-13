@@ -1,4 +1,5 @@
 use calcite_items::EquipmentSlot;
+use calcite_java::format_fixed;
 
 use super::PlayListener;
 use super::combat::Attackers;
@@ -39,10 +40,10 @@ impl PlayListener {
     }
 
     pub fn debug_info(&self, shared: &Shared) -> String {
-        let [x, y, z] = self.position();
+        let [x, y, z] = self.position().map(|axis| format_fixed(axis, 2));
         let permission = PERMISSION_NAMES[usize::from(shared.players.op_level(self.profile.id).min(4))];
         format!(
-            "ServerPlayer{{name={}, id={}, pos=[{x:.2},{y:.2},{z:.2}], mode={}, permission={permission}, level=ServerLevel[{}], debug={}}}",
+            "ServerPlayer{{name={}, id={}, pos=[{x},{y},{z}], mode={}, permission={permission}, level=ServerLevel[{}], debug={}}}",
             self.profile.name,
             self.entity_id,
             GAME_TYPE_NAMES[usize::from(self.game_mode)],
@@ -52,9 +53,9 @@ impl PlayListener {
     }
 
     pub fn described(&self, shared: &Shared) -> String {
-        let [x, y, z] = self.position();
+        let [x, y, z] = self.position().map(|axis| format_fixed(axis, 2));
         format!(
-            "ServerPlayer['{}'/{}, l='ServerLevel[{}]', x={x:.2}, y={y:.2}, z={z:.2}]",
+            "ServerPlayer['{}'/{}, l='ServerLevel[{}]', x={x}, y={y}, z={z}]",
             self.profile.name, self.entity_id, shared.world.data.level_name
         )
     }

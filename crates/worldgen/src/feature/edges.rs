@@ -103,8 +103,8 @@ fn update_face<L: FeatureLevel>(
 ) {
     let position: [i32; 3] = std::array::from_fn(|axis| start[axis] + local[axis]);
     let neighbor_position = direction.relative(position);
-    let state = level.block(position);
-    let neighbor = level.block(neighbor_position);
+    let state = level.loading_block(position);
+    let neighbor = level.loading_block(neighbor_position);
     let updated = level.update_shape(random, state, position, direction, neighbor);
     if updated != state {
         level.set_block(random, position, updated, flags & !1);

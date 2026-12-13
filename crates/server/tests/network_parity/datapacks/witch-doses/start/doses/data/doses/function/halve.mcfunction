@@ -1,0 +1,1 @@
+execute as 00000007-0000-002d-0000-000100000001 if items entity @s weapon.mainhand minecraft:potion run item modify entity @s weapon.mainhand {type:"minecraft:set_components",components:{"minecraft:potion_duration_scale":0.5f}}

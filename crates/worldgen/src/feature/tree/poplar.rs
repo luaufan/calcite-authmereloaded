@@ -65,9 +65,9 @@ impl<L: FeatureLevel> Grower<'_, L> {
             }
             let position = offset(origin, dx, y, dz);
             let axis = if abs_dz == 0 { Direction::East } else { Direction::South };
-            let leaves = self.def.foliage_provider.state(&*self.level, self.random, position);
+            let leaves = self.def.foliage_provider.state(&mut *self.level, self.random, position);
             if self.level.block(position) == leaves {
-                let log = self.def.trunk_provider.state(&*self.level, self.random, position);
+                let log = self.def.trunk_provider.state(&mut *self.level, self.random, position);
                 self.set_foliage(position, try_axis(log, axis));
             }
         }
