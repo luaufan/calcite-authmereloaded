@@ -11,7 +11,7 @@ use super::space::test_instance_at;
 use crate::game::text::{Text, compound};
 use crate::world::block_entities::{Data, TestData, TestInstance};
 use crate::world::blocks::{Pos, UPDATE_ALL};
-use crate::world::templates::{StructureTemplate, TemplatePlacement};
+use crate::world::templates::{Loaded, StructureTemplate, TemplatePlacement};
 
 pub const CLEARED: &str = "cleared";
 pub const RUNNING: &str = "running";
@@ -36,7 +36,7 @@ pub fn start_corner(test: &TestBox) -> Pos {
 impl Game {
     pub(in crate::game) fn test_template(&self, test: &str) -> Option<StructureTemplate> {
         let structure = test_instance(test)?.structure;
-        self.shared.world.templates.lock().get(&structure).cloned()
+        self.shared.world.templates.lock().get(&structure).map(Loaded::structure)
     }
 
     fn test_structure(&self, test: &str) -> Option<String> {

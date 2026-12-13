@@ -116,7 +116,8 @@ pub fn install_reference() {
     INSTALLED.call_once(|| {
         let jar = Vanilla::locate(Path::new(env!("CARGO_MANIFEST_DIR"))).game_jar();
         let bytes = fs::read(&jar).unwrap_or_else(|error| panic!("cannot read {}: {error}; run tools/vanilla.sh", jar.display()));
-        calcite_data::install_game_files(calcite_gamefiles::read(bytes).unwrap_or_else(|error| panic!("cannot read {}: {error}", jar.display())));
+        let file = fs::File::open(&jar).unwrap_or_else(|error| panic!("cannot open {}: {error}", jar.display()));
+        calcite_data::install_game_files(calcite_gamefiles::read(file, bytes).unwrap_or_else(|error| panic!("cannot read {}: {error}", jar.display())));
     });
 }
 

@@ -19,8 +19,24 @@ pub struct Draft {
     pub raw: ProtoChunk,
 }
 
+pub(super) struct Generated {
+    blocks: Ticks,
+    fluids: Ticks,
+    post_processing: Vec<Box<[u16]>>,
+}
+
+pub(super) fn saved_tags(generated: &Generated) -> [Tag; 3] {
+    let post_processing = generated
+        .post_processing
+        .iter()
+        .map(|offsets| Tag::List(offsets.iter().map(|&offset| Tag::Short(offset as i16)).collect()))
+        .collect();
+    [ticks(&generated.blocks, block_name), ticks(&generated.fluids, fluid_name), Tag::List(post_processing)]
+}
+
 impl Draft {
-    pub fn new(proto: Proto) -> Draft {
+    pub fn new(mut proto: Proto) -> Draft {
+        let generated = proto.generated.take();
         let chunk = &proto.chunk;
         let height = chunk.sections.len() as i32 * 16;
         let mut raw = ProtoChunk::new(chunk.x, chunk.z, chunk.min_y, height);
@@ -58,26 +74,47 @@ impl Draft {
                 }
             }
         }
-        if let Some(Tag::List(sections)) = &proto.post_processing {
-            for (index, offsets) in sections.iter().enumerate() {
-                let Tag::List(offsets) = offsets else {
-                    continue;
-                };
-                for offset in offsets.iter().filter_map(Tag::int_value) {
-                    let section_y = chunk.min_y + index as i32 * 16;
-                    raw.mark_for_post_processing(offset & 15, section_y + (offset >> 4 & 15), offset >> 8 & 15);
+        let mut mark = |index: usize, offset: i32| {
+            let section_y = chunk.min_y + index as i32 * 16;
+            raw.mark_for_post_processing(offset & 15, section_y + (offset >> 4 & 15), offset >> 8 & 15);
+        };
+        match (&generated, &proto.post_processing) {
+            (Some(generated), _) => {
+                for (index, offsets) in generated.post_processing.iter().enumerate() {
+                    for &offset in offsets.iter() {
+                        mark(index, i32::from(offset as i16));
+                    }
                 }
             }
+            (None, Some(Tag::List(sections))) => {
+                for (index, offsets) in sections.iter().enumerate() {
+                    let Tag::List(offsets) = offsets else {
+                        continue;
+                    };
+                    for offset in offsets.iter().filter_map(Tag::int_value) {
+                        mark(index, offset);
+                    }
+                }
+            }
+            (None, _) => {}
         }
         for entity in &chunk.block_entities {
             if let Some((position, entity)) = loaded_block_entity(entity) {
                 raw.set_block_entity(position, entity);
             }
         }
-        load_ticks(raw.block_ticks_mut(), &chunk.kept.block_ticks, |name| Block::from_name(name).map(|block| block.id()));
-        load_ticks(raw.fluid_ticks_mut(), &chunk.kept.fluid_ticks, |name| {
-            calcite_data::registry(FLUIDS).and_then(|fluids| fluids.id_of(name)).and_then(|id| u16::try_from(id).ok())
-        });
+        match generated {
+            Some(generated) => {
+                *raw.block_ticks_mut() = generated.blocks;
+                *raw.fluid_ticks_mut() = generated.fluids;
+            }
+            None => {
+                load_ticks(raw.block_ticks_mut(), &chunk.kept.block_ticks, |name| Block::from_name(name).map(|block| block.id()));
+                load_ticks(raw.fluid_ticks_mut(), &chunk.kept.fluid_ticks, |name| {
+                    calcite_data::registry(FLUIDS).and_then(|fluids| fluids.id_of(name)).and_then(|id| u16::try_from(id).ok())
+                });
+            }
+        }
         raw.set_status(raw_status(proto.status));
         raw.set_retrogen(proto.retrogen.as_ref().map(SavedRetrogen::raw));
         raw.set_old_area(proto.blending().as_ref().map(OldArea::of));
@@ -121,17 +158,17 @@ impl Draft {
                 }
             }
         }
-        let post_processing = (0..raw.section_count())
-            .map(|index| Tag::List(raw.post_processing(index).iter().map(|&offset| Tag::Short(offset as i16)).collect()))
-            .collect();
-        proto.post_processing = Some(Tag::List(post_processing));
         let previous: Vec<Option<[i32; 3]>> = proto.chunk.block_entities.iter().map(saved_position).collect();
         let mut entities: Vec<([i32; 3], Compound)> = raw.block_entities().iter().map(|(&position, entity)| (position, block_entity(position, entity))).collect();
         entities.sort_by_key(|(position, _)| previous.iter().position(|old| *old == Some(*position)).unwrap_or(usize::MAX));
         proto.chunk.block_entities = entities.into_iter().map(|(_, tag)| tag).collect();
-        proto.chunk.kept.block_ticks = Some(ticks(raw.block_ticks(), |kind| Block::from_id(kind).map(|block| block.name())));
-        proto.chunk.kept.fluid_ticks = Some(ticks(raw.fluid_ticks(), |kind| {
-            calcite_data::registry(FLUIDS).and_then(|fluids| fluids.name_of(usize::from(kind)))
+        proto.chunk.kept.block_ticks = None;
+        proto.chunk.kept.fluid_ticks = None;
+        proto.post_processing = None;
+        proto.generated = Some(Box::new(Generated {
+            blocks: named(raw.block_ticks(), block_name),
+            fluids: named(raw.fluid_ticks(), fluid_name),
+            post_processing: (0..raw.section_count()).map(|index| raw.post_processing(index).into()).collect(),
         }));
         proto
     }
@@ -164,10 +201,7 @@ fn biome_container(biomes: &BlockBiomes) -> Container {
         return Container::single(u32::from(palette[0]));
     }
     let entries = palette.iter().map(|&biome| u32::from(biome)).collect();
-    Container::from_ids(ContainerKind::Biomes, Palette::Indirect(entries), biomes.bits(), |slot| {
-        let biome = biomes.at(slot);
-        palette.iter().position(|&known| known == biome).expect("a filled section registers every biome it holds") as u32
-    })
+    Container::from_ids(ContainerKind::Biomes, Palette::Indirect(entries), biomes.bits(), |slot| biomes.id(slot) as u32)
 }
 
 fn noise_containers(grid: &ChunkBiomes) -> Vec<Container> {
@@ -301,6 +335,22 @@ fn load_ticks(into: &mut Ticks, saved: &Option<Tag>, kind: impl Fn(&str) -> Opti
             into.schedule(Tick { kind, position: [x, y, z], priority: tick.int("p").unwrap_or(0), delay: tick.int("t").unwrap_or(0) });
         }
     }
+}
+
+fn block_name(kind: u16) -> Option<&'static str> {
+    Block::from_id(kind).map(|block| block.name())
+}
+
+fn fluid_name(kind: u16) -> Option<&'static str> {
+    calcite_data::registry(FLUIDS).and_then(|fluids| fluids.name_of(usize::from(kind)))
+}
+
+fn named(ticks: &Ticks, name: fn(u16) -> Option<&'static str>) -> Ticks {
+    let mut kept = Ticks::default();
+    for tick in ticks.list().iter().filter(|tick| name(tick.kind).is_some()) {
+        kept.schedule(*tick);
+    }
+    kept
 }
 
 fn ticks(ticks: &Ticks, name: impl Fn(u16) -> Option<&'static str>) -> Tag {

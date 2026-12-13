@@ -37,7 +37,7 @@ impl fmt::Display for ResourceId {
 #[derive(Clone)]
 enum Source {
     File(PathBuf),
-    Embedded(&'static str),
+    Embedded(&'static PackFile),
     Zipped(Rc<ZipArchive>, usize),
 }
 
@@ -51,7 +51,7 @@ impl Resource {
     pub fn bytes(&self) -> std::io::Result<Vec<u8>> {
         match &self.source {
             Source::File(file) => fs::read(file),
-            Source::Embedded(text) => Ok(text.as_bytes().to_vec()),
+            Source::Embedded(file) => file.bytes(),
             Source::Zipped(archive, index) => archive.read(&archive.entries()[*index]).map_err(std::io::Error::other),
         }
     }
@@ -59,7 +59,7 @@ impl Resource {
     pub fn read(&self) -> std::io::Result<Cow<'static, str>> {
         match &self.source {
             Source::File(file) => fs::read(file).map(|bytes| Cow::Owned(String::from_utf8_lossy(&bytes).into_owned())),
-            Source::Embedded(text) => Ok(Cow::Borrowed(text)),
+            Source::Embedded(file) => file.text().map(Cow::Owned),
             Source::Zipped(archive, index) => archive
                 .read(&archive.entries()[*index])
                 .map(|bytes| Cow::Owned(String::from_utf8_lossy(&bytes).into_owned()))
@@ -265,7 +265,7 @@ impl Resources {
     }
 }
 
-fn embedded(pack: &str, files: &[PackFile], namespace: &str, folder: &str, suffix: &str) -> Vec<(ResourceId, Resource)> {
+fn embedded(pack: &str, files: &'static [PackFile], namespace: &str, folder: &str, suffix: &str) -> Vec<(ResourceId, Resource)> {
     let inside = format!("{folder}/");
     let first = files.partition_point(|file| (file.namespace, file.path) < (namespace, inside.as_str()));
     files[first..]
@@ -279,7 +279,7 @@ fn embedded(pack: &str, files: &[PackFile], namespace: &str, folder: &str, suffi
             };
             let resource = Resource {
                 pack: pack.to_owned(),
-                source: Source::Embedded(file.text),
+                source: Source::Embedded(file),
             };
             (id, resource)
         })

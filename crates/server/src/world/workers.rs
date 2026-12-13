@@ -1,6 +1,7 @@
 use std::any::Any;
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
@@ -23,6 +24,7 @@ use super::proto::{Draft, Proto};
 const JAVA_THREAD_ID: u32 = 0;
 const JAVA_PRIORITY: u32 = 5;
 const JAVA_GROUP: &str = "main";
+const IDLE_EXIT: Duration = Duration::from_secs(10);
 
 pub type Job = Box<dyn FnOnce() -> Generated + Send>;
 
@@ -72,6 +74,7 @@ impl Work {
 struct Queues {
     running: [usize; 2],
     waiting: [VecDeque<Work>; 2],
+    live: usize,
 }
 
 fn slot(area: Area) -> usize {
@@ -86,6 +89,16 @@ struct Dispatcher {
     queues: Mutex<Queues>,
     threads: usize,
     performance: Arc<Performance>,
+    crew: Crew,
+}
+
+struct Crew {
+    waiting: Mutex<Receiver<Work>>,
+    finished: Sender<Sent>,
+    dimensions: Vec<Source>,
+    seed: i64,
+    wake: Wake,
+    hired: AtomicUsize,
 }
 
 impl Dispatch {
@@ -96,6 +109,7 @@ impl Dispatch {
         if queues.running[slot(area)] < dispatcher.limit(area) {
             queues.running[slot(area)] += 1;
             let _ = dispatcher.work.send(work);
+            self.staff(&mut queues);
         } else {
             queues.waiting[slot(area)].push_back(work);
         }
@@ -112,6 +126,37 @@ impl Dispatch {
             queues.running[slot(area)] += 1;
             let _ = dispatcher.work.send(next);
         }
+        self.staff(&mut queues);
+    }
+
+    fn staff(&self, queues: &mut Queues) {
+        let wanted = queues.running.iter().sum::<usize>().min(self.0.threads);
+        while queues.live < wanted {
+            if let Err(error) = self.hire() {
+                log::error(&format!("Couldn't start a chunk worker thread: {error}"));
+                return;
+            }
+            queues.live += 1;
+        }
+    }
+
+    fn hire(&self) -> std::io::Result<()> {
+        let index = self.0.crew.hired.fetch_add(1, Ordering::Relaxed);
+        let dispatch = self.clone();
+        thread::Builder::new().name(format!("Worker-Main-{index}")).spawn(move || work_loop(&dispatch)).map(drop)
+    }
+
+    fn next_work(&self) -> Option<Work> {
+        let waiting = self.0.crew.waiting.lock().expect("a worker thread panicked");
+        if let Ok(work) = waiting.recv_timeout(IDLE_EXIT) {
+            return Some(work);
+        }
+        let mut queues = self.0.queues();
+        if let Ok(work) = waiting.try_recv() {
+            return Some(work);
+        }
+        queues.live -= 1;
+        None
     }
 }
 
@@ -233,18 +278,11 @@ impl Workers {
     pub fn start(dimensions: Vec<Source>, seed: i64, threads: usize, wake: &Wake, performance: Arc<Performance>) -> std::io::Result<Workers> {
         let (work, waiting) = channel::<Work>();
         let (finished, results) = channel();
-        let waiting = Arc::new(Mutex::new(waiting));
-        let dimensions = Arc::new(dimensions);
-        let work = Dispatch(Arc::new(Dispatcher { work, queues: Mutex::default(), threads, performance }));
-        for index in 0..threads {
-            let waiting = Arc::clone(&waiting);
-            let finished = finished.clone();
-            let dimensions = Arc::clone(&dimensions);
-            let wake = wake.clone();
-            let dispatch = work.clone();
-            thread::Builder::new()
-                .name(format!("Worker-Main-{index}"))
-                .spawn(move || work_loop(&waiting, (&finished, &dispatch), &dimensions, seed, &wake))?;
+        let crew = Crew { waiting: Mutex::new(waiting), finished, dimensions, seed, wake: wake.clone(), hired: AtomicUsize::new(0) };
+        let work = Dispatch(Arc::new(Dispatcher { work, queues: Mutex::default(), threads, performance, crew }));
+        for _ in 0..threads {
+            work.hire()?;
+            work.0.queues().live += 1;
         }
         Ok(Workers { work, results: Arc::new(Results { receiver: Mutex::new(results), stash: Mutex::default(), delayed: Mutex::default() }) })
     }
@@ -266,17 +304,17 @@ impl Workers {
     }
 }
 
-fn work_loop(waiting: &Mutex<Receiver<Work>>, (finished, dispatch): (&Sender<Sent>, &Dispatch), dimensions: &[Source], seed: i64, wake: &Wake) {
-    loop {
-        let next = waiting.lock().expect("a worker thread panicked").recv();
-        let area = next.as_ref().ok().map(Work::area);
+fn work_loop(dispatch: &Dispatch) {
+    let crew = &dispatch.0.crew;
+    while let Some(next) = dispatch.next_work() {
+        let area = next.area();
         let mut crash = None;
         let result = match next {
-            Ok(Work::Parse(read)) => {
-                let source = &dimensions[read.request.level];
-                Some(Background::Loaded(finish(read, source, seed)))
+            Work::Parse(read) => {
+                let source = &crew.dimensions[read.request.level];
+                Some(Background::Loaded(finish(read, source, crew.seed)))
             }
-            Ok(Work::Generate(job)) => match catch_unwind(AssertUnwindSafe(job)) {
+            Work::Generate(job) => match catch_unwind(AssertUnwindSafe(job)) {
                 Ok(mut generated) => {
                     crash = generated.output.take_crash();
                     Some(Background::Generated(generated))
@@ -286,21 +324,19 @@ fn work_loop(waiting: &Mutex<Receiver<Work>>, (finished, dispatch): (&Sender<Sen
                     None
                 }
             },
-            Err(_) => return,
         };
         if let Some(panic) = &crash {
             report_caught(panic.as_ref());
         }
         let sent = result.map(Sent::Done).into_iter().chain(crash.map(Sent::Crashed));
         for message in sent {
-            if finished.send(message).is_err() {
+            if crew.finished.send(message).is_err() {
+                dispatch.0.queues().live -= 1;
                 return;
             }
         }
-        if let Some(area) = area {
-            dispatch.finished(area);
-        }
-        wake.wake();
+        dispatch.finished(area);
+        crew.wake.wake();
     }
 }
 

@@ -14,7 +14,7 @@ pub(crate) use spline::MAX_COORDINATES;
 pub(crate) use point::{leaky_relu, squeeze};
 pub(crate) use ops::{GradientNode, MapOp, ZipOp, round};
 pub(crate) use upscale::{Upscaler, modify_range};
-pub(crate) use corners::SharedCorners;
+pub(crate) use corners::{CornerColumns, SharedCorners};
 
 use crate::context::{Field, SamplerContext};
 use crate::definition::{Axis, Metric};

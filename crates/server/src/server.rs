@@ -136,7 +136,7 @@ pub async fn run(properties: ServerProperties, config: &Config, options: &Option
             return ExitCode::FAILURE;
         }
     };
-    let startup_packs: StartupPacks = match resources_loaded.recv() {
+    let StartupPacks { packs, world: registries, offered } = match resources_loaded.recv() {
         Ok(Ok(startup_packs)) => startup_packs,
         Ok(Err(failure)) => {
             log::warn_from(MAIN_THREAD, &failure);
@@ -166,14 +166,14 @@ pub async fn run(properties: ServerProperties, config: &Config, options: &Option
         }
     };
     let loaded_play = (world.data.saved_game_type, world.data.saved_difficulty);
-    let loaded_level = startup_packs.packs.level_save(None, loaded_play, options.has("demo") && world.created);
+    let loaded_level = packs.level_save(None, loaded_play, options.has("demo") && world.created);
     if let Err(error) = world.data.save(&world_dir, &loaded_level) {
         log::error_from(MAIN_THREAD, &format!("Failed to save level {}\n{error}", world_dir.display()));
     }
     crate::game::create_player_folder(&world_dir);
     let unstarted = |world| Unstarted {
         world,
-        packs: &startup_packs.packs,
+        packs: &packs,
         game_type: properties.game_mode,
         demo: options.has("demo"),
     };
@@ -197,13 +197,14 @@ java.lang.IllegalArgumentException: {error}"));
     } else {
         Vec::new()
     };
-    let sync = match RegistrySync::build(&config.configuration, bug_report_link.as_deref(), &startup_packs.world, &startup_packs.offered) {
+    let sync = match RegistrySync::build(&config.configuration, bug_report_link.as_deref(), &registries, &offered) {
         Ok(sync) => Arc::new(sync),
         Err(error) => {
             log::error(&format!("Failed to encode the registry packets: {error:?}"));
             return ExitCode::FAILURE;
         }
     };
+    drop(registries);
     let port = match options.port() {
         Ok(port) if port < 0 => properties.server_port,
         Ok(port) => port,
@@ -309,7 +310,7 @@ java.lang.IllegalArgumentException: {error}"));
     };
     let game_open = Arc::clone(&open);
     let stop = events.clone();
-    if start.send((received, wake, game_open, startup, startup_packs)).is_err() {
+    if start.send((received, wake, game_open, startup, packs)).is_err() {
         return ExitCode::FAILURE;
     }
     match loaded.recv() {

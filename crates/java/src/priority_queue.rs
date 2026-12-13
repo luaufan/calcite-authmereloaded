@@ -32,6 +32,13 @@ impl<T: Clone + PartialEq> PriorityQueue<T> {
         self.items.clear();
     }
 
+    pub fn shrink_spare(&mut self, kept: usize) {
+        let capacity = self.items.capacity();
+        if capacity > kept && self.items.len() * 4 < capacity {
+            self.items.shrink_to(self.items.len() * 2);
+        }
+    }
+
     pub fn add(&mut self, item: T) {
         self.items.push(item.clone());
         let last = self.items.len() - 1;

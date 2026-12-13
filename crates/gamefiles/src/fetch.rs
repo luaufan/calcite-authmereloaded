@@ -1,4 +1,5 @@
-use std::fs;
+use std::fs::{self, File};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use sha1::{Digest, Sha1};
@@ -16,12 +17,14 @@ pub fn game_jar(root: &Path) -> PathBuf {
     root.join(VERSIONS).join(VERSION).join(format!("server-{VERSION}.jar"))
 }
 
-pub fn cached(jar: &Path) -> Option<Vec<u8>> {
-    let bytes = fs::read(jar).ok()?;
-    (crc32fast::hash(&bytes) == GAME_CRC32).then_some(bytes)
+pub fn cached(jar: &Path) -> Option<(File, Vec<u8>)> {
+    let mut file = File::open(jar).ok()?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).ok()?;
+    (crc32fast::hash(&bytes) == GAME_CRC32).then_some((file, bytes))
 }
 
-pub fn download(agent: &Agent, jar: &Path) -> Result<Vec<u8>, String> {
+pub fn download(agent: &Agent, jar: &Path) -> Result<(File, Vec<u8>), String> {
     let mut response = agent.get(SERVER_URL).call().map_err(|error| format!("{SERVER_URL}: {error}"))?;
     let status = response.status();
     if !status.is_success() {
@@ -40,17 +43,18 @@ pub fn download(agent: &Agent, jar: &Path) -> Result<Vec<u8>, String> {
     if sha256 != GAME_SHA256 {
         return Err(format!("{name} has sha256 {sha256}, expected {GAME_SHA256}"));
     }
-    save(jar, &game).map_err(|error| format!("{}: {error}", jar.display()))?;
-    Ok(game)
+    let file = save(jar, &game).map_err(|error| format!("{}: {error}", jar.display()))?;
+    Ok((file, game))
 }
 
-fn save(jar: &Path, game: &[u8]) -> std::io::Result<()> {
+fn save(jar: &Path, game: &[u8]) -> std::io::Result<File> {
     if let Some(parent) = jar.parent() {
         fs::create_dir_all(parent)?;
     }
     let partial = jar.with_extension(PARTIAL);
     fs::write(&partial, game)?;
-    fs::rename(&partial, jar)
+    fs::rename(&partial, jar)?;
+    File::open(jar)
 }
 
 fn hex(bytes: &[u8]) -> String {

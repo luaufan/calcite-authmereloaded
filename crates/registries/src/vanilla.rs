@@ -21,7 +21,7 @@ impl Source for VanillaSource {
                 id: format!("{}:{}", file.namespace, &file.path[prefix.len()..]),
                 pack: "vanilla".to_owned(),
                 known: Some(core(&self.version)),
-                text: Ok(file.text.to_owned()),
+                text: file.text().map_err(|error| error.to_string()),
             })
             .collect()
     }

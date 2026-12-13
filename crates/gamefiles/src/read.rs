@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
-use std::panic;
-use std::thread;
+use std::fs::File;
 
-use calcite_data::{FeaturePack, GameFiles, PackFile};
+use calcite_data::{FeaturePack, GameFiles, PackFile, Stored};
 
+use crate::jar::Jar;
 use crate::translations;
 use crate::zip::{ZipArchive, ZipEntry};
 
@@ -20,7 +20,7 @@ enum Found<'a> {
     Vanilla(PackFile),
     Feature(&'a str, PackFile),
     Metadata(&'a str, &'static str),
-    Structure(&'static str, &'static [u8]),
+    Structure(&'static str, Stored),
     Language(String),
     Deprecated(String),
 }
@@ -45,41 +45,23 @@ impl Namespaces {
     }
 }
 
-pub fn read(jar: Vec<u8>) -> Result<GameFiles, String> {
+pub fn read(file: File, jar: Vec<u8>) -> Result<GameFiles, String> {
     let archive = ZipArchive::from_bytes(jar)?;
-    let entries: Vec<&ZipEntry> = archive.entries().iter().filter(|entry| !entry.is_directory()).collect();
-    let workers = thread::available_parallelism().map_or(1, usize::from);
-    let found: Vec<Result<Vec<Found>, String>> = thread::scope(|scope| {
-        let handles: Vec<_> = (0..workers)
-            .map(|worker| {
-                let (archive, entries) = (&archive, &entries);
-                scope.spawn(move || -> Result<Vec<Found>, String> {
-                    let mut namespaces = Namespaces::default();
-                    let mut found = Vec::new();
-                    for entry in entries.iter().skip(worker).step_by(workers) {
-                        if let Some(item) = find(archive, entry, &mut namespaces)? {
-                            found.push(item);
-                        }
-                    }
-                    Ok(found)
-                })
-            })
-            .collect();
-        handles.into_iter().map(|handle| handle.join().unwrap_or_else(|payload| panic::resume_unwind(payload))).collect()
-    });
+    let mut namespaces = Namespaces::default();
     let mut vanilla = Vec::new();
     let mut features: BTreeMap<&str, Feature> = BTreeMap::new();
     let mut structures = Vec::new();
     let mut language = None;
     let mut deprecated = None;
-    for item in found.into_iter().collect::<Result<Vec<_>, _>>()?.into_iter().flatten() {
-        match item {
-            Found::Vanilla(file) => vanilla.push(file),
-            Found::Feature(pack, file) => features.entry(pack).or_default().files.push(file),
-            Found::Metadata(pack, text) => features.entry(pack).or_default().metadata = Some(text),
-            Found::Structure(id, bytes) => structures.push((id, bytes)),
-            Found::Language(text) => language = Some(text),
-            Found::Deprecated(text) => deprecated = Some(text),
+    for entry in archive.entries().iter().filter(|entry| !entry.is_directory()) {
+        match find(&archive, entry, &mut namespaces)? {
+            Some(Found::Vanilla(file)) => vanilla.push(file),
+            Some(Found::Feature(pack, file)) => features.entry(pack).or_default().files.push(file),
+            Some(Found::Metadata(pack, text)) => features.entry(pack).or_default().metadata = Some(text),
+            Some(Found::Structure(id, stored)) => structures.push((id, stored)),
+            Some(Found::Language(text)) => language = Some(text),
+            Some(Found::Deprecated(text)) => deprecated = Some(text),
+            None => {}
         }
     }
     let language = language.ok_or_else(|| format!("the game jar has no {LANGUAGE}"))?;
@@ -93,7 +75,8 @@ pub fn read(jar: Vec<u8>) -> Result<GameFiles, String> {
             Some(FeaturePack { name: name.to_owned().leak(), metadata: feature.metadata?, files: feature.files })
         })
         .collect();
-    Ok(GameFiles { vanilla, features, structures, translations: translations::read(&language, &deprecated)? })
+    let translations = translations::read(&language, &deprecated)?;
+    Ok(GameFiles { vanilla, features, structures, translations, jar: Box::new(Jar::new(file)) })
 }
 
 fn find<'a>(archive: &ZipArchive, entry: &'a ZipEntry, namespaces: &mut Namespaces) -> Result<Option<Found<'a>>, String> {
@@ -103,7 +86,7 @@ fn find<'a>(archive: &ZipArchive, entry: &'a ZipEntry, namespaces: &mut Namespac
             return Ok(None);
         };
         if path == METADATA {
-            return Ok(Some(Found::Metadata(pack, text(archive, entry)?.leak())));
+            return Ok(Some(Found::Metadata(pack, Box::leak(text(archive, entry)?.into_boxed_str()))));
         }
         return Ok(pack_file(archive, entry, path, namespaces)?.map(|file| Found::Feature(pack, file)));
     }
@@ -112,7 +95,7 @@ fn find<'a>(archive: &ZipArchive, entry: &'a ZipEntry, namespaces: &mut Namespac
     }
     if let Some((namespace, structure)) = structure_id(name) {
         let id: &'static str = format!("{namespace}:{structure}").leak();
-        return Ok(Some(Found::Structure(id, archive.read(entry)?.leak())));
+        return Ok(Some(Found::Structure(id, archive.stored(entry)?)));
     }
     Ok(match name {
         LANGUAGE => Some(Found::Language(text(archive, entry)?)),
@@ -128,8 +111,7 @@ fn pack_file(archive: &ZipArchive, entry: &ZipEntry, path: &str, namespaces: &mu
     if !path.ends_with(JSON) {
         return Ok(None);
     }
-    let text = minified(&text(archive, entry)?);
-    Ok(Some(PackFile { namespace: namespaces.intern(namespace), path: path.to_owned().leak(), text: text.leak() }))
+    Ok(Some(PackFile { namespace: namespaces.intern(namespace), path: path.to_owned().leak(), stored: archive.stored(entry)? }))
 }
 
 fn structure_id(name: &str) -> Option<(&str, &str)> {
@@ -139,25 +121,4 @@ fn structure_id(name: &str) -> Option<(&str, &str)> {
 
 fn text(archive: &ZipArchive, entry: &ZipEntry) -> Result<String, String> {
     String::from_utf8(archive.read(entry)?).map_err(|_| format!("{} is not UTF-8", entry.name))
-}
-
-fn minified(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut quoted = false;
-    let mut escaped = false;
-    for character in text.chars() {
-        if quoted {
-            out.push(character);
-            match (escaped, character) {
-                (true, _) => escaped = false,
-                (false, '\\') => escaped = true,
-                (false, '"') => quoted = false,
-                _ => {}
-            }
-        } else if !character.is_ascii_whitespace() {
-            quoted = character == '"';
-            out.push(character);
-        }
-    }
-    out
 }

@@ -5,6 +5,8 @@ use calcite_java::PriorityQueue;
 
 pub type Pos = [i32; 3];
 
+const KEPT_SPARE: usize = 16;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ScheduledTick {
     pub kind: u32,
@@ -62,6 +64,7 @@ impl ChunkTicks {
     pub fn poll(&mut self) -> Option<ScheduledTick> {
         let tick = self.queue.poll()?;
         self.present.remove(&tick.key());
+        self.trim();
         Some(tick)
     }
 
@@ -90,6 +93,15 @@ impl ChunkTicks {
             }
             !gone
         });
+        self.trim();
+    }
+
+    fn trim(&mut self) {
+        let capacity = self.present.capacity();
+        if capacity > KEPT_SPARE && self.present.len() * 4 < capacity {
+            self.present.shrink_to(self.present.len() * 2);
+        }
+        self.queue.shrink_spare(KEPT_SPARE);
     }
 
     pub fn pack(&self, game_time: i64) -> Vec<SavedTick> {

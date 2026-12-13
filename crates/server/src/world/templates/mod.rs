@@ -11,7 +11,7 @@ use super::Level;
 use super::blocks::Pos;
 
 pub use calcite_worldgen::template::{TemplateBlock, TemplateEntity};
-pub use manager::SharedTemplates;
+pub use manager::{Loaded, SharedTemplates};
 pub use placing::TemplatePlacement;
 
 pub struct TemplateCapture<'a> {

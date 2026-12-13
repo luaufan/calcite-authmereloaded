@@ -98,8 +98,8 @@ pub fn run(config: &Config, universe: &Path, session: SessionLock, test_run: Hea
             return ExitCode::FAILURE;
         }
     };
-    let startup_packs = match resources.recv() {
-        Ok(Ok(startup_packs)) => startup_packs,
+    let packs = match resources.recv() {
+        Ok(Ok(startup_packs)) => startup_packs.packs,
         Ok(Err(failure)) => {
             log::warn_from(MAIN_THREAD, &failure);
             return ExitCode::from(SYSTEM_EXIT_FAILURE);
@@ -147,7 +147,7 @@ pub fn run(config: &Config, universe: &Path, session: SessionLock, test_run: Hea
         text_filter: None,
         gui: None,
     };
-    if start.send((received, wake, Arc::new(AtomicUsize::new(0)), startup, startup_packs)).is_err() {
+    if start.send((received, wake, Arc::new(AtomicUsize::new(0)), startup, packs)).is_err() {
         return ExitCode::FAILURE;
     }
     match ready.recv() {

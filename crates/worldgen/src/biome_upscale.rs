@@ -1,6 +1,7 @@
 use crate::biome::Biome;
 use crate::biome_manager::{fiddles, square};
-use crate::chunk::{BlockBiomes, SECTION_QUARTS};
+use crate::block_biomes::BlockBiomes;
+use crate::chunk::SECTION_QUARTS;
 
 const SIZE: i32 = 6;
 const CELLS: i32 = 5;

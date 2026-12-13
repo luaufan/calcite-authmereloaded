@@ -65,6 +65,9 @@ impl ParameterList {
                 list.possible.push(biome);
             }
         }
+        list.nodes.shrink_to_fit();
+        list.children.shrink_to_fit();
+        list.child_spaces.shrink_to_fit();
         list
     }
 

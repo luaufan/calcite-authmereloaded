@@ -214,7 +214,7 @@ fn typed<'a>(kind: &str, members: &'a Members, decoder: &LootDecoder) -> DataRes
             fields.take(json::field(members, "loot_tables", |input| named_list(input, LOOT_TABLES, decoder, |table| decoder.listed_table(table).map(|_| ())))).map(Trigger::GeneratesContainerLoot)
         }
         "player_hurt_entity" | "entity_hurt_player" => {
-            let damage = fields.take(json::optional_field(members, "damage", |input| combat::hurt(input, decoder))).map(|damage| damage.unwrap_or_else(combat::any_hurt));
+            let damage = fields.take(json::optional_field(members, "damage", |input| combat::hurt(input, decoder))).map(|damage| Box::new(damage.unwrap_or_else(combat::any_hurt)));
             if name == "entity_hurt_player" {
                 damage.map(Trigger::EntityHurtPlayer)
             } else {
@@ -293,8 +293,8 @@ fn held_item<'a>(fields: &mut Fields<'a>, members: &'a Members, decoder: &LootDe
     })
 }
 
-fn travel<'a>(fields: &mut Fields<'a>, members: &'a Members) -> Option<Travel> {
+fn travel<'a>(fields: &mut Fields<'a>, members: &'a Members) -> Option<Box<Travel>> {
     let start = fields.take(json::optional_field(members, "start_position", calcite_loot::decode::location));
     let distance = fields.take(json::optional_field(members, "distance", calcite_loot::decode::distance));
-    start.zip(distance).map(|(start, distance)| Travel { start, distance })
+    start.zip(distance).map(|(start, distance)| Box::new(Travel { start, distance }))
 }

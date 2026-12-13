@@ -24,7 +24,7 @@ pub struct PoiManager {
     storage: ChunkStorage,
     min_section: i32,
     max_section: i32,
-    sections: PosMap<SectionKey, Option<Box<PoiSection>>>,
+    sections: PosMap<SectionKey, Box<PoiSection>>,
     loaded_chunks: PosSet<(i32, i32)>,
     occupied_chunks: PosSet<(i32, i32)>,
     dirty: Vec<(i32, i32)>,
@@ -56,7 +56,7 @@ impl PoiManager {
 
     fn set_dirty(&mut self, (x, y, z): SectionKey) {
         self.villages.get_mut().changed((x, y, z));
-        if self.sections.get(&(x, y, z)).is_some_and(Option::is_some)
+        if self.sections.contains_key(&(x, y, z))
             && !self.dirty.contains(&(x, z))
         {
             self.dirty.push((x, z));
@@ -71,10 +71,8 @@ impl PoiManager {
         if self.outside(key) {
             return None;
         }
-        if !self.sections.contains_key(&key) {
-            self.unpack_chunk(key.0, key.2);
-        }
-        self.sections.get_mut(&key).and_then(Option::as_deref_mut)
+        self.unpack_chunk(key.0, key.2);
+        self.sections.get_mut(&key).map(Box::as_mut)
     }
 
     pub fn prefetch(&mut self, x: i32, z: i32) {
@@ -92,10 +90,10 @@ impl PoiManager {
         for y in self.min_section..=self.max_section {
             let section = sections.and_then(|sections| sections.compound(&y.to_string())).and_then(PoiSection::unpack).map(Box::new);
             let present = section.is_some();
-            if present {
+            if let Some(section) = section {
                 self.occupied_chunks.insert((x, z));
+                self.sections.insert((x, y, z), section);
             }
-            self.sections.insert((x, y, z), section);
             self.villages.get_mut().changed((x, y, z));
             if present && version_changed {
                 self.set_dirty((x, y, z));
@@ -105,10 +103,10 @@ impl PoiManager {
 
     fn create(&mut self, key: SectionKey) -> &mut PoiSection {
         if self.load(key).is_none() {
-            self.sections.insert(key, Some(Box::new(PoiSection::new())));
+            self.sections.insert(key, Box::new(PoiSection::new()));
             self.occupied_chunks.insert((key.0, key.2));
         }
-        self.sections.get_mut(&key).and_then(Option::as_deref_mut).expect("the section exists")
+        self.sections.get_mut(&key).map(Box::as_mut).expect("the section exists")
     }
 
     pub fn add(&mut self, pos: [i32; 3], kind: u16) -> bool {
@@ -239,7 +237,6 @@ impl PoiManager {
     fn is_village_center(&self, key: SectionKey, village: &impl Fn(u16) -> bool) -> bool {
         self.sections
             .get(&key)
-            .and_then(Option::as_ref)
             .is_some_and(|section| !section.records(village, Occupancy::IsOccupied).is_empty())
     }
 
@@ -290,7 +287,7 @@ impl PoiManager {
     fn pack_chunk(&self, x: i32, z: i32) -> Compound {
         let mut sections = Compound::new();
         for y in self.min_section..=self.max_section {
-            if let Some(Some(section)) = self.sections.get(&(x, y, z)) {
+            if let Some(section) = self.sections.get(&(x, y, z)) {
                 sections.insert(y.to_string(), Tag::Compound(section.pack()));
             }
         }

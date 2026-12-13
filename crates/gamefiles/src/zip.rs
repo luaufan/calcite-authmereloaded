@@ -2,6 +2,7 @@ use std::fs;
 use std::io::Read;
 use std::path::Path;
 
+use calcite_data::Stored;
 use flate2::read::DeflateDecoder;
 
 const ZIP_EXCEPTION: &str = "java.util.zip.ZipException";
@@ -98,6 +99,13 @@ impl ZipArchive {
     }
 
     pub fn read(&self, entry: &ZipEntry) -> Result<Vec<u8>, String> {
+        let stored = self.stored(entry)?;
+        let start = stored.offset as usize;
+        let data = &self.bytes[start..start + stored.length as usize];
+        if stored.deflated { inflate(data).map_err(|error| zip_error(&error.to_string())) } else { Ok(data.to_vec()) }
+    }
+
+    pub fn stored(&self, entry: &ZipEntry) -> Result<Stored, String> {
         let header = self.bytes.get(entry.local_header..).unwrap_or_default();
         if header.len() < LOCAL_HEADER {
             return Err(zip_error("ZipFile error reading zip file"));
@@ -105,18 +113,17 @@ impl ZipArchive {
         if int(header, 0) != LOCAL_SIGNATURE {
             return Err(zip_error("ZipFile invalid LOC header (bad signature)"));
         }
-        let start = entry.local_header + LOCAL_HEADER + usize::from(short(header, 26)) + usize::from(short(header, 28));
-        let data = self.bytes.get(start..).unwrap_or_default();
-        let data = &data[..entry.compressed.min(data.len())];
-        match entry.method {
-            DEFLATED => {
-                let mut out = Vec::new();
-                DeflateDecoder::new(data).read_to_end(&mut out).map_err(|error| zip_error(&error.to_string()))?;
-                Ok(out)
-            }
-            _ => Ok(data.to_vec()),
-        }
+        let start = (entry.local_header + LOCAL_HEADER + usize::from(short(header, 26)) + usize::from(short(header, 28))).min(self.bytes.len());
+        let length = entry.compressed.min(self.bytes.len() - start);
+        let length = u32::try_from(length).map_err(|_| zip_error("ZipFile entry too large"))?;
+        Ok(Stored { offset: start as u64, length, deflated: entry.method == DEFLATED })
     }
+}
+
+pub fn inflate(data: &[u8]) -> std::io::Result<Vec<u8>> {
+    let mut out = Vec::new();
+    DeflateDecoder::new(data).read_to_end(&mut out)?;
+    Ok(out)
 }
 
 fn zip_error(message: &str) -> String {

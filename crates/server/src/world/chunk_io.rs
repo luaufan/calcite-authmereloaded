@@ -145,7 +145,7 @@ fn work(waiting: &Receiver<Message>, levels: &[LevelFiles], (reads, entity_reads
     let mut io = Io { levels, reads, entity_reads, performance, storages: HashMap::new(), entity_storages: HashMap::new() };
     let mut pacing = Pacing::new();
     loop {
-        match pacing.next(waiting) {
+        match pacing.next(waiting, calcite_allocator::release_thread_frees) {
             Next::Closed => {
                 for message in pacing.take_all() {
                     io.handle(message);

@@ -5,7 +5,7 @@ use std::sync::{Arc, LazyLock, RwLock};
 use super::{Template, TemplateId, decode_file};
 use crate::names::{intern, name};
 
-pub type Loader = Box<dyn Fn(&str) -> Template + Send + Sync>;
+pub type Loader = Box<dyn Fn(&str) -> Arc<Template> + Send + Sync>;
 
 static LOADER: RwLock<Option<Loader>> = RwLock::new(None);
 static CACHE: LazyLock<RwLock<HashMap<TemplateId, Arc<Template>>>> = LazyLock::new(RwLock::default);
@@ -24,16 +24,17 @@ pub fn template_name(id: TemplateId) -> &'static str {
     name(id)
 }
 
-fn load(name: &str) -> Template {
+fn load(name: &str) -> Arc<Template> {
     match &*LOADER.read().expect("no thread panics while it installs the template loader") {
         Some(loader) => loader(name),
-        None => vanilla(name),
+        None => Arc::new(vanilla(name)),
     }
 }
 
 fn vanilla(name: &str) -> Template {
     calcite_data::vanilla_structure(name)
-        .and_then(|bytes| decode_file(bytes).ok())
+        .and_then(Result::ok)
+        .and_then(|bytes| decode_file(&bytes).ok())
         .map(|decoded| Template::new(decoded.size, decoded.palettes, decoded.entities))
         .unwrap_or_default()
 }
@@ -43,7 +44,7 @@ pub fn template(id: TemplateId) -> Arc<Template> {
         return Arc::clone(found);
     }
     let generation = GENERATION.load(Ordering::Acquire);
-    let loaded = Arc::new(load(name(id)));
+    let loaded = load(name(id));
     let mut cache = CACHE.write().expect("no thread panics while it holds the templates");
     if let Some(found) = cache.get(&id) {
         return Arc::clone(found);

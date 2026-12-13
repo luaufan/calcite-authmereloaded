@@ -55,7 +55,8 @@ pub fn load_vanilla() {
     for file in vanilla_pack_files().iter().filter(|file| file.path.starts_with(prefix)) {
         let path = file.path.strip_prefix(prefix).and_then(|path| path.strip_suffix(".json")).unwrap_or(file.path);
         let id = format!("{}:{path}", file.namespace);
-        let json = parse_strict(file.text).unwrap_or_else(|error| panic!("vanilla's {id} is not JSON: {}", error.cause()));
+        let text = file.text().unwrap_or_else(|error| panic!("cannot read vanilla's {id}: {error}"));
+        let json = parse_strict(&text).unwrap_or_else(|error| panic!("vanilla's {id} is not JSON: {}", error.cause()));
         match decode(&json, &decoder) {
             Ok(decoded) => entries.push((id, decoded)),
             Err(message) => panic!("vanilla's advancement {id} does not decode: {message}"),

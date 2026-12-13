@@ -178,7 +178,8 @@ pub fn load_vanilla() {
         let prefix = format!("{}/", registry_folder(registry));
         for file in vanilla_pack_files().iter().filter(|file| file.path.starts_with(&prefix)) {
             let id = vanilla_id(file, &prefix);
-            let json = parse_strict(file.text).unwrap_or_else(|error| panic!("vanilla's {id} is not JSON: {}", error.cause()));
+            let text = file.text().unwrap_or_else(|error| panic!("cannot read vanilla's {id}: {error}"));
+            let json = parse_strict(&text).unwrap_or_else(|error| panic!("vanilla's {id} is not JSON: {}", error.cause()));
             if let Err(message) = decoder.decode(registry, &id, &json, &mut data) {
                 panic!("vanilla's {registry} {id} does not decode: {message}");
             }

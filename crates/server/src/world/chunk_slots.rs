@@ -31,7 +31,7 @@ pub(super) struct ChunkSlots {
 pub(super) struct Kept<'a> {
     pub chunk: &'a Arc<Chunk>,
     pub entities: &'a mut BlockEntities,
-    pub packet: &'a mut Option<Arc<crate::messages::SharedPacket>>,
+    pub packet: &'a mut Option<std::sync::Weak<crate::messages::SharedPacket>>,
     pub unsaved: &'a mut bool,
     pub imposter: &'a mut bool,
     pub worldgen_heights: &'a mut worldgen_heights::WorldgenHeights,

@@ -32,6 +32,7 @@ const EXCEPTIONS: &str = "com.mojang.authlib.exceptions";
 const UNAUTHORIZED: u16 = 401;
 const GSON_SYNTAX: &str = "com.google.gson.JsonSyntaxException";
 const END_OF_FILE: &str = "Unexpected end of file from server";
+const BUFFER_BYTES: usize = 16 * 1024;
 const HANGUPS: [ErrorKind; 4] = [ErrorKind::UnexpectedEof, ErrorKind::ConnectionReset, ErrorKind::ConnectionAborted, ErrorKind::BrokenPipe];
 
 pub enum Failure {
@@ -126,6 +127,8 @@ pub fn agent(connect_timeout: Duration, read_timeout: Duration) -> Agent {
         .timeout_recv_response(Some(read_timeout))
         .timeout_recv_body(Some(read_timeout))
         .tls_config(tls)
+        .input_buffer_size(BUFFER_BYTES)
+        .output_buffer_size(BUFFER_BYTES)
         .build();
     Agent::with_parts(config, DefaultConnector::new(), JavaAddressChoice::default())
 }

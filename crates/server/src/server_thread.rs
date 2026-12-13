@@ -9,7 +9,7 @@ use std::thread::{self, JoinHandle};
 use tokio::sync::oneshot;
 
 use crate::crash_report::CrashReports;
-use crate::game::{Game, Shared, Startup, StartupPacks, Stop};
+use crate::game::{Game, Packs, Shared, Startup, StartupPacks, Stop};
 use crate::log;
 use crate::messages::Event;
 use crate::wake::Wake;
@@ -18,7 +18,7 @@ const SERVER_THREAD: &str = "Server thread";
 const SERVER_THREAD_STACK: usize = 16 * 1024 * 1024;
 const CRASHED: i32 = 1;
 
-pub type StartMessage = (Receiver<Event>, Wake, Arc<AtomicUsize>, Startup, StartupPacks);
+pub type StartMessage = (Receiver<Event>, Wake, Arc<AtomicUsize>, Startup, Packs);
 
 pub struct ServerThread {
     pub handle: JoinHandle<Stop>,
@@ -52,10 +52,10 @@ pub fn spawn(
                 return Stop::Clean;
             }
         };
-        let Ok((received, wake, game_open, startup, startup_packs)) = start_received.recv() else {
+        let Ok((received, wake, game_open, startup, packs)) = start_received.recv() else {
             return Stop::Clean;
         };
-        let mut game = match Game::new(received, wake, game_open, Shared::new(startup), (startup_packs.packs, resources)) {
+        let mut game = match Game::new(received, wake, game_open, Shared::new(startup), (packs, resources)) {
             Ok(game) => game,
             Err(error) => {
                 let _ = ready.send(Err(error));

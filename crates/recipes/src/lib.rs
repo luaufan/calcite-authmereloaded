@@ -67,7 +67,8 @@ pub fn load_vanilla() {
     for file in files {
         let path = file.path.trim_start_matches(prefix).trim_end_matches(".json");
         let id = format!("minecraft:{path}");
-        let json = parse_strict(file.text).unwrap_or_else(|error| panic!("vanilla's {id} is not JSON: {}", error.cause()));
+        let text = file.text().unwrap_or_else(|error| panic!("cannot read vanilla's {id}: {error}"));
+        let json = parse_strict(&text).unwrap_or_else(|error| panic!("vanilla's {id} is not JSON: {}", error.cause()));
         let recipe = decode(&json).unwrap_or_else(|exception| panic!("vanilla's recipe {id} does not decode: {}", exception.join("; ")));
         recipes.push((id, recipe));
     }

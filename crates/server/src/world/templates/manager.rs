@@ -1,4 +1,5 @@
-use std::collections::HashMap;
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -17,7 +18,27 @@ use crate::log;
 pub struct TemplateManager {
     generated: PathBuf,
     pack_files: HashMap<String, Vec<u8>>,
-    cache: HashMap<String, Option<StructureTemplate>>,
+    cache: HashMap<String, Option<Loaded>>,
+    packed: HashSet<String>,
+}
+
+pub struct Loaded {
+    pub size: [i32; 3],
+    pub author: String,
+    template: Arc<worldgen::Template>,
+    reloadable: bool,
+}
+
+impl Loaded {
+    fn new(template: StructureTemplate, reloadable: bool) -> Loaded {
+        let compact = worldgen::Template::new(template.size, template.palettes, template.entities);
+        Loaded { size: template.size, author: template.author, template: Arc::new(compact), reloadable }
+    }
+
+    pub fn structure(&self) -> StructureTemplate {
+        let (palettes, entities) = self.template.parts();
+        StructureTemplate { size: self.size, palettes, entities, author: self.author.clone() }
+    }
 }
 
 #[derive(Clone)]
@@ -29,6 +50,7 @@ impl SharedTemplates {
             generated: generated.to_owned(),
             pack_files: HashMap::new(),
             cache: HashMap::new(),
+            packed: HashSet::new(),
         })))
     }
 
@@ -42,22 +64,19 @@ impl SharedTemplates {
     }
 }
 
-fn for_worldgen(template: &StructureTemplate) -> worldgen::Template {
-    worldgen::Template::new(template.size, template.palettes.clone(), template.entities.clone())
-}
-
 impl TemplateManager {
     pub fn set_pack_files(&mut self, files: HashMap<String, Vec<u8>>) {
         self.pack_files = files;
         self.cache.clear();
+        self.packed.clear();
         worldgen::forget_all();
     }
 
-    fn worldgen_template(&mut self, id: &str) -> worldgen::Template {
-        self.get(id).map(for_worldgen).unwrap_or_default()
+    fn worldgen_template(&mut self, id: &str) -> Arc<worldgen::Template> {
+        self.get(id).map(|loaded| Arc::clone(&loaded.template)).unwrap_or_default()
     }
 
-    pub fn get(&mut self, id: &str) -> Option<&StructureTemplate> {
+    pub fn get(&mut self, id: &str) -> Option<&Loaded> {
         if !self.cache.contains_key(id) {
             let loaded = self.load(id);
             self.cache.insert(id.to_owned(), loaded);
@@ -67,13 +86,15 @@ impl TemplateManager {
 
     pub fn store(&mut self, id: &str, template: StructureTemplate) {
         worldgen::forget(id);
-        self.cache.insert(id.to_owned(), Some(template));
+        self.cache.insert(id.to_owned(), Some(Loaded::new(template, false)));
     }
 
     pub fn set_entities(&mut self, id: &str, entities: Vec<TemplateEntity>) {
         worldgen::forget(id);
-        if let Some(Some(template)) = self.cache.get_mut(id) {
+        if let Some(Some(loaded)) = self.cache.get_mut(id) {
+            let mut template = loaded.structure();
             template.entities = entities;
+            *loaded = Loaded::new(template, false);
         }
     }
 
@@ -86,8 +107,25 @@ impl TemplateManager {
         ids
     }
 
+    pub fn forget_reloadable(&mut self) {
+        let before = self.cache.len();
+        let packed = &mut self.packed;
+        self.cache.retain(|id, loaded| {
+            let reloadable = loaded.as_ref().is_some_and(|loaded| loaded.reloadable);
+            if reloadable {
+                packed.insert(id.clone());
+            }
+            !reloadable
+        });
+        if self.cache.len() < before {
+            self.cache.shrink_to_fit();
+            worldgen::forget_all();
+        }
+    }
+
     pub fn remove(&mut self, id: &str) {
         self.cache.remove(id);
+        self.packed.remove(id);
         worldgen::forget(id);
     }
 
@@ -98,7 +136,7 @@ impl TemplateManager {
         let Some(file) = structure_file(&self.generated, id) else {
             return false;
         };
-        match write_template(&file, template) {
+        match write_template(&file, &template.structure()) {
             Ok(()) => true,
             Err(error) => {
                 log::warn(&format!("Failed to save structure file {id} to {}\n{error}", file.display()));
@@ -107,8 +145,12 @@ impl TemplateManager {
         }
     }
 
-    fn load(&self, id: &str) -> Option<StructureTemplate> {
-        self.load_generated(id).or_else(|| self.load_pack(id))
+    fn load(&self, id: &str) -> Option<Loaded> {
+        let generated = if self.packed.contains(id) { None } else { self.load_generated(id) };
+        match generated {
+            Some(template) => Some(Loaded::new(template, false)),
+            None => self.load_pack(id).map(|template| Loaded::new(template, true)),
+        }
     }
 
     fn load_generated(&self, id: &str) -> Option<StructureTemplate> {
@@ -123,8 +165,18 @@ impl TemplateManager {
     }
 
     fn load_pack(&self, id: &str) -> Option<StructureTemplate> {
-        let bytes = self.pack_files.get(id).map(Vec::as_slice).or_else(|| calcite_data::vanilla_structure(id))?;
-        match decode_file(bytes) {
+        let bytes = match self.pack_files.get(id) {
+            Some(bytes) => Cow::Borrowed(bytes.as_slice()),
+            None => match calcite_data::vanilla_structure(id)? {
+                Ok(bytes) => Cow::Owned(bytes),
+                Err(error) => {
+                    log::error(&format!("Couldn't load structure {id}
+{error}"));
+                    return None;
+                }
+            },
+        };
+        match decode_file(&bytes) {
             Ok(decoded) => Some(nbt::load(decoded)),
             Err(error) => {
                 log::error(&format!("Couldn't load structure {id}\n{error}"));

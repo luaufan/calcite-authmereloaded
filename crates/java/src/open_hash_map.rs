@@ -100,7 +100,7 @@ impl<K: JavaHash, V> OpenHashMap<K, V> {
     pub fn with_expected(expected: usize, load_factor: f32) -> Self {
         let n = array_size(expected, load_factor);
         OpenHashMap {
-            slots: empty(n),
+            slots: Vec::new(),
             size: 0,
             min_n: n,
             max_fill: max_fill(n, load_factor),
@@ -113,6 +113,7 @@ impl<K: JavaHash, V> OpenHashMap<K, V> {
     }
 
     pub fn try_capacity(&mut self, capacity: usize) {
+        self.table();
         let needed = ((capacity as f32 / self.load_factor).ceil() as usize).next_power_of_two().max(MIN_TABLE);
         if needed > self.n() {
             self.rehash(needed, usize::MAX);
@@ -162,6 +163,7 @@ impl<K: JavaHash, V> OpenHashMap<K, V> {
     where
         K: Borrow<str>,
     {
+        self.table();
         let pos = match self.find_in_slot(key, mix(hash)) {
             Ok(pos) => pos,
             Err(pos) => {
@@ -189,6 +191,7 @@ impl<K: JavaHash, V> OpenHashMap<K, V> {
     }
 
     pub fn insert(&mut self, key: K, value: V) -> Option<V> {
+        self.table();
         match self.find(&key) {
             Ok(pos) => self.slots[pos].as_mut().map(|(_, old, _)| mem::replace(old, value)),
             Err(pos) => {
@@ -201,6 +204,7 @@ impl<K: JavaHash, V> OpenHashMap<K, V> {
     }
 
     pub fn get_or_insert_with(&mut self, key: K, create: impl FnOnce() -> V) -> &mut V {
+        self.table();
         let pos = match self.find(&key) {
             Ok(pos) => pos,
             Err(pos) => {
@@ -216,6 +220,7 @@ impl<K: JavaHash, V> OpenHashMap<K, V> {
     where
         K: Borrow<Q>,
     {
+        self.table();
         let pos = match self.find(key) {
             Ok(pos) => pos,
             Err(pos) => {
@@ -246,7 +251,7 @@ impl<K: JavaHash, V> OpenHashMap<K, V> {
     }
 
     pub fn stream(&self) -> impl Iterator<Item = (&K, &V)> {
-        let (table, null) = self.slots.split_at(self.n());
+        let (table, null) = self.slots.split_at(self.slots.len().saturating_sub(1));
         null.iter().chain(table).flatten().map(|(key, value, _)| (key, value))
     }
 
@@ -270,6 +275,9 @@ impl<K: JavaHash, V> OpenHashMap<K, V> {
     where
         K: Clone,
     {
+        if self.slots.is_empty() {
+            return;
+        }
         let n = self.n();
         let mut null_pending = self.slots[n].is_some();
         let mut pos = n as isize;
@@ -306,6 +314,12 @@ impl<K: JavaHash, V> OpenHashMap<K, V> {
         }
     }
 
+    fn table(&mut self) {
+        if self.slots.is_empty() {
+            self.slots = empty(self.min_n);
+        }
+    }
+
     fn n(&self) -> usize {
         self.slots.len() - 1
     }
@@ -325,6 +339,9 @@ impl<K: JavaHash, V> OpenHashMap<K, V> {
     where
         K: Borrow<Q>,
     {
+        if self.slots.is_empty() {
+            return Err(0);
+        }
         if key.is_null_key() {
             let n = self.n();
             return if self.slots[n].is_some() { Ok(n) } else { Err(n) };
@@ -336,6 +353,9 @@ impl<K: JavaHash, V> OpenHashMap<K, V> {
     where
         K: Borrow<Q>,
     {
+        if self.slots.is_empty() {
+            return Err(0);
+        }
         let mask = self.mask();
         let mut pos = slot as usize & mask;
         loop {

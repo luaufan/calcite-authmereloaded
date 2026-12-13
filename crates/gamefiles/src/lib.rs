@@ -1,4 +1,5 @@
 mod fetch;
+mod jar;
 mod read;
 mod translations;
 pub mod zip;

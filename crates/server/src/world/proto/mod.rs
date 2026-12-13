@@ -26,6 +26,7 @@ pub struct Proto {
     present: Vec<Heightmap>,
     worldgen: [Vec<u64>; 2],
     post_processing: Option<Tag>,
+    generated: Option<Box<draft::Generated>>,
     entities: Vec<Compound>,
 }
 
@@ -42,6 +43,7 @@ impl Proto {
             present: Vec::new(),
             worldgen,
             post_processing: None,
+            generated: None,
             entities: Vec::new(),
         }
     }
@@ -57,6 +59,7 @@ impl Proto {
             present: Heightmap::after(ChunkStatus::Full).to_vec(),
             worldgen,
             post_processing: None,
+            generated: None,
             entities: Vec::new(),
         }
     }
@@ -143,9 +146,6 @@ impl Proto {
             .map(|kind| (kind, self.heightmap(kind)))
     }
 
-    pub fn post_processing(&self) -> Option<&Tag> {
-        self.post_processing.as_ref()
-    }
 
     pub fn entities(&self) -> &[Compound] {
         &self.entities
@@ -186,6 +186,12 @@ impl Proto {
     }
 
     pub fn into_full(mut self) -> Chunk {
+        if let Some(generated) = self.generated.take() {
+            let [block_ticks, fluid_ticks, post_processing] = draft::saved_tags(&generated);
+            self.chunk.kept.block_ticks = Some(block_ticks);
+            self.chunk.kept.fluid_ticks = Some(fluid_ticks);
+            self.post_processing = Some(post_processing);
+        }
         self.chunk.kept.post_processing = self.post_processing.take();
         for &kind in Heightmap::after(ChunkStatus::Full) {
             if !self.present.contains(&kind) {

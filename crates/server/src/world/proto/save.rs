@@ -16,10 +16,14 @@ pub fn serialize_proto(proto: &Proto, structures: Compound, dimension: &Dimensio
             .collect(),
         _ => Vec::new(),
     };
+    let [block_ticks, fluid_ticks, post_processing] = match proto.generated.as_deref() {
+        Some(generated) => super::draft::saved_tags(generated).map(Some),
+        None => [proto.chunk.kept.block_ticks.clone(), proto.chunk.kept.fluid_ticks.clone(), proto.post_processing.clone()],
+    };
     let parts = SavedParts {
         block_entities: pending_save_order(&proto.chunk.block_entities),
-        block_ticks: ticks(&proto.chunk.kept.block_ticks),
-        fluid_ticks: ticks(&proto.chunk.kept.fluid_ticks),
+        block_ticks: ticks(&block_ticks),
+        fluid_ticks: ticks(&fluid_ticks),
         structures,
         worldgen_heightmaps: Default::default(),
         noise_biomes: proto.noise_biomes().map(<[_]>::to_vec),
@@ -36,8 +40,8 @@ pub fn serialize_proto(proto: &Proto, structures: Compound, dimension: &Dimensio
     }
     let entities = proto.entities().iter().cloned().map(Tag::Compound).collect();
     tag.insert("entities".to_owned(), Tag::List(entities));
-    if let Some(post_processing) = proto.post_processing() {
-        tag.insert("PostProcessing".to_owned(), post_processing.clone());
+    if let Some(post_processing) = post_processing {
+        tag.insert("PostProcessing".to_owned(), post_processing);
     }
     tag.into_java_order()
 }

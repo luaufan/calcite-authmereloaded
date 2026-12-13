@@ -2,6 +2,8 @@ use std::collections::VecDeque;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
+const IDLE: Duration = Duration::from_secs(10);
+
 pub enum Next<M> {
     Received(M),
     Deferred(M),
@@ -18,7 +20,7 @@ impl<M> Pacing<M> {
         Pacing { deferred: VecDeque::new(), rest_until: Instant::now() }
     }
 
-    pub fn next(&mut self, waiting: &Receiver<M>) -> Next<M> {
+    pub fn next(&mut self, waiting: &Receiver<M>, mut idle: impl FnMut()) -> Next<M> {
         loop {
             let now = Instant::now();
             if now >= self.rest_until
@@ -27,7 +29,13 @@ impl<M> Pacing<M> {
                 return Next::Deferred(deferred);
             }
             let received = if self.deferred.is_empty() {
-                waiting.recv().map_err(|_| RecvTimeoutError::Disconnected)
+                match waiting.recv_timeout(IDLE) {
+                    Err(RecvTimeoutError::Timeout) => {
+                        idle();
+                        continue;
+                    }
+                    received => received,
+                }
             } else {
                 waiting.recv_timeout(self.rest_until.saturating_duration_since(now))
             };

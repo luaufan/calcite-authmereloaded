@@ -5,6 +5,8 @@ mod mob_types;
 mod swim;
 mod walk;
 
+use std::cell::RefCell;
+
 use calcite_data::BlockState;
 
 use crate::blocks::BlockPathTypes;
@@ -18,6 +20,19 @@ use crate::pos::{as_long, floor};
 use crate::table::FlatTable;
 use crate::tuning::tuning;
 use crate::world::{Aabb, PathWorld};
+
+const SPARE_TABLES: usize = 2;
+
+#[derive(Default)]
+struct Tables {
+    nodes: Nodes,
+    mob_types: FlatTable<i64, PathType>,
+    collisions: FlatTable<[u64; 6], bool>,
+}
+
+thread_local! {
+    static SPARE: RefCell<Vec<Tables>> = const { RefCell::new(Vec::new()) };
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EvaluatorKind {
@@ -95,9 +110,10 @@ impl NodeEvaluator {
     }
 
     pub(crate) fn prepare(&mut self, mob: &mut impl PathfinderMob) {
-        self.nodes.clear();
-        self.mob_types.clear();
-        self.collisions.clear();
+        let tables = SPARE.with(|spare| spare.borrow_mut().pop()).unwrap_or_default();
+        self.nodes = tables.nodes;
+        self.mob_types = tables.mob_types;
+        self.collisions = tables.collisions;
         match self.kind {
             EvaluatorKind::Walk | EvaluatorKind::CreakingHome => mob.on_pathfinding_start(),
             EvaluatorKind::Fly => {
@@ -131,8 +147,20 @@ impl NodeEvaluator {
             }
             EvaluatorKind::Swim { .. } => {}
         }
-        self.mob_types.clear();
-        self.collisions.clear();
+        let mut tables = Tables {
+            nodes: std::mem::take(&mut self.nodes),
+            mob_types: std::mem::take(&mut self.mob_types),
+            collisions: std::mem::take(&mut self.collisions),
+        };
+        tables.nodes.clear();
+        tables.mob_types.clear();
+        tables.collisions.clear();
+        SPARE.with(|spare| {
+            let mut spare = spare.borrow_mut();
+            if spare.len() < SPARE_TABLES {
+                spare.push(tables);
+            }
+        });
     }
 
     pub fn path_type_of_mob<W: PathWorld>(

@@ -216,7 +216,7 @@ enum Slot {
     Loaded {
         chunk: Arc<Chunk>,
         entities: BlockEntities,
-        packet: Option<Arc<crate::messages::SharedPacket>>,
+        packet: Option<std::sync::Weak<crate::messages::SharedPacket>>,
         unsaved: bool,
         imposter: bool,
         worldgen_heights: worldgen_heights::WorldgenHeights,
@@ -585,8 +585,9 @@ impl World {
             packet: Some(packet),
             ..
         }) = self.levels[level].chunks.get(&(x, z))
+            && let Some(alive) = packet.upgrade()
         {
-            return Some(Arc::clone(packet));
+            return Some(alive);
         }
         let level_ref = &self.levels[level];
         let Some(Slot::Loaded { entities, .. }) = level_ref.chunks.get(&(x, z)) else {
@@ -599,7 +600,7 @@ impl World {
             }
         }));
         if let Some(crate::world::chunk_slots::Kept { packet, .. }) = self.levels[level].chunks.kept_mut(&(x, z)) {
-            *packet = Some(Arc::clone(&encoded));
+            *packet = Some(Arc::downgrade(&encoded));
         }
         Some(encoded)
     }

@@ -23,6 +23,7 @@ use login::LoginState;
 
 
 const RATE_PERIOD: std::time::Duration = std::time::Duration::from_secs(1);
+const KEPT_CAPACITY: usize = 16 * 1024;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Flow {
@@ -174,6 +175,8 @@ impl Connection<'_> {
                     return internal_exception(crate::log::connection_reset());
                 }
                 self.out.clear();
+                self.out.shrink_to(KEPT_CAPACITY);
+                self.scratch.shrink_to(KEPT_CAPACITY);
             }
             if flow == Flow::Close {
                 return self.closed_by.take().unwrap_or_else(closed_by_client);
@@ -215,6 +218,7 @@ impl Connection<'_> {
             }
         }
         buffer.drain(..consumed);
+        buffer.shrink_to(KEPT_CAPACITY);
         flow
     }
 
@@ -335,13 +339,14 @@ impl Connection<'_> {
         if length < threshold || length > MAX_UNCOMPRESSED {
             return self.try_send(packet.bytes());
         }
+        let scratch = &mut self.scratch;
         let encoded = packet.encoded(threshold, |bytes| {
-            let mut body = Vec::with_capacity(bytes.len() / 2 + 16);
+            scratch.clear();
             compression
                 .compressor
-                .encode(bytes, threshold, &mut body)
+                .encode(bytes, threshold, scratch)
                 .expect("the length was checked against the limit");
-            body
+            scratch.as_slice().into()
         });
         match encoded {
             Some(body) => self.push(body),

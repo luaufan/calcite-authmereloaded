@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 use calcite_data::{Block, BlockState};
 use calcite_nbt::{Compound, Tag};
 
 use crate::biome::{Biome, biome};
 use crate::biome_manager::BiomeMask;
+use crate::block_biomes::BlockBiomes;
 use crate::block_entity::BlockEntity;
 use crate::blending::OldArea;
 use crate::retrogen::Retrogen;
@@ -179,72 +180,6 @@ impl Blocks {
 }
 
 #[derive(Clone)]
-pub struct BlockBiomes {
-    palette: Vec<Biome>,
-    bits: u8,
-    biomes: Option<Arc<[Biome; SECTION_BLOCKS]>>,
-}
-
-impl BlockBiomes {
-    pub fn uniform(biome: Biome) -> BlockBiomes {
-        BlockBiomes { palette: vec![biome], bits: 0, biomes: None }
-    }
-
-    pub fn sized(initial: Biome, bits: u8) -> BlockBiomes {
-        BlockBiomes { palette: vec![initial], bits, biomes: (bits > 0).then(|| Arc::new([initial; SECTION_BLOCKS])) }
-    }
-
-    pub fn loaded(palette: Vec<Biome>, bits: u8, biome: impl Fn(usize) -> Biome) -> BlockBiomes {
-        BlockBiomes { palette, bits, biomes: (bits > 0).then(|| Arc::new(std::array::from_fn(biome))) }
-    }
-
-    pub fn palette(&self) -> &[Biome] {
-        &self.palette
-    }
-
-    pub fn bits(&self) -> u8 {
-        self.bits
-    }
-
-    pub fn at(&self, index: usize) -> Biome {
-        self.biomes.as_ref().map_or(self.palette[0], |biomes| biomes[index])
-    }
-
-    pub fn get(&self, x: i32, y: i32, z: i32) -> Biome {
-        self.at(block_index(x, y, z))
-    }
-
-    fn register(&mut self, biome: Biome) {
-        if !self.palette.contains(&biome) {
-            assert!(self.palette.len() < 1 << self.bits, "a sized biome section holds every biome it is given");
-            self.palette.push(biome);
-        }
-    }
-
-    pub(crate) fn set(&mut self, x: i32, y: i32, z: i32, biome: Biome) {
-        self.register(biome);
-        if let Some(biomes) = &mut self.biomes {
-            Arc::make_mut(biomes)[block_index(x, y, z)] = biome;
-        }
-    }
-
-    pub(crate) fn fill(&mut self, from: [i32; 3], to: [i32; 3], biome: Biome) {
-        self.register(biome);
-        let Some(biomes) = &mut self.biomes else {
-            return;
-        };
-        let biomes = Arc::make_mut(biomes);
-        for z in from[2]..=to[2] {
-            for y in from[1]..=to[1] {
-                for x in from[0]..=to[0] {
-                    biomes[block_index(x, y, z)] = biome;
-                }
-            }
-        }
-    }
-}
-
-#[derive(Clone)]
 pub struct ChunkBiomeView {
     min_y: i32,
     sections: Vec<BlockBiomes>,
@@ -361,7 +296,7 @@ impl ChunkBiomes {
     }
 }
 
-fn block_index(x: i32, y: i32, z: i32) -> usize {
+pub(crate) fn block_index(x: i32, y: i32, z: i32) -> usize {
     (((y & 15) << 8) | ((z & 15) << 4) | (x & 15)) as usize
 }
 

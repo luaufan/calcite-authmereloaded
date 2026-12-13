@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use crate::compile::{Compiler, Function};
 use crate::context::{BufferPool, SamplerContext};
@@ -7,7 +8,7 @@ use crate::definition::SettingsDef;
 use crate::material::MaterialSystem;
 use crate::mth::{chunk_key, floor_f32};
 use crate::providers::Generation;
-use crate::sampler::{NodeId, Program, SharedCorners};
+use crate::sampler::{CornerColumns, NodeId, Program, SharedCorners};
 use crate::seeding::{Positional, Seeding};
 use crate::sampler::YGate;
 use crate::volume::Volume;
@@ -30,6 +31,13 @@ pub struct RandomState {
     buffer_pools: Mutex<Vec<BufferPool>>,
     corners: SharedCorners,
     column_levels: Mutex<HashMap<(NodeId, i64), i32>>,
+    usage: Mutex<Usage>,
+}
+
+#[derive(Default)]
+struct Usage {
+    contexts: usize,
+    idle_since: Option<Instant>,
 }
 
 const AQUIFER_RANDOM: &str = "minecraft:aquifer";
@@ -37,6 +45,7 @@ const CHUNK_SURFACE_LEVEL: usize = 6;
 const FINAL_DENSITY: usize = 7;
 const MAX_BUFFER_POOLS: usize = 16;
 const KEPT_COLUMN_LEVELS: usize = 1 << 16;
+const IDLE_TRIM: Duration = Duration::from_secs(30);
 
 impl RandomState {
     pub fn new(seed: i64, settings: &SettingsDef) -> RandomState {
@@ -68,10 +77,15 @@ impl RandomState {
             buffer_pools: Mutex::new(Vec::new()),
             corners: SharedCorners::default(),
             column_levels: Mutex::new(HashMap::new()),
+            usage: Mutex::new(Usage::default()),
         }
     }
 
     pub fn cached_context<'c>(&self) -> SamplerContext<'c> {
+        let mut usage = self.usage();
+        usage.contexts += 1;
+        usage.idle_since = None;
+        drop(usage);
         let pool = self.buffer_pools.lock().expect("no thread panics holding the pools").pop();
         let mut ctx = SamplerContext::cached_in(pool.unwrap_or_default());
         ctx.share_corners(SharedCorners::clone(&self.corners));
@@ -84,6 +98,28 @@ impl RandomState {
         if pools.len() < MAX_BUFFER_POOLS {
             pools.push(pool);
         }
+        drop(pools);
+        let mut usage = self.usage();
+        usage.contexts -= 1;
+        if usage.contexts == 0 {
+            usage.idle_since = Some(Instant::now());
+        }
+    }
+
+    pub fn trim_if_idle(&self) -> bool {
+        let mut usage = self.usage();
+        if usage.idle_since.is_none_or(|since| since.elapsed() < IDLE_TRIM) {
+            return false;
+        }
+        usage.idle_since = None;
+        *self.buffer_pools.lock().expect("no thread panics holding the pools") = Vec::new();
+        *self.corners.lock().expect("no thread panics holding the corners") = CornerColumns::default();
+        *self.kept_levels() = HashMap::new();
+        true
+    }
+
+    fn usage(&self) -> std::sync::MutexGuard<'_, Usage> {
+        self.usage.lock().expect("no thread panics holding the generation usage")
     }
 
     pub fn seed(&self) -> i64 {

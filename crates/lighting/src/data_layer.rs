@@ -29,11 +29,23 @@ impl DataLayer {
     }
 
     pub fn shared(&self) -> Arc<[u8; LAYER_BYTES]> {
-        static FILLED: LazyLock<[Arc<[u8; LAYER_BYTES]>; 16]> =
-            LazyLock::new(|| std::array::from_fn(|value| Arc::new([(value as u8) * 17; LAYER_BYTES])));
         match &self.data {
             Some(data) => Arc::clone(data),
-            None => Arc::clone(&FILLED[usize::from(self.default & 15)]),
+            None => Arc::clone(filled_array(self.default)),
+        }
+    }
+
+    pub(crate) fn share_uniform(&mut self) {
+        let Some(data) = &self.data else {
+            return;
+        };
+        let first = data[0];
+        if first >> 4 != first & 15 {
+            return;
+        }
+        let filled = filled_array(first);
+        if !Arc::ptr_eq(data, filled) && **data == **filled {
+            self.data = Some(Arc::clone(filled));
         }
     }
 
@@ -106,6 +118,12 @@ impl DataLayer {
         }
         DataLayer::from_bytes(bytes)
     }
+}
+
+fn filled_array(value: u8) -> &'static Arc<[u8; LAYER_BYTES]> {
+    static FILLED: LazyLock<[Arc<[u8; LAYER_BYTES]>; 16]> =
+        LazyLock::new(|| std::array::from_fn(|value| Arc::new([(value as u8) * 17; LAYER_BYTES])));
+    &FILLED[usize::from(value & 15)]
 }
 
 fn write_nibble(data: &mut [u8; LAYER_BYTES], index: usize, value: u8) {

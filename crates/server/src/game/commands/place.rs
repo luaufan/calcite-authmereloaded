@@ -17,7 +17,7 @@ use crate::world::structure_commands::JigsawRequest;
 use calcite_structures::definition::{pool_names, structure_index};
 use calcite_worldgen::names::{find, intern};
 use crate::world::structure_block::template_random;
-use crate::world::templates::TemplatePlacement;
+use crate::world::templates::{Loaded, TemplatePlacement};
 
 const STRICT_FLAGS: u32 = 816;
 const ILLEGAL_ARGUMENT: &str = "java.lang.IllegalArgumentException";
@@ -173,7 +173,7 @@ fn place_template(game: &mut Game, context: &Ctx, options: Options) -> Result<i3
     let id = identifier(context, "template").to_owned();
     let pos = position(game, context, options.given)?;
     let level = context.source.level;
-    let template = game.shared.world.templates.lock().get(&id).cloned();
+    let template = game.shared.world.templates.lock().get(&id).map(Loaded::structure);
     let Some(template) = template else {
         return Err(failure("commands.place.template.invalid", vec![Tag::String(id)]));
     };
