@@ -16,18 +16,27 @@ const SOURCE_HALF: f64 = 0.5;
 
 impl Game {
     pub(super) fn hopper_cart_consume(&mut self, level: usize, id: i32) {
-        let Some((position, area)) = self.entities[level]
-            .get(id)
-            .filter(|entity| !entity.removed && minecart::state(entity).is_some_and(|cart| cart.kind == CartKind::Hopper && cart.enabled))
-            .map(|entity| (entity.body.position, entity.bounding_box()))
-        else {
+        let Some((position, area, stops, enabled)) = self.entities[level].get_mut(id).filter(|entity| !entity.removed).and_then(|entity| {
+            let (position, area) = (entity.body.position, entity.bounding_box());
+            let cart = minecart::state_mut(entity).filter(|cart| cart.kind == CartKind::Hopper)?;
+            Some((position, area, std::mem::take(&mut cart.step_stops), cart.enabled))
+        }) else {
             return;
         };
-        let [x, y, z] = position;
+        let at_stops = stops.into_iter().map(|stop| (stop, area.moved([0, 1, 2].map(|axis| stop[axis] - position[axis]))));
+        for (stop, stop_area) in at_stops.chain(enabled.then_some((position, area))) {
+            if self.hopper_cart_take(level, id, stop, &stop_area) {
+                return;
+            }
+        }
+    }
+
+    fn hopper_cart_take(&mut self, level: usize, id: i32, [x, y, z]: [f64; 3], area: &Aabb) -> bool {
         let level_position = [x, y + LEVEL_RISE, z];
         let lent = self.lend_containers(level, self.cart_neighbours(level, id, level_position));
-        self.hopper_cart_suck(level, id, level_position, &area);
+        let taken = self.hopper_cart_suck(level, id, level_position, area);
         self.return_container_entities(level, lent);
+        taken
     }
 
     fn cart_neighbours(&self, level: usize, id: i32, [x, y, z]: [f64; 3]) -> Vec<i32> {

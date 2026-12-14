@@ -151,6 +151,11 @@ impl Game {
             let game_time = self.shared.world.levels[level].game_time();
             let seat = self.entities[level].get(id).map(|entity| entity.body.position);
             self.entities[level].position_rider(vehicle, id, game_time);
+            if let Some(rider) = self.entities[level].get_mut(id)
+                && matches!(rider.behavior, Behavior::Mob(_))
+            {
+                rider.body.reset_fall();
+            }
             if self.entities[level].get(id).map(|entity| entity.body.position) != seat {
                 self.update_entity_waypoint(level, id);
             }
@@ -411,7 +416,7 @@ fn tick_entity(
         return Ticked { discarded, effects: Vec::new(), item_rest: None, paused: None };
     }
     let mut portaled = Vec::new();
-    if portals_at_base_tick(&entity.behavior) && !flying::portals_after_move(entity) {
+    if portals_at_base_tick(&entity.behavior) && !flying::portals_after_move(entity) && !lodged_last_tick(&entity.behavior) {
         entity.handle_portal(world, level, &mut portaled);
         if matches!(entity.behavior, Behavior::Item(_)) && portaled.iter().any(Effect::portaled_within) {
             item::merge_with_neighbours(entity, store, &mut discarded);
@@ -447,11 +452,14 @@ fn tick_entity(
         Behavior::Projectile(_) => {
             let flight = flying::fly(entity, store, (world, level), marks);
             effects = flight.effects;
-            if flying::portals_after_move(entity) {
+            if flying::portals_after_move(entity) || flight.bullet.is_some() && crate::game::portal_process::inside_this_tick(&entity.portal) {
                 entity.handle_portal(world, level, &mut effects);
             }
             if let Some(landing) = flight.landing.filter(|_| !entity.removed) {
                 effects.extend(flying::land(entity, store, (world, level), marks, landing));
+            }
+            if let Some(hit) = flight.bullet.filter(|_| !entity.removed) {
+                effects.extend(flying::bullet_land(entity, store, (world, level), marks, hit));
             }
         }
         Behavior::Cloud(_) => {
@@ -599,6 +607,10 @@ struct Around<'a> {
     board: &'a Scoreboard,
     rider: Option<[f64; 3]>,
     experimental_carts: bool,
+}
+
+fn lodged_last_tick(behavior: &Behavior) -> bool {
+    matches!(behavior, Behavior::Arrow(arrow) if arrow.in_ground_time > 0)
 }
 
 fn portals_at_base_tick(behavior: &Behavior) -> bool {

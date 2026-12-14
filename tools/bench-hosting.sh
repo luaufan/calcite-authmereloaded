@@ -15,8 +15,8 @@ swarms=()
 
 tick_summary() {
   awk '
-    /Average time per tick/ { match($0, /tick: [0-9.]+/); value = substr($0, RSTART + 6, RLENGTH - 6); sum += value; count++; if (value > worst) worst = value }
-    /Percentiles/ { match($0, /P99: [0-9.]+/); value = substr($0, RSTART + 5, RLENGTH - 5); if (value > p99) p99 = value }
+    /Average time per tick/ { match($0, /tick: [0-9.]+/); value = substr($0, RSTART + 6, RLENGTH - 6) + 0; sum += value; count++; if (value > worst) worst = value }
+    /Percentiles/ { match($0, /P99: [0-9.]+/); value = substr($0, RSTART + 5, RLENGTH - 5) + 0; if (value > p99) p99 = value }
     /Test passed. Count: / { match($0, /Count: [0-9]+/); mobs = substr($0, RSTART + 7, RLENGTH - 7) }
     END { if (count) printf "average tick %.1f ms (worst sample %.1f), worst P99 %.1f ms, %s mobs at the end\n", sum / count, worst, p99, mobs; else print "no tick query answered" }
   ' "$1"
@@ -66,12 +66,12 @@ for index in "${!sizes[@]}"; do
   bots_after=$((bots_after + $(cpu_ticks "${swarms[index]}")))
   used=$(( $(cpu_ticks "${servers[index]}") - before[index] ))
   resources "${servers[index]}" "$used" "$seconds" > "$base/$index/resources"
-  total_rss=$((total_rss + $(awk '/VmRSS/ { print $2 }' "/proc/${servers[index]}/status")))
+  total_rss=$((total_rss + $(memory_kb "${servers[index]}" VmRSS)))
 done
 total_settled=0
 for index in "${!sizes[@]}"; do
   settled_memory "$side" "${servers[index]}" > "$base/$index/settled"
-  total_settled=$((total_settled + $(awk '/VmRSS/ { print $2 }' "/proc/${servers[index]}/status")))
+  total_settled=$((total_settled + $(memory_kb "${servers[index]}" VmRSS)))
 done
 for index in "${!sizes[@]}"; do
   wait "${swarms[index]}" || true

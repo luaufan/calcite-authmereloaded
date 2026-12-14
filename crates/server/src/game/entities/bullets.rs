@@ -8,7 +8,7 @@ use super::entity::{Behavior, Entity};
 use super::flying::{LevelAirspace, PlayerMark, Strike, alive};
 use super::members::Member;
 use super::projectile::bullet::{self, Aim};
-use super::projectile::{self, Airspace, Party, normalize, redirectable};
+use super::projectile::{self, Airspace, Hit, Party, normalize, redirectable};
 use super::tick::Effect;
 use super::{Entities, create_entity, game_event_on, mob, projectile_land};
 use crate::game::Game;
@@ -47,10 +47,21 @@ fn destroy(entity: &Entity, effects: &mut Vec<Effect>) {
     effects.push(game_event_on(entity, GameEvent::named(ENTITY_DAMAGE), entity.body.position, None));
 }
 
-pub fn tick(entity: &mut Entity, airspace: &LevelAirspace, (owner, party): (Option<u128>, Option<&Party<Member>>), store: &Entities, players: &[PlayerMark]) -> Vec<Effect> {
+fn aim(entity: &Entity, store: &Entities, players: &[PlayerMark]) -> Option<Aim> {
+    bullet::bullet_of(entity).and_then(|bullet| bullet.target).and_then(|target| aim_at(store, players, target))
+}
+
+pub fn fly(entity: &mut Entity, airspace: &LevelAirspace, (owner, party): (Option<u128>, Option<&Party<Member>>), store: &Entities, players: &[PlayerMark]) -> (Vec<Effect>, Hit<Member>) {
     let mut effects = Vec::new();
-    let aim = bullet::bullet_of(entity).and_then(|bullet| bullet.target).and_then(|target| aim_at(store, players, target));
-    let Some(hit) = bullet::tick(entity, airspace, (owner, party), aim.as_ref(), &mut effects) else {
+    let aim = aim(entity, store, players);
+    let hit = bullet::fly(entity, airspace, (owner, party), aim.as_ref(), &mut effects);
+    (effects, hit)
+}
+
+pub fn land(entity: &mut Entity, airspace: &LevelAirspace, owner: Option<u128>, (store, players): (&Entities, &[PlayerMark]), hit: Hit<Member>) -> Vec<Effect> {
+    let mut effects = Vec::new();
+    let aim = aim(entity, store, players);
+    let Some(hit) = bullet::finish(entity, airspace, hit, aim.as_ref(), &mut effects) else {
         return effects;
     };
     let [dx, _, dz] = entity.body.delta;
@@ -61,7 +72,7 @@ pub fn tick(entity: &mut Entity, airspace: &LevelAirspace, (owner, party): (Opti
             {
                 effects.push(Effect::MomentumDeflect(target, owner, normalize(entity.last_known_speed)));
             }
-            let strike = Strike { target: struck.entity.target, damage_type: MOB_PROJECTILE.get(), amount: DAMAGE, owner, motion: [dx, dz], burn_ticks: None, weapon: None };
+            let strike = Strike { target: struck.entity.target, damage_type: MOB_PROJECTILE.get(), amount: DAMAGE, owner, motion: [dx, dz], burn_ticks: None, weapon: None, from: None };
             effects.push(Effect::BulletStrike(Box::new(strike)));
         }
         HitResult::Block(block) => {

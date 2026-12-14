@@ -12,7 +12,7 @@ use super::sections::block_of;
 use crate::game::Game;
 use crate::game::component::{self, Component, Decoding};
 use crate::game::play::body::Place;
-use crate::physics::{Fluids, horizontal_squared, length_squared, no_collision};
+use crate::physics::{horizontal_squared, length_squared, no_collision_at};
 use crate::world::{Level, World};
 
 pub const ITEM: u8 = 8;
@@ -153,7 +153,7 @@ pub fn tick_motion(entity: &mut Entity, world: &World, level: usize, effects: &m
     }
     let size = entity.size();
     let area = entity.body.area(size).deflate(OVERLAP_MARGIN);
-    entity.no_physics = !no_collision(world, level, area, Fluids::Pass);
+    entity.no_physics = !no_collision_at(world, level, (area, entity.body.position), &entity.collision_context(), &entity.body.colliders);
     if entity.no_physics {
         let area = entity.body.area(size);
         let [x, _, z] = entity.body.position;

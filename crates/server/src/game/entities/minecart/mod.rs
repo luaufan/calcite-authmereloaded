@@ -80,6 +80,7 @@ pub struct MinecartState {
     pub last_activated: i32,
     pub lerp_steps: Vec<MinecartStep>,
     pub teleported: bool,
+    pub step_stops: Vec<[f64; 3]>,
 }
 
 impl MinecartState {
@@ -91,7 +92,7 @@ impl MinecartState {
         };
         let command = (kind == CartKind::Command).then(Box::default);
         let spawner = (kind == CartKind::Spawner).then(Box::default);
-        MinecartState { kind, on_rails: false, flipped: false, cargo, fuel: 0, push: [0.0; 3], fuse: Fuse::new(), enabled: true, spawner, command, last_activated: 0, lerp_steps: Vec::new(), teleported: false }
+        MinecartState { kind, on_rails: false, flipped: false, cargo, fuel: 0, push: [0.0; 3], fuse: Fuse::new(), enabled: true, spawner, command, last_activated: 0, lerp_steps: Vec::new(), teleported: false, step_stops: Vec::new() }
     }
 
     pub fn rideable(&self) -> bool {

@@ -12,7 +12,7 @@ use calcite_random::RandomSource;
 use super::flight::{self, Airspace, Candidate, Party};
 use super::throws::rocket;
 use super::{ProjectileState, collision_context, state};
-use crate::game::entities::{Entity, Member};
+use crate::game::entities::{Entity, Member, projectile_land, shot};
 use crate::game::entities::data::SynchedData;
 use crate::game::entities::item::encoded;
 use crate::game::entities::tick::Effect;
@@ -172,6 +172,10 @@ pub fn tick<A: Airspace<Target = Member>>(
 ) {
     let area = entity.bounding_box();
     let delta = entity.body.delta;
+    if !state(entity).has_been_shot {
+        let owner = state(entity).owner;
+        effects.push(shot(entity, owner));
+    }
     let projectile = state(entity);
     projectile.has_been_shot = true;
     if !projectile.left_owner {
@@ -244,6 +248,7 @@ fn land<A: Airspace<Target = Member>>(entity: &mut Entity, hit: &flight::Hit<Mem
             let owner = state(entity).owner;
             effects.extend(airspace.redirect(hit, owner));
             explode(entity, effects);
+            effects.extend(projectile_land(entity, hit, airspace.level()));
         }
         HitResult::Block(block) if !block.world_border && airspace.level().block(block.pos).is_air() => {}
         HitResult::Block(block) => {
@@ -252,6 +257,7 @@ fn land<A: Airspace<Target = Member>>(entity: &mut Entity, hit: &flight::Hit<Mem
                 explode(entity, effects);
             }
             effects.push(super::block_impact(entity, block));
+            effects.extend(projectile_land(entity, hit, airspace.level()));
         }
         HitResult::Miss(_) => {}
     }

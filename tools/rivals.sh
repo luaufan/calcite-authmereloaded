@@ -28,6 +28,18 @@ fetch() {
 grep -v '^#' "$root/tools/rivals.txt" | while read -r side file checksum url; do
   [[ -n $side ]] || continue
   fetch "$rivals/$side/$file" "$checksum" "$url"
+  if [[ $file == *.tar.gz && ! -f $rivals/$side/calcite ]]; then
+    tar xzf "$rivals/$side/$file" --strip-components=1 -C "$rivals/$side"
+  fi
+done
+for dir in "$rivals"/*/; do
+  dir=${dir%/}
+  if [[ -x $dir/calcite && ! -d $dir/cache ]]; then
+    printf 'eula=true\n' > "$dir/eula.txt"
+    printf 'server-ip=127.0.0.1\nserver-port=%s\n' "$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')" > "$dir/server.properties"
+    (cd "$dir" && printf 'stop\n' | ./calcite nogui > prepare.log 2>&1) || true
+    rm -rf "$dir/eula.txt" "$dir/server.properties" "$dir/calcite.properties" "$dir/logs" "$dir/world" "$dir/rescue" "$dir"/*.json
+  fi
 done
 if [[ ! -d $rivals/paper/versions ]]; then
   (cd "$rivals/paper" && "$java" -Dpaperclip.patchonly=true -jar paper.jar > prepare.log 2>&1)

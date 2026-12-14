@@ -210,7 +210,10 @@ pub fn land(entity: &mut Entity, (world, level): (&World, usize), tnt_explodes: 
 }
 
 fn max_speed(entity: &Entity) -> f64 {
-    let base = if entity.in_water() { WATER_SPEED } else { LAND_SPEED };
+    scaled_speed(entity, if entity.in_water() { WATER_SPEED } else { LAND_SPEED })
+}
+
+pub(super) fn scaled_speed(entity: &Entity, base: f64) -> f64 {
     match state(entity).map(|cart| cart.kind) {
         Some(CartKind::Furnace) if entity.in_water() => base * FURNACE_WATER_SCALE,
         Some(CartKind::Furnace) => base * FURNACE_LAND_SCALE,

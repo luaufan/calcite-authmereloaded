@@ -32,6 +32,10 @@ start_server() {
   if [[ $side == vanilla ]]; then
     classpath=$(find "$root/.vanilla/$version/bundle/META-INF" -name '*.jar' | sort | paste -sd:)
     (cd "$dir" && exec "$java" -Xmx"${BENCH_HEAP:-4G}" ${BENCH_JAVA_OPTS:-} -cp "$classpath" net.minecraft.server.Main nogui < "$dir/in" > "$dir/log" 2>&1) &
+  elif [[ -x $root/.rivals/$side/calcite ]]; then
+    cp -r "$root/.rivals/$side/." "$dir/"
+    printf '%s\n' heartbeat=false auto-update=off profile-upload=false > "$dir/calcite.properties"
+    (cd "$dir" && exec ./calcite nogui < "$dir/in" > "$dir/log" 2>&1) &
   elif [[ $side != ours ]]; then
     cp -r "$root/.rivals/$side/." "$dir/"
     launcher=paper.jar
@@ -72,8 +76,36 @@ wait_for() {
   done
 }
 
+process_tree() {
+  local child
+  echo "$1"
+  for child in $(cat /proc/"$1"/task/*/children 2> /dev/null); do
+    process_tree "$child"
+  done
+}
+
 cpu_ticks() {
-  awk '{ print $14 + $15 }' "/proc/$1/stat"
+  local pid
+  local total
+  total=0
+  for pid in $(process_tree "$1"); do
+    total=$((total + $(awk '{ print $14 + $15 }' "/proc/$pid/stat" 2> /dev/null || echo 0)))
+  done
+  echo "$total"
+}
+
+memory_kb() {
+  local pid
+  local total
+  total=0
+  for pid in $(process_tree "$1"); do
+    total=$((total + $(awk -v field="$2:" '$1 == field { print $2 }' "/proc/$pid/status" 2> /dev/null || echo 0)))
+  done
+  echo "$total"
+}
+
+runs_java() {
+  [[ $1 == vanilla || ( $1 != ours && ! -x $root/.rivals/$1/calcite ) ]]
 }
 
 machine_ticks() {
@@ -87,14 +119,14 @@ settled_memory() {
   local used
   side=$1
   pid=$2
-  if [[ $side != ours ]]; then
+  if runs_java "$side"; then
     jcmd=$root/.vanilla/jdk-25/bin/jcmd
     "$jcmd" "$pid" GC.run > /dev/null
     sleep 3
     used=$("$jcmd" "$pid" GC.heap_info | awk '/garbage-first heap/ { for (i = 1; i < NF; i++) if ($i == "used") { value = $(i + 1); sub(/K.*/, "", value); printf "%.0f", value / 1024 } }')
-    awk -v used="$used" '/VmRSS/ { printf "settled: %.0f MB resident after a full collection, %s MB of it live Java heap\n", $2 / 1024, used }' "/proc/$pid/status"
+    awk -v used="$used" -v rss="$(memory_kb "$pid" VmRSS)" 'BEGIN { printf "settled: %.0f MB resident after a full collection, %s MB of it live Java heap\n", rss / 1024, used }'
   else
-    awk '/VmRSS/ { printf "settled: %.0f MB resident\n", $2 / 1024 }' "/proc/$pid/status"
+    awk -v rss="$(memory_kb "$pid" VmRSS)" 'BEGIN { printf "settled: %.0f MB resident\n", rss / 1024 }'
   fi
 }
 
@@ -105,7 +137,7 @@ resources() {
   pid=$1
   used=$2
   seconds=$3
-  awk -v used="$used" -v hz="$(getconf CLK_TCK)" -v seconds="$seconds" '/VmRSS|VmHWM|Threads/ { printf "%s %s %s  ", $1, $2, $3 } END { printf "CPU %.0f%% of one core", 100 * used / hz / seconds }' "/proc/$pid/status"
+  awk -v used="$used" -v hz="$(getconf CLK_TCK)" -v seconds="$seconds" -v rss="$(memory_kb "$pid" VmRSS)" -v peak="$(memory_kb "$pid" VmHWM)" -v threads="$(memory_kb "$pid" Threads)" 'BEGIN { printf "VmHWM: %s kB  VmRSS: %s kB  Threads: %s  CPU %.0f%% of one core", peak, rss, threads, 100 * used / hz / seconds }'
 }
 
 send_scene() {

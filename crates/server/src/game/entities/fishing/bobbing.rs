@@ -139,7 +139,7 @@ pub fn tick(entity: &mut Entity, store: &Entities, (world, level): (&World, usiz
         Phase::Bobbing => bob(entity, place_level, block, liquid_height, in_water, &mut effects),
     }
     if !fluid.kind().is_water() && !entity.body.on_ground && state_mut(entity).hooked.is_none() {
-        entity.apply_gravity(entity.gravity(GRAVITY));
+        entity.apply_gravity(GRAVITY);
     }
     let size = entity.size();
     let place = Place { world, level, size };

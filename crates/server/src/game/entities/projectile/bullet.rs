@@ -138,13 +138,13 @@ fn select_next_move_direction(entity: &mut Entity, level: &Level, avoid: Option<
     bullet.steps = steps;
 }
 
-pub fn tick<A: Airspace<Target = Member>>(
+pub fn fly<A: Airspace<Target = Member>>(
     entity: &mut Entity,
     airspace: &A,
     (owner, party): (Option<u128>, Option<&Party<Member>>),
     aim: Option<&Aim>,
     effects: &mut Vec<Effect>,
-) -> Option<Hit<Member>> {
+) -> Hit<Member> {
     if !state(entity).has_been_shot {
         effects.push(shot(entity, owner));
         state(entity).has_been_shot = true;
@@ -179,6 +179,10 @@ pub fn tick<A: Airspace<Target = Member>>(
     {
         entity.apply_block_effects(world, level, position, effects);
     }
+    hit
+}
+
+pub fn finish<A: Airspace<Target = Member>>(entity: &mut Entity, airspace: &A, hit: Hit<Member>, aim: Option<&Aim>, effects: &mut Vec<Effect>) -> Option<Hit<Member>> {
     let mut landed = flight::lands(&hit, airspace.level()) && !entity.removed;
     if landed
         && let HitResult::Entity(struck) = &hit

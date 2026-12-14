@@ -148,6 +148,8 @@ pub fn tick(entity: &mut Entity, world: &mut World, level: usize) -> Vec<Effect>
         if world.rules.boolean(TNT_EXPLODES) {
             effects.push(Effect::Explode(Box::new(explosion(entity))));
         }
+    } else {
+        entity.update_fluid_interaction(&world.levels[level], &mut effects);
     }
     let [vertical, horizontal] = entity.body.collisions();
     state(entity).requires_precise_position = horizontal || vertical;

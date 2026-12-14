@@ -7,7 +7,7 @@ use super::new_rails::{Stepped, adjust_to_rails, plan_step, record_step, set_rot
 use super::tick::{CartAround, come_off_track, move_cart, slowdown};
 use super::track::powered_rail;
 use super::vector::{Vec3, horizontal, horizontal_distance, horizontal_squared, length, length_squared, normalize, scale, sub};
-use super::{gravity, state, state_mut};
+use super::{CartKind, gravity, state, state_mut};
 use crate::game::entities::entity::Entity;
 use crate::game::entities::tick::Effect;
 use crate::world::Level;
@@ -63,6 +63,19 @@ pub fn max_speed(entity: &Entity, around: &CartAround) -> f64 {
     f64::from(around.max_minecart_speed) * if entity.in_water() { WATER_SPEED } else { 1.0 } / TICKS_PER_SECOND
 }
 
+fn note_hopper_stop(entity: &mut Entity) {
+    let stop = entity.body.position;
+    if !entity.removed
+        && let Some(cart) = state_mut(entity).filter(|cart| cart.kind == CartKind::Hopper && cart.enabled)
+    {
+        cart.step_stops.push(stop);
+    }
+}
+
+fn cart_max_speed(entity: &Entity, around: &CartAround) -> f64 {
+    super::tick::scaled_speed(entity, max_speed(entity, around))
+}
+
 pub fn tick(entity: &mut Entity, around: &CartAround, effects: &mut Vec<Effect>) {
     let mut old = entity.body.position;
     let level = &around.world.levels[around.level];
@@ -110,8 +123,9 @@ fn move_along_track(entity: &mut Entity, around: &CartAround, old: &mut Vec3, ef
             };
             entity.body.delta = speed;
             iteration.movement_left = step_along_track(entity, around, (pos, shape), iteration.movement_left, effects);
+            note_hopper_stop(entity);
         } else {
-            come_off_track(entity, around, max_speed(entity, around), effects);
+            come_off_track(entity, around, cart_max_speed(entity, around), effects);
             iteration.movement_left = 0.0;
         }
         record_iteration(entity, around, *old, initial);
@@ -175,7 +189,7 @@ fn track_speed(entity: &mut Entity, around: &CartAround, mut delta: Vec3, iterat
         entity.body.delta = delta;
         delta = slowdown(entity, true);
         if length_squared(delta) > 0.0 {
-            let speed = length(delta).min(max_speed(entity, around));
+            let speed = length(delta).min(cart_max_speed(entity, around));
             delta = scale(normalize(delta), speed);
         }
     }

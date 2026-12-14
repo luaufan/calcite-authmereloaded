@@ -36,6 +36,7 @@ pub struct Strike {
     pub motion: [f64; 2],
     pub burn_ticks: Option<i32>,
     pub weapon: Option<ItemStack>,
+    pub from: Option<[f64; 3]>,
 }
 
 pub struct SkullBite {
@@ -53,6 +54,7 @@ pub struct Breath {
 pub struct Flight {
     pub effects: Vec<Effect>,
     pub landing: Option<(projectile::Landing<Member>, bool)>,
+    pub bullet: Option<projectile::Hit<Member>>,
 }
 
 pub fn portals_after_move(entity: &Entity) -> bool {
@@ -70,14 +72,15 @@ pub fn fly(entity: &mut Entity, store: &Entities, (world, level): (&World, usize
     let spit = state.throwable == projectile::Throwable::LlamaSpit;
     let party = owner.and_then(|owner| airspace.party(owner));
     if bullet {
-        return Flight { effects: super::bullets::tick(entity, &airspace, (owner, party.as_ref()), store, players), landing: None };
+        let (effects, hit) = super::bullets::fly(entity, &airspace, (owner, party.as_ref()), store, players);
+        return Flight { effects, landing: None, bullet: Some(hit) };
     }
     let mut effects = Vec::new();
     if rocket {
         let attached = projectile::rocket::attached(entity);
         let carrier = attached.and_then(|id| players.iter().find(|mark| mark.entity_id == id)).map(|mark| &mark.carrier);
         projectile::rocket::tick(entity, &airspace, (party.as_ref(), carrier), (world, level), &mut effects);
-        return Flight { effects, landing: None };
+        return Flight { effects, landing: None, bullet: None };
     }
     let (landing, discard) = if spit {
         let spat = projectile::tick_spit(entity, &airspace, party.as_ref(), &mut effects);
@@ -88,15 +91,25 @@ pub fn fly(entity: &mut Entity, store: &Entities, (world, level): (&World, usize
     if landing.is_none() && discard {
         effects.push(Effect::Discard);
     }
-    Flight { effects, landing: landing.map(|landing| (landing, discard)) }
+    Flight { effects, landing: landing.map(|landing| (landing, discard)), bullet: None }
+}
+
+pub fn bullet_land(entity: &mut Entity, store: &Entities, (world, level): (&World, usize), players: &[PlayerMark], hit: projectile::Hit<Member>) -> Vec<Effect> {
+    let airspace = arrow_flight_airspace((world, level), store, players);
+    let owner = match &entity.behavior {
+        Behavior::Projectile(state) => state.owner,
+        _ => unreachable!("only projectiles land"),
+    };
+    super::bullets::land(entity, &airspace, owner, (store, players), hit)
 }
 
 pub fn land(entity: &mut Entity, store: &Entities, (world, level): (&World, usize), players: &[PlayerMark], (landing, discard): (projectile::Landing<Member>, bool)) -> Vec<Effect> {
     let airspace = arrow_flight_airspace((world, level), store, players);
-    let (owner, weapon) = match &entity.behavior {
-        Behavior::Projectile(state) => (state.owner, state.throwable.ball().then(|| state.item.clone()).flatten()),
+    let (owner, weapon, spit) = match &entity.behavior {
+        Behavior::Projectile(state) => (state.owner, state.throwable.ball().then(|| state.item.clone()).flatten(), state.throwable == projectile::Throwable::LlamaSpit),
         _ => unreachable!("only projectiles land"),
     };
+    let from = spit.then_some(landing.from);
     let mut effects = Vec::new();
     if let HitResult::Entity(struck) = &landing.hit
         && let Some(deflection) = projectile::deflected(entity, &struck.entity)
@@ -122,6 +135,7 @@ pub fn land(entity: &mut Entity, store: &Entities, (world, level): (&World, usiz
                 motion: [dx, dz],
                 burn_ticks: None,
                 weapon: weapon.clone(),
+                from,
             })),
             Impact::Scorch { target, amount, burn_ticks } => Effect::Strike(Box::new(Strike {
                 target,
@@ -131,6 +145,7 @@ pub fn land(entity: &mut Entity, store: &Entities, (world, level): (&World, usiz
                 motion: [dx, dz],
                 burn_ticks: Some(burn_ticks),
                 weapon: None,
+                from,
             })),
             Impact::Kindle(pos) if kindles && world.levels[level].block(pos).is_air() => Effect::Ignite(pos),
             Impact::Kindle(_) => continue,
@@ -221,6 +236,9 @@ impl Game {
         let causing = strike.owner.and_then(|owner| self.culprit_in_any_level(level, owner));
         let mut direct = self.source_culprit(&direct);
         direct.weapon.clone_from(&strike.weapon);
+        if let Some(from) = strike.from {
+            direct.position = from;
+        }
         let unattributed = strike.damage_type == FIREBALL.get() && causing.is_none();
         let mut source = DamageSource::of(if unattributed { UNATTRIBUTED_FIREBALL.get() } else { strike.damage_type });
         source.causing = if unattributed { Some(direct.clone()) } else { causing };
