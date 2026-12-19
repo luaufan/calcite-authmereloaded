@@ -42,6 +42,8 @@ impl PlayListener {
     }
 
     pub fn ignite_for_ticks(&mut self, ticks: i32) {
+        let burning_time = self.attributes.value(calcite_data::attribute_ids::BURNING_TIME);
+        let ticks = calcite_java::mth::ceil_double(f64::from(ticks) * burning_time);
         if self.timers.fire < ticks {
             self.set_remaining_fire_ticks(ticks);
         }

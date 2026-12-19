@@ -26,7 +26,9 @@ mod boating;
 mod controlled_knockback;
 mod chest_vehicles;
 mod steeds;
+mod peers;
 mod perching;
+mod pushee_cache;
 mod thrown_pickups;
 mod merchant_menus;
 mod mount_menus;
@@ -120,6 +122,7 @@ mod login;
 mod management;
 mod view_distances;
 mod hopper_carts;
+mod host;
 mod minecart_placing;
 mod minecarts;
 mod mounting;
@@ -169,7 +172,7 @@ mod tracking;
 mod weather;
 
 use crate::outbox::Outbox;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::sync::{Arc, LazyLock};
 use std::sync::atomic::AtomicUsize;
@@ -200,6 +203,7 @@ use value_input::Input;
 
 pub use saving::Unstarted;
 pub use shared::{Settings, Shared, Startup};
+pub use host::{Host, owner_focus};
 
 pub fn generation_hooks() -> crate::world::GenerationHooks {
     crate::world::GenerationHooks {
@@ -239,6 +243,7 @@ struct Peer {
     rate: rate_limit::PacketRate,
     listener: Listener,
     closing: Option<Closing>,
+    stamp: u64,
 }
 
 enum Closing {
@@ -255,7 +260,8 @@ pub struct Game {
     tasks: VecDeque<between_ticks::ServerTask>,
     loot_trap: loot_trap::LootTrap,
     open: Arc<AtomicUsize>,
-    peers: BTreeMap<ConnectionId, Peer>,
+    peers: peers::Peers,
+    pushee_cache: pushee_cache::PusheeCache,
     joined: Vec<ConnectionId>,
     delisted: Option<ConnectionId>,
     arriving: Option<(usize, i32)>,
@@ -329,7 +335,8 @@ impl Game {
             tasks: VecDeque::new(),
             loot_trap: loot_trap::LootTrap::default(),
             open,
-            peers: BTreeMap::new(),
+            peers: peers::Peers::default(),
+            pushee_cache: pushee_cache::PusheeCache::default(),
             joined: Vec::new(),
             delisted: None,
             arriving: None,
@@ -393,6 +400,7 @@ impl Game {
             if !self.is_headless() {
                 self.save_after_startup();
             }
+            self.report_ready();
             self.shared.notifier.notify("server/started", None);
             if let Some(error) = self.shared.icon_error.take() {
                 log::error(&error);
@@ -487,7 +495,8 @@ impl Game {
             return;
         }
         let Peer { address, transferred, .. } = self.peers[&id];
-        match self.shared.players.can_login(address, &joining.profile, in_game.len(), self.shared.properties.white_list) {
+        let in_game_ids: Vec<u128> = self.in_game().map(|(_, player)| player.profile.id).collect();
+        match self.shared.players.can_login(address, &joining.profile, &in_game_ids, self.shared.properties.white_list) {
             Ok(None) => {}
             Ok(Some(reason)) => {
                 self.disconnect(id, reason);

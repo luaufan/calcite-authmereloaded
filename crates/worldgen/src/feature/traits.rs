@@ -109,7 +109,7 @@ pub fn fluid(state: BlockState) -> Fluid {
     };
     Fluid {
         kind,
-        amount: (traits >> 8) as u8,
+        amount: ((traits >> 8) & 15) as u8,
         source: traits & SOURCE != 0,
     }
 }

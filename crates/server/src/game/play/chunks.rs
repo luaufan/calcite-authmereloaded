@@ -86,10 +86,10 @@ impl ChunkView {
         (center, distance): ((i32, i32), i32),
         alive: bool,
         commands: &Outbox,
-    ) {
+    ) -> bool {
         let next = View { center, distance };
         if self.view == Some(next) {
-            return;
+            return false;
         }
         if self.view.is_none_or(|old| old.center != center) {
             send(commands, play::set_chunk_cache_center(center.0, center.1));
@@ -118,6 +118,7 @@ impl ChunkView {
             }
         }
         self.view = Some(next);
+        true
     }
 
     pub fn chunk_ready(&mut self, chunk: (i32, i32)) {

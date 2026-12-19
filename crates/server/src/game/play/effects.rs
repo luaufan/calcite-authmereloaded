@@ -174,11 +174,16 @@ impl EffectInstance {
         }
     }
 
+    pub(in crate::game) fn without_hidden(mut self) -> EffectInstance {
+        self.hidden = None;
+        self
+    }
+
     pub fn with_scaled_duration(mut self, scale: f32) -> EffectInstance {
         if !self.is_infinite() && self.duration != 0 {
             self.duration = ((self.duration as f32 * scale).floor() as i32).max(1);
         }
-        self
+        self.without_hidden()
     }
 
     pub fn from_value(value: &Value) -> EffectInstance {

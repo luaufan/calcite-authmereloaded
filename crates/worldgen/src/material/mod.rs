@@ -155,13 +155,13 @@ impl MaterialSystem {
     }
 
     fn surface_depth(&self, x: i32, z: i32) -> i32 {
-        let noise = f64::from(self.surface.get(f64::from(x), 0.0, f64::from(z)));
+        let noise = f64::from(self.surface.get_2d(f64::from(x), f64::from(z)));
         let jitter = calcite_random::RandomSource::next_double(&mut self.noise_random.at(x, 0, z));
         (noise * 2.75 + 3.0 + jitter * 0.25) as i32
     }
 
     fn surface_secondary(&self, x: i32, z: i32) -> f64 {
-        f64::from(self.surface_secondary.get(f64::from(x), 0.0, f64::from(z)))
+        f64::from(self.surface_secondary.get_2d(f64::from(x), f64::from(z)))
     }
 
     fn band(&self, x: i32, y: i32, z: i32) -> BlockState {

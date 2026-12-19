@@ -201,8 +201,9 @@ impl Game {
             log::warn(&format!("Trying to load ender pearl without level ({}) being loaded, skipping", dimension_key(&dimension)));
             return;
         };
+        let difficulty = self.shared.difficulty();
         let shared = &mut self.shared;
-        let tree = read_kind(input).and_then(|kind| load_tree_reporting(kind, input.tag, (None, &mut *shared), input.problems));
+        let tree = read_kind(input).and_then(|kind| load_tree_reporting(kind, input.tag, (None, &mut *shared), input.problems, Some(difficulty)));
         let Some(tree) = tree.filter(|tree| !self.entities[level].has_uuid(tree[0].uuid)) else {
             log::warn(&format!("Failed to spawn player ender pearl in level ({}), skipping", dimension_key(&dimension)));
             return;

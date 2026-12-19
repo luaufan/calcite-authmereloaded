@@ -10,6 +10,7 @@ pub struct Layer {
 }
 
 impl Layer {
+    #[inline(always)]
     fn get(&self, x: f64, y: f64, z: f64) -> f32 {
         match self.smear {
             None => self.noise.perlin(x, y, z),
@@ -43,11 +44,26 @@ impl NoiseStack {
         }
     }
 
+    #[inline]
     pub fn get(&self, x: f64, y: f64, z: f64) -> f32 {
         let mut value = 0.0f32;
         for layer in &self.layers {
             let frequency = layer.frequency;
             value += layer.amplitude * layer.get(x * frequency, y * frequency, z * frequency);
+        }
+        value
+    }
+
+    #[inline]
+    pub fn get_2d(&self, x: f64, z: f64) -> f32 {
+        let mut value = 0.0f32;
+        for layer in &self.layers {
+            let frequency = layer.frequency;
+            let sample = match layer.smear {
+                None => layer.noise.perlin_y0(x * frequency, z * frequency),
+                Some(fudge) => layer.noise.smeared(x * frequency, 0.0, z * frequency, fudge),
+            };
+            value += layer.amplitude * sample;
         }
         value
     }

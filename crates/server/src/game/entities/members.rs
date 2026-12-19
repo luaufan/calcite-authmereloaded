@@ -181,6 +181,17 @@ impl Game {
         }
     }
 
+    pub(in crate::game) fn place_player(&mut self, id: ConnectionId) {
+        let Some(Listener::Play(player)) = self.peers.get_mut(&id).map(|peer| &mut peer.listener) else {
+            return;
+        };
+        if player.take_unplaced()
+            && let Some(store) = self.entities.get_mut(player.level_index())
+        {
+            store.move_player(player.entity_id(), player.position());
+        }
+    }
+
     pub(in crate::game) fn forget_scores(&mut self, uuid: u128) {
         let mut packets = Vec::new();
         self.scoreboard.entity_removed(uuid, &mut packets);

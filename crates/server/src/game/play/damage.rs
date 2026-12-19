@@ -141,12 +141,9 @@ impl PlayListener {
         !attacker.player || arena.shared.world.player_can_harm_player(self.profile.id, attacker.uuid)
     }
 
-    pub fn pulse(&self) -> u32 {
-        self.pulse
-    }
-
     pub(in crate::game) fn stir(&mut self) {
         self.pulse = self.pulse.wrapping_add(1);
+        bump_player_pulse();
     }
 
     pub fn hurt(&mut self, source: &DamageSource, amount: f32, arena: &mut Arena) -> bool {
@@ -262,7 +259,7 @@ impl PlayListener {
         }
         let height = f64::from(self.dimensions(shared).height);
         let (position, rotation) = (self.position(), self.rotation());
-        let launches = infested_launches(&mut self.random, position, height, rotation);
+        let launches = infested_launches(&mut self.random, position, height, rotation, shared.difficulty());
         if !launches.is_empty() {
             self.signal(Signal::Infested(launches));
         }
@@ -441,4 +438,16 @@ impl PlayListener {
             packet,
         })));
     }
+}
+
+thread_local! {
+    static PLAYER_PULSE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+pub(in crate::game) fn player_pulse() -> u64 {
+    PLAYER_PULSE.with(std::cell::Cell::get)
+}
+
+fn bump_player_pulse() {
+    PLAYER_PULSE.with(|pulse| pulse.set(pulse.get().wrapping_add(1)));
 }

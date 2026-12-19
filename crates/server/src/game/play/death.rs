@@ -1,5 +1,4 @@
 use calcite_data::entity_types;
-use calcite_items::EquipmentSlot;
 use calcite_data::game_rule_ids::{FORGIVE_DEAD_PLAYERS, SHOW_DEATH_MESSAGES};
 use calcite_loot::EntityFacts;
 use calcite_protocol::{play, plain_text};
@@ -8,6 +7,7 @@ use tokio::sync::oneshot;
 use super::advancements::{KillingBlow, Killing, PlayerAdvancements, Rewards};
 use super::combat::{Arena, DamageSource, DeathPlace};
 use super::combat_tracker::Victim;
+use super::equipment::ARMOR_SLOTS;
 use super::sight::{Hearers, Signal};
 use super::stats::Custom;
 use super::{PlayListener, SPECTATOR};
@@ -20,7 +20,7 @@ use crate::game::text::Text;
 use crate::game::undelivered::{self, SystemChat};
 use crate::log;
 use crate::messages::Command;
-const ARMOR_SLOTS: [EquipmentSlot; 4] = [EquipmentSlot::Feet, EquipmentSlot::Legs, EquipmentSlot::Chest, EquipmentSlot::Head];
+
 const DEATH_EVENT: u8 = 3;
 const REMOVE_EVENT: u8 = 60;
 const DEATH_TICKS: i32 = 20;

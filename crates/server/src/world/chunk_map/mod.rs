@@ -61,6 +61,7 @@ pub struct ChunkMap {
     task_order: crate::world::pos_hash::PosMap<ChunkPos, u64>,
     next_task: u64,
     demand: crate::world::pos_hash::PosMap<ChunkPos, generation::Demand>,
+    sorted_demand: Vec<(u8, ChunkPos, ChunkStatus, Option<ChunkStatus>)>,
     requests: crate::world::pos_hash::PosMap<ChunkPos, ChunkStatus>,
     demand_stale: bool,
     needs_generation: crate::world::pos_hash::PosMap<(ChunkPos, ChunkStatus), bool>,
@@ -71,7 +72,7 @@ pub struct ChunkMap {
     ready: Vec<ChunkPos>,
     levelled: Vec<ChunkPos>,
     reports: Reports,
-    dirty: BTreeSet<ChunkPos>,
+    dirty: crate::world::pos_hash::PosSet<ChunkPos>,
     can_generate: bool,
     recent: Cell<Option<(ChunkPos, Statuses)>>,
     revision: u64,
@@ -93,6 +94,7 @@ impl ChunkMap {
             task_order: Default::default(),
             next_task: 0,
             demand: Default::default(),
+            sorted_demand: Vec::new(),
             requests: Default::default(),
             demand_stale: false,
             needs_generation: Default::default(),
@@ -103,7 +105,7 @@ impl ChunkMap {
             ready: Vec::new(),
             levelled: Vec::new(),
             reports: Reports::default(),
-            dirty: BTreeSet::new(),
+            dirty: Default::default(),
             can_generate,
             recent: Cell::new(None),
             revision: 1,
@@ -308,7 +310,7 @@ impl ChunkMap {
 
     fn update_levels(&mut self) -> bool {
         self.run_simulation();
-        self.spawn_candidates();
+        let _ = self.updated_spawn_counter();
         let mut changes = Vec::new();
         self.loading.update(&mut changes);
         for change in &changes {
@@ -389,20 +391,28 @@ impl ChunkMap {
     }
 
     pub fn read_finished(&mut self, pos: ChunkPos, stored: Stored) -> bool {
-        match self.holders.get_mut(&pos) {
-            Some(holder) if holder.stored == Stored::Reading => {
-                holder.stored = stored;
-                self.demand_stale = true;
-                holder.reached = match stored {
-                    Stored::Saved(status) => Some(status),
-                    Stored::Unread | Stored::Reading | Stored::Missing => None,
-                };
-                holder.persisted = holder.reached;
-                self.dirty.extend(around(pos, 1));
-                true
-            }
-            _ => false,
+        let Some(holder) = self.holders.get_mut(&pos) else {
+            return false;
+        };
+        if holder.stored != Stored::Reading {
+            return false;
         }
+        holder.stored = stored;
+        holder.reached = match stored {
+            Stored::Saved(status) => Some(status),
+            Stored::Unread | Stored::Reading | Stored::Missing => None,
+        };
+        holder.persisted = holder.reached;
+        let load_radius = RULES.loading.step_to(ChunkStatus::Full).accumulated.radius();
+        if !self.requests.is_empty()
+            || around(pos, load_radius).any(|other| {
+                self.pending_full.contains(&other) && !self.needs_generation.contains_key(&(other, ChunkStatus::Full))
+            })
+        {
+            self.demand_stale = true;
+        }
+        self.dirty.extend(around(pos, 1));
+        true
     }
 
     pub fn take_ready(&mut self) -> Vec<ChunkPos> {

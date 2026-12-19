@@ -193,7 +193,7 @@ impl PlayListener {
                     return;
                 }
                 for effect in effects {
-                    self.add_effect(EffectInstance::from_value(effect), &mut context.arena());
+                    self.add_effect(EffectInstance::from_value(effect).without_hidden(), &mut context.arena());
                 }
             }
             ConsumeEffect::RemoveEffects(set) => {

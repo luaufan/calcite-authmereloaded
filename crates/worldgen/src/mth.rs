@@ -1,3 +1,4 @@
+#[inline(always)]
 pub fn floor(value: f64) -> i32 {
     let truncated = value as i32;
     if value < f64::from(truncated) {
@@ -7,26 +8,32 @@ pub fn floor(value: f64) -> i32 {
     }
 }
 
+#[inline(always)]
 pub fn floor_f32(value: f32) -> i32 {
     floor(f64::from(value))
 }
 
+#[inline(always)]
 pub fn sqrt(value: f32) -> f32 {
     f64::from(value).sqrt() as f32
 }
 
+#[inline(always)]
 pub fn smoothstep(x: f32) -> f32 {
     x * x * x * (x * (x * 6.0 - 15.0) + 10.0)
 }
 
+#[inline(always)]
 pub fn lerp(alpha: f32, from: f32, to: f32) -> f32 {
     from + alpha * (to - from)
 }
 
+#[inline(always)]
 pub fn lerp2(alpha1: f32, alpha2: f32, x00: f32, x10: f32, x01: f32, x11: f32) -> f32 {
     lerp(alpha2, lerp(alpha1, x00, x10), lerp(alpha1, x01, x11))
 }
 
+#[inline(always)]
 #[allow(clippy::too_many_arguments)]
 pub fn lerp3(
     alpha1: f32,

@@ -3,20 +3,47 @@ use crate::level::{LightLayer, combine_brightness};
 use crate::pos::{block_node, block_to_section, section_y};
 use crate::sky_storage::sky_light_value;
 
+#[derive(Clone)]
 struct SkyColumn {
     bounds: [i32; 2],
     layers: Vec<Option<DataLayer>>,
 }
 
+#[derive(Clone)]
 pub struct ColumnLight {
     min_section: i32,
     block: Vec<Option<DataLayer>>,
     sky: Option<SkyColumn>,
+    queued: Vec<(LightLayer, i32, DataLayer)>,
 }
 
 impl ColumnLight {
-    pub(crate) fn new(min_section: i32, block: Vec<Option<DataLayer>>, sky: Option<([i32; 2], Vec<Option<DataLayer>>)>) -> ColumnLight {
-        ColumnLight { min_section, block, sky: sky.map(|(bounds, layers)| SkyColumn { bounds, layers }) }
+    pub(crate) fn new(
+        min_section: i32,
+        block: Vec<Option<DataLayer>>,
+        sky: Option<([i32; 2], Vec<Option<DataLayer>>)>,
+        queued: Vec<(LightLayer, i32, DataLayer)>,
+    ) -> ColumnLight {
+        ColumnLight { min_section, block, sky: sky.map(|(bounds, layers)| SkyColumn { bounds, layers }), queued }
+    }
+
+    pub fn min_section(&self) -> i32 {
+        self.min_section
+    }
+
+    pub fn has_sky_light(&self) -> bool {
+        self.sky.is_some()
+    }
+
+    pub fn data_layer(&self, layer: LightLayer, section_y: i32) -> Option<&DataLayer> {
+        if let Some((_, _, queued)) = self.queued.iter().find(|(kind, y, _)| *kind == layer && *y == section_y) {
+            return Some(queued);
+        }
+        let index = usize::try_from(section_y - self.min_section).ok()?;
+        match layer {
+            LightLayer::Block => self.block.get(index)?.as_ref(),
+            LightLayer::Sky => self.sky.as_ref()?.layers.get(index)?.as_ref(),
+        }
     }
 
     fn layer(layers: &[Option<DataLayer>], min_section: i32, section: i64) -> Option<&DataLayer> {

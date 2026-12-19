@@ -153,16 +153,16 @@ black-team-color = -13619152
 # The first comment line of server.properties and eula.txt. Printable ASCII only.
 properties-comment = "Minecraft server properties"
 eula-comment = "By changing the setting below to TRUE you are indicating your agreement to our EULA (https://aka.ms/MinecraftEULA)."
-# The comment lines release builds add to eula.txt to ask the owner whether Calcite may send its
-# developers usage stats and crash counts, and the line they log when they add them. Development builds
+# The comment lines release builds write to calcite-stats.properties to ask the owner whether Calcite may
+# send its developers usage stats and crash counts, and the line they log when they ask. Development builds
 # can't send anything, so they never ask.
 consent-comments = [
   "Calcite sends nothing to its developers unless you set a line below to true.",
-  "calcite-usage-stats: player and entity counts, tick time and system details, every 30 minutes, with no names or addresses.",
-  "calcite-crash-reports: where in Calcite's code the server crashed, with no names, coordinates or paths.",
+  "usage-stats: player and entity counts, tick time and system details, every 30 minutes, with no names or addresses.",
+  "crash-reports: where in Calcite's code the server crashed, with no names, coordinates or paths.",
   "Everything they include and how long it is kept: https://calcite.commonpowered.com/privacy",
 ]
-consent-notice = "Calcite can send its developers usage stats and crash counts if you allow it in eula.txt. What they include: https://calcite.commonpowered.com/privacy"
+consent-notice = "Calcite can send its developers usage stats and crash counts if you allow it in calcite-stats.properties. What they include: https://calcite.commonpowered.com/privacy"
 # Logged before the first start downloads Mojang's official server jar, which the vanilla datapack, structures and
 # language text are read from. {version} is the release.
 game-download = "Downloading the official {version} server from Mojang"
@@ -430,6 +430,35 @@ bar-corner = 0.5
 colour = 0x4fae4a
 sign = 0xffffff
 bars = [[3.4, 3.4, 3.0, 9.2], [3.4, 3.4, 9.2, 3.0], [3.4, 9.6, 9.2, 3.0]]
+
+[embedded]
+# The integrated-server mode the Calcite Singleplayer mod starts. It turns on only when this
+# environment variable holds the launch JSON, or a path to a file with it.
+variable = "CALCITE_EMBEDDED"
+# Machine lines to the mod on stdout start with this prefix, which no log line starts with.
+line-prefix = "\u001ecalcite "
+# The owner's connection listens on this address, at a port the system picks.
+bind-address = "127.0.0.1"
+# IntegratedServer.getMaxPlayers, operatorUserPermissions, getFunctionCompilationPermissions
+# and getProfilePermissions (LevelBasedPermissionSet levels).
+max-players = 8
+operator-level = 2
+function-level = 2
+owner-level = 4
+guest-command-level = 2
+# IntegratedPlayerList starts at view distance 10 and simulation distance 0, and tickServer
+# never lets the client options drop below 2.
+starting-view-distance = 10
+starting-simulation-distance = 0
+min-distance = 2
+# LanServerPinger: multicast group, port and pause between pings.
+lan-group = "224.0.2.60"
+lan-port = 4445
+lan-interval-millis = 1500
+# HttpUtil.getAvailablePort answers this when no free port can be found.
+fallback-port = 25564
+# Shortest pause between two chunk status maps for the loading screen.
+loading-report-millis = 50
 
 [crash-report]
 # A crash of the server thread (MinecraftServer.runServer) or the watchdog writes a report with

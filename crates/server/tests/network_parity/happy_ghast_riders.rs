@@ -37,7 +37,9 @@ fn ride_and_leave(party: &mut Party<'_>) {
         command(party, OPERATOR, &[line]);
     }
     command(party, OPERATOR, BOARD);
-    command(party, OPERATOR, TELEPORTED);
+    for line in TELEPORTED {
+        command(party, OPERATOR, &[line]);
+    }
     command(party, OPERATOR, LEFT_BEHIND);
     command(party, OPERATOR, SHARE);
     party.leave(VICTIM);

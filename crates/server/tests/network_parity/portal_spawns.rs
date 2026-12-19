@@ -40,7 +40,7 @@ const CLEARED: &[&str] = &[
     "gamerule send_command_feedback false",
     "gamerule log_admin_commands false",
     "kill @e[type=zombified_piglin]",
-    "kill @e[type=chicken]",
+    "execute as @e[type=chicken] run kill @s",
     "gamerule log_admin_commands true",
     "gamerule send_command_feedback true",
     "kill @e[type=pig]",

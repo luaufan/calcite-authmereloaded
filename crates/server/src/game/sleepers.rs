@@ -43,8 +43,8 @@ impl SleepStatus {
         (old_sleeping > 0 || sleeping > 0) && (old_active != active || old_sleeping != sleeping)
     }
 
-    fn announcement(&mut self, active: i32, sleeping: i32, rules: &GameRules) -> Option<Vec<u8>> {
-        if !self.update(active, sleeping) || !can_sleep_through_nights(rules) {
+    fn announcement(&mut self, (active, sleeping): (i32, i32), rules: &GameRules, announces: bool) -> Option<Vec<u8>> {
+        if !self.update(active, sleeping) || !can_sleep_through_nights(rules) || !announces {
             return None;
         }
         let percentage = rules.int(PLAYERS_SLEEPING_PERCENTAGE);
@@ -66,11 +66,13 @@ pub struct Dormitory<'a> {
     status: &'a mut SleepStatus,
     others_active: i32,
     others_sleeping: i32,
+    announces: bool,
 }
 
 pub struct Roommates {
     active: i32,
     sleeping: i32,
+    announces: bool,
 }
 
 impl<'a> Dormitory<'a> {
@@ -79,12 +81,13 @@ impl<'a> Dormitory<'a> {
             status,
             others_active: roommates.active,
             others_sleeping: roommates.sleeping,
+            announces: roommates.announces,
         }
     }
 
     pub fn update(&mut self, commands: &Outbox, sleeping: bool, rules: &GameRules) -> Option<Vec<u8>> {
         let sleepers = self.others_sleeping + i32::from(sleeping);
-        let announced = self.status.announcement(self.others_active + 1, sleepers, rules);
+        let announced = self.status.announcement((self.others_active + 1, sleepers), rules, self.announces);
         if let Some(packet) = &announced {
             send(commands, packet.clone());
         }
@@ -94,7 +97,7 @@ impl<'a> Dormitory<'a> {
 
 impl Game {
     pub(super) fn roommates(&self, id: ConnectionId, level: usize) -> Roommates {
-        let mut roommates = Roommates { active: 0, sleeping: 0 };
+        let mut roommates = Roommates { active: 0, sleeping: 0, announces: self.shared.is_published() };
         for (other, player) in self.in_game() {
             if other != id && player.level_index() == level && !player.is_spectator() {
                 roommates.active += 1;
@@ -161,7 +164,7 @@ impl Game {
             .map(PlayListener::is_sleeping)
             .collect();
         let sleeping = present.iter().filter(|&&sleeping| sleeping).count() as i32;
-        let Some(packet) = self.sleep_status[level].announcement(present.len() as i32, sleeping, &self.shared.world.rules) else {
+        let Some(packet) = self.sleep_status[level].announcement((present.len() as i32, sleeping), &self.shared.world.rules, self.shared.is_published()) else {
             return;
         };
         for (id, player) in self.in_game() {

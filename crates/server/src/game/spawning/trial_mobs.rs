@@ -13,6 +13,7 @@ use crate::game::entities::{Behavior, ENTITY_TYPE_LOGGER, load_tree_reporting, r
 use crate::game::value_input::Input;
 use crate::game::{Game, Problems};
 use crate::world::block_entities::{LightLimits, TrialSpawnerConfig};
+use crate::world::explorer_maps::Exploring;
 use crate::world::game_events::Context;
 use crate::world::interaction::block_center;
 
@@ -49,7 +50,7 @@ impl Game {
         let mut problems = Problems::new("");
         let shared = &mut self.shared;
         let shown = read_kind(&mut Input::new(entity, &mut problems))
-            .and_then(|kind| load_tree_reporting(kind, entity, (None, &mut *shared), &mut problems))
+            .and_then(|kind| load_tree_reporting(kind, entity, (None, &mut *shared), &mut problems, None))
             .is_some();
         report_problems(ENTITY_TYPE_LOGGER, &problems);
         if shown && let Some(spawner) = self.shared.world.levels[level].trial_spawner_mut(pos) {
@@ -86,8 +87,9 @@ impl Game {
         if data.compound(CUSTOM_SPAWN_RULES).map(LightLimits::read).is_some_and(|limits| !lit_within(&limits, here, block)) {
             return None;
         }
+        let difficulty = self.shared.difficulty();
         let shared = &mut self.shared;
-        let mut tree = load_tree_reporting(kind, entity_tag, (Some(at), &mut *shared), problems)?;
+        let mut tree = load_tree_reporting(kind, entity_tag, (Some(at), &mut *shared), problems, Some(difficulty))?;
         for entity in tree.iter_mut() {
             let yaw = self.shared.world.levels[level].random.next_float() * FULL_TURN;
             entity.body.rotation = [yaw, 0.0];
@@ -132,24 +134,29 @@ impl Game {
             return Vec::new();
         };
         let world = &mut self.shared.world;
-        let params = LootParams {
-            state: None,
-            origin: block_center(pos),
-            tool: None,
-            breaker: false,
-            block_entity: None,
-            explosion_radius: None,
-            entity: None,
-            level: &world.levels[level],
-            dynamic: &[],
-            container: None,
-            additional_cost: false,
-            enchantment: None,
-        };
+        let seed = world.seed;
+        let sequences = world.random_sequences.clone();
         let mut random = world.levels[level].random.clone();
-        let drops = match &table.random_sequence {
-            Some(sequence) => crate::uncaught::uncaught(roll(&table, &params, &mut world.random_sequences.lock().get(sequence, world.seed))),
-            None => crate::uncaught::uncaught(roll(&table, &params, &mut random)),
+        let drops = {
+            let exploring = Exploring::new(&mut world.levels[level]);
+            let params = LootParams {
+                state: None,
+                origin: block_center(pos),
+                tool: None,
+                breaker: false,
+                block_entity: None,
+                explosion_radius: None,
+                entity: None,
+                level: &exploring,
+                dynamic: &[],
+                container: None,
+                additional_cost: false,
+                enchantment: None,
+            };
+            match &table.random_sequence {
+                Some(sequence) => crate::uncaught::uncaught(roll(&table, &params, &mut sequences.lock().get(sequence, seed))),
+                None => crate::uncaught::uncaught(roll(&table, &params, &mut random)),
+            }
         };
         if table.random_sequence.is_none() {
             world.levels[level].random = random;

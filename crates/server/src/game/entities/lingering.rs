@@ -156,10 +156,9 @@ impl Game {
         Some(id)
     }
 
-    fn dose(&mut self, level: usize, id: i32) -> Option<Dose> {
+    fn dose(&mut self, level: usize, id: i32, radius: f32) -> Option<Dose> {
         let entity = self.entities[level].get_mut(id)?;
-        let tick_count = entity.tick_count;
-        let (center, radius) = (entity.body.position, cloud::radius(&entity.data));
+        let (tick_count, center) = (entity.tick_count, entity.body.position);
         let cloud = cloud_mut(entity);
         cloud.victims.retain(|(_, until)| tick_count < *until);
         let effects = cloud.effects();
@@ -170,8 +169,8 @@ impl Game {
         Some(Dose { effects, owner: cloud.owner, radius, center, tick_count })
     }
 
-    pub(in crate::game) fn linger(&mut self, level: usize, id: i32) {
-        let Some(mut dose) = self.dose(level, id) else {
+    pub(in crate::game) fn linger(&mut self, level: usize, id: i32, radius: f32) {
+        let Some(mut dose) = self.dose(level, id, radius) else {
             return;
         };
         let Some(area) = self.entities[level].get(id).map(|entity| entity.bounding_box()) else {
@@ -211,10 +210,10 @@ impl Game {
         };
         let (radius_on_use, duration_on_use) = (cloud_mut(entity).radius_on_use, cloud_mut(entity).duration_on_use);
         if radius_on_use != 0.0 {
-            if !cloud::shrink(entity, radius_on_use) {
+            let Some(radius) = cloud::resized(entity, dose.radius, radius_on_use) else {
                 return false;
-            }
-            dose.radius = cloud::radius(&entity.data);
+            };
+            dose.radius = radius;
         }
         let cloud = cloud_mut(entity);
         if duration_on_use != 0 && cloud.duration != -1 {

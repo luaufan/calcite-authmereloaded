@@ -32,6 +32,7 @@ const EXPIRED_IP_BAN: &str = "java.lang.NullPointerException: Cannot invoke \"ne
 
 pub struct PlayerLists {
     max_players: i32,
+    hosted: Option<Hosted>,
     notifier: Notifier,
     bans: StoredList<UserBan>,
     ip_bans: StoredList<IpBan>,
@@ -56,6 +57,7 @@ impl PlayerLists {
         }
         Ok(PlayerLists {
             max_players: properties.max_players,
+            hosted: None,
             notifier: Notifier::default(),
             bans,
             ip_bans,
@@ -67,6 +69,7 @@ impl PlayerLists {
     pub fn unloaded(max_players: i32) -> PlayerLists {
         PlayerLists {
             max_players,
+            hosted: None,
             notifier: Notifier::default(),
             bans: StoredList::new(Path::new(BANNED_PLAYERS)),
             ip_bans: StoredList::new(Path::new(BANNED_IPS)),
@@ -79,9 +82,12 @@ impl PlayerLists {
         &mut self,
         address: SocketAddr,
         profile: &Profile,
-        players_in_game: usize,
+        in_game: &[u128],
         white_list: bool,
     ) -> Result<Option<Component>, &'static str> {
+        if self.is_owner(profile.id) && in_game.contains(&profile.id) {
+            return Ok(Some(Component::translatable("multiplayer.disconnect.name_taken", Vec::new())));
+        }
         let now = JavaDate::now();
         let key = uuid_to_string(profile.id);
         if self.bans.contains(&key) {
@@ -114,18 +120,40 @@ impl PlayerLists {
             .get(&key)
             .is_some_and(|op| op.bypasses_player_limit);
         let full =
-            i64::try_from(players_in_game).unwrap_or(i64::MAX) >= i64::from(self.max_players);
+            i64::try_from(in_game.len()).unwrap_or(i64::MAX) >= i64::from(self.max_players);
         Ok((full && !bypasses)
             .then(|| Component::translatable("multiplayer.disconnect.server_full", Vec::new())))
     }
 }
 
 impl PlayerLists {
+    pub fn host(&mut self, hosted: Hosted) {
+        self.hosted = Some(hosted);
+    }
+
+    pub fn set_hosted_commands(&mut self, allow_commands: bool, guest_command_access: bool) {
+        if let Some(hosted) = &mut self.hosted {
+            hosted.allow_commands = allow_commands;
+            hosted.guest_command_access = guest_command_access;
+        }
+    }
+
+    pub fn is_owner(&self, id: u128) -> bool {
+        self.hosted.as_ref().is_some_and(|hosted| hosted.owner == id)
+    }
+
     pub fn is_op(&self, id: u128) -> bool {
-        self.ops.contains(&uuid_to_string(id))
+        self.ops.contains(&uuid_to_string(id)) || self.hosted.as_ref().is_some_and(|hosted| hosted.owner == id && hosted.allow_commands)
     }
 
     pub fn op_level(&self, id: u128) -> u8 {
+        match &self.hosted {
+            Some(hosted) if hosted.owner == id && self.is_op(id) => return hosted.owner_level,
+            Some(hosted) if hosted.owner != id && hosted.allow_commands => {
+                return if hosted.guest_command_access { hosted.guest_level } else { 0 };
+            }
+            _ => {}
+        }
         self.ops.get(&uuid_to_string(id)).map_or(0, Op::level)
     }
 
@@ -173,6 +201,14 @@ impl PlayerLists {
         let error = stored::reload(&mut self.whitelist, parse_whitelisted);
         warn_unloaded("white-list", error);
     }
+}
+
+pub struct Hosted {
+    pub owner: u128,
+    pub owner_level: u8,
+    pub guest_level: u8,
+    pub allow_commands: bool,
+    pub guest_command_access: bool,
 }
 
 pub(super) fn name_and_id_of(user: &Profile) -> Profile {

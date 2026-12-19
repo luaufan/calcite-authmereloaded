@@ -21,6 +21,10 @@ impl ChunkMap {
         self.dirty.insert(pos);
     }
 
+    pub fn latest_status(&self, pos: ChunkPos) -> Option<ChunkStatus> {
+        self.holders.get(&pos).and_then(|holder| holder.reached)
+    }
+
     pub fn reached(&self, pos: ChunkPos, status: ChunkStatus) -> bool {
         self.holders.get(&pos).is_some_and(|holder| holder.reached_at_least(status))
     }

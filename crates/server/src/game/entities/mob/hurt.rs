@@ -268,7 +268,7 @@ fn hurt_living(entity: &mut Entity, source: &DamageSource, amount: f32, place: &
         combat.last_attacker = attacker;
     }
     if struck.success() {
-        super::infested::hurt(entity, effects);
+        super::infested::hurt(entity, place.world.difficulty, effects);
     }
     super::aquatic::hurt(entity, effects).then_some(struck)
 }

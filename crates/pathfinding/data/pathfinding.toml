@@ -1,4 +1,4 @@
-# What vanilla 26.4 hardcodes in its path finding: the default cost of each path type, the blocks
+# What vanilla 26.4.1 hardcodes in its path finding: the default cost of each path type, the blocks
 # and tags that WalkNodeEvaluator.getPathTypeFromState sorts into path types, and the tuning numbers
 # of the path finder, the node evaluators and PathNavigation. The crate checks every name and value
 # here when it first loads this file.

@@ -179,8 +179,9 @@ impl Game {
                 }
             }
         }
+        let difficulty = self.shared.difficulty();
         let shared = &mut self.shared;
-        let Some(mut tree) = load_tree_reporting(kind, entity_tag, (Some(at), &mut *shared), problems) else {
+        let Some(mut tree) = load_tree_reporting(kind, entity_tag, (Some(at), &mut *shared), problems, Some(difficulty)) else {
             return SpawnerTry::Stop;
         };
         if same_class_near(&self.entities[level], tree[0].kind, pos, range) >= max_nearby as usize {

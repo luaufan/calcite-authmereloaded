@@ -59,7 +59,7 @@ pub enum Effect {
     TeleportOwner([f64; 3]),
     Splash(Box<super::projectile::Splash>, Option<super::members::Member>),
     Breath(Box<super::flying::Breath>),
-    Linger,
+    Linger(f32),
     Kill(Box<mob::MobKill>),
     Log(String),
     Bred(Box<mob::Breeding>),
@@ -273,6 +273,7 @@ pub struct Heard {
     pub except: Option<u128>,
 }
 
+#[derive(Default)]
 pub struct Onlookers {
     pub presences: Vec<Presence>,
     pub glimpses: Vec<PlayerGlimpse>,

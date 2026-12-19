@@ -3,11 +3,29 @@ use std::sync::{Arc, LazyLock};
 pub const LAYER_BYTES: usize = 2048;
 const PLANE_BYTES: usize = 128;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DataLayer {
-    data: Option<Arc<[u8; LAYER_BYTES]>>,
-    default: u8,
+#[derive(Clone, Debug)]
+enum Backing {
+    Uniform(u8),
+    Owned(Box<[u8; LAYER_BYTES]>),
+    Shared(Arc<[u8; LAYER_BYTES]>),
 }
+
+#[derive(Clone, Debug)]
+pub struct DataLayer {
+    backing: Backing,
+}
+
+impl PartialEq for DataLayer {
+    fn eq(&self, other: &Self) -> bool {
+        match (&self.backing, &other.backing) {
+            (Backing::Uniform(a), Backing::Uniform(b)) => a == b,
+            (Backing::Uniform(_), _) | (_, Backing::Uniform(_)) => false,
+            _ => self.raw() == other.raw(),
+        }
+    }
+}
+
+impl Eq for DataLayer {}
 
 impl Default for DataLayer {
     fn default() -> Self {
@@ -17,35 +35,45 @@ impl Default for DataLayer {
 
 impl DataLayer {
     pub fn filled(value: u8) -> DataLayer {
-        DataLayer { data: None, default: value }
+        DataLayer { backing: Backing::Uniform(value) }
     }
 
     pub fn from_bytes(bytes: [u8; LAYER_BYTES]) -> DataLayer {
-        DataLayer::from_shared(Arc::new(bytes))
+        DataLayer { backing: Backing::Owned(Box::new(bytes)) }
     }
 
     pub fn from_shared(bytes: Arc<[u8; LAYER_BYTES]>) -> DataLayer {
-        DataLayer { data: Some(bytes), default: 0 }
+        DataLayer { backing: Backing::Shared(bytes) }
     }
 
     pub fn shared(&self) -> Arc<[u8; LAYER_BYTES]> {
-        match &self.data {
-            Some(data) => Arc::clone(data),
-            None => Arc::clone(filled_array(self.default)),
+        match &self.backing {
+            Backing::Uniform(default) => Arc::clone(filled_array(*default)),
+            Backing::Owned(bytes) => Arc::new(**bytes),
+            Backing::Shared(data) => Arc::clone(data),
         }
     }
 
     pub(crate) fn share_uniform(&mut self) {
-        let Some(data) = &self.data else {
-            return;
+        let slice: &[u8; LAYER_BYTES] = match &self.backing {
+            Backing::Uniform(_) => return,
+            Backing::Owned(bytes) => bytes,
+            Backing::Shared(data) => data,
         };
-        let first = data[0];
-        if first >> 4 != first & 15 {
-            return;
+        let first = slice[0];
+        if first >> 4 == first & 15 {
+            let filled = filled_array(first);
+            let already = matches!(&self.backing, Backing::Shared(data) if Arc::ptr_eq(data, filled));
+            if !already && *slice == **filled {
+                self.backing = Backing::Shared(Arc::clone(filled));
+                return;
+            }
         }
-        let filled = filled_array(first);
-        if !Arc::ptr_eq(data, filled) && **data == **filled {
-            self.data = Some(Arc::clone(filled));
+        if let Backing::Owned(_) = &self.backing {
+            let owned = std::mem::replace(&mut self.backing, Backing::Uniform(0));
+            if let Backing::Owned(bytes) = owned {
+                self.backing = Backing::Shared(Arc::from(bytes));
+            }
         }
     }
 
@@ -57,20 +85,22 @@ impl DataLayer {
         self.set_index((y << 8 | z << 4 | x) as usize, value);
     }
 
+    #[inline(always)]
     pub(crate) fn get_index(&self, index: usize) -> u8 {
-        match &self.data {
-            Some(data) => data[index >> 1] >> (4 * (index & 1)) & 15,
-            None => self.default,
+        match &self.backing {
+            Backing::Uniform(default) => *default,
+            Backing::Owned(data) => data[index >> 1] >> (4 * (index & 1)) & 15,
+            Backing::Shared(data) => data[index >> 1] >> (4 * (index & 1)) & 15,
         }
     }
 
+    #[inline(always)]
     pub(crate) fn set_index(&mut self, index: usize, value: u8) {
         write_nibble(self.data_mut(), index, value);
     }
 
     pub fn fill(&mut self, value: u8) {
-        self.default = value;
-        self.data = None;
+        self.backing = Backing::Uniform(value);
     }
 
     pub(crate) fn set_all(&mut self, value: u8) {
@@ -84,24 +114,45 @@ impl DataLayer {
         }
     }
 
+    #[inline(always)]
     pub fn data_mut(&mut self) -> &mut [u8; LAYER_BYTES] {
-        let default = self.default;
-        Arc::make_mut(self.data.get_or_insert_with(|| Arc::new([default | default << 4; LAYER_BYTES])))
+        if !matches!(self.backing, Backing::Owned(_)) {
+            self.promote_owned();
+        }
+        match &mut self.backing {
+            Backing::Owned(bytes) => bytes,
+            _ => unreachable!(),
+        }
+    }
+
+    #[cold]
+    fn promote_owned(&mut self) {
+        let owned = match &self.backing {
+            Backing::Uniform(default) => Box::new([*default | *default << 4; LAYER_BYTES]),
+            Backing::Shared(arc) => Box::new(**arc),
+            Backing::Owned(_) => return,
+        };
+        self.backing = Backing::Owned(owned);
     }
 
     pub fn to_bytes(&self) -> [u8; LAYER_BYTES] {
-        match &self.data {
-            Some(data) => **data,
-            None => [self.default | self.default << 4; LAYER_BYTES],
+        match &self.backing {
+            Backing::Uniform(default) => [*default | *default << 4; LAYER_BYTES],
+            Backing::Owned(data) => **data,
+            Backing::Shared(data) => **data,
         }
     }
 
     pub fn raw(&self) -> Option<&[u8; LAYER_BYTES]> {
-        self.data.as_deref()
+        match &self.backing {
+            Backing::Uniform(_) => None,
+            Backing::Owned(data) => Some(data),
+            Backing::Shared(data) => Some(data),
+        }
     }
 
     pub fn is_definitely_filled_with(&self, value: u8) -> bool {
-        self.data.is_none() && self.default == value
+        matches!(self.backing, Backing::Uniform(default) if default == value)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -109,7 +160,7 @@ impl DataLayer {
     }
 
     pub(crate) fn repeat_first_plane(&self) -> DataLayer {
-        let Some(data) = &self.data else {
+        let Some(data) = self.raw() else {
             return self.clone();
         };
         let mut bytes = [0; LAYER_BYTES];
@@ -126,6 +177,7 @@ fn filled_array(value: u8) -> &'static Arc<[u8; LAYER_BYTES]> {
     &FILLED[usize::from(value & 15)]
 }
 
+#[inline(always)]
 fn write_nibble(data: &mut [u8; LAYER_BYTES], index: usize, value: u8) {
     let shift = 4 * (index & 1);
     let byte = &mut data[index >> 1];

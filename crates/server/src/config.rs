@@ -25,6 +25,7 @@ pub struct Config {
     pub crash_report: crate::crash_report::CrashReports,
     pub profile_report: ReportType,
     pub chunk_io_report: ReportType,
+    pub embedded: crate::embedded::EmbeddedSettings,
     pub properties: BTreeMap<String, Rule>,
 }
 
@@ -247,6 +248,7 @@ impl Config {
             return Err("io-threads must be above 0".to_owned());
         }
         self.performance.validate()?;
+        self.embedded.validate()?;
         self.gui.validate()?;
         if self.game.tick_millis == 0 {
             return Err("tick-millis must be above 0".to_owned());

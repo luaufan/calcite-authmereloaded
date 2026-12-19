@@ -13,14 +13,17 @@ pub(crate) const PULL_LIGHT_IN: u16 = decrease_all_directions(1);
 pub(crate) struct Queue(VecDeque<(i64, u16)>);
 
 impl Queue {
+    #[inline(always)]
     pub(crate) fn push(&mut self, node: i64, entry: u16) {
         self.0.push_back((node, entry));
     }
 
+    #[inline(always)]
     pub(crate) fn pop(&mut self) -> Option<(i64, u16)> {
         self.0.pop_front()
     }
 
+    #[inline(always)]
     pub(crate) fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -74,18 +77,22 @@ pub(crate) fn increase_sky_source(down: bool, north: bool, south: bool, west: bo
     entry
 }
 
+#[inline(always)]
 pub(crate) fn from_level(entry: u16) -> u8 {
     (entry & LEVEL_MASK) as u8
 }
 
+#[inline(always)]
 pub(crate) fn is_from_empty_shape(entry: u16) -> bool {
     entry & FROM_EMPTY_SHAPE != 0
 }
 
+#[inline(always)]
 pub(crate) fn is_increase_from_emission(entry: u16) -> bool {
     entry & FROM_EMISSION != 0
 }
 
+#[inline(always)]
 pub(crate) fn propagates(entry: u16, direction: Direction) -> bool {
     entry & direction_bit(direction) != 0
 }

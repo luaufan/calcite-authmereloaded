@@ -154,7 +154,8 @@ public class CommandTrees {
                 }
             }
             FeatureFlagSet flags = FeatureFlags.DEFAULT_FLAGS.join(FeatureFlags.REGISTRY.fromNames(enabled));
-            writeTrees(flags, out, mask);
+            writeTrees(flags, out, mask, Commands.CommandSelection.DEDICATED, "");
+            writeTrees(flags, out, mask, Commands.CommandSelection.INTEGRATED, "integrated_");
         }
         writeCustomTrees(out);
     }
@@ -220,9 +221,9 @@ public class CommandTrees {
     }
 
     @SuppressWarnings("unchecked")
-    static void writeTrees(FeatureFlagSet flags, Path out, int mask) throws Exception {
+    static void writeTrees(FeatureFlagSet flags, Path out, int mask, Commands.CommandSelection selection, String prefix) throws Exception {
         CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
-        Commands.registerVanillaCommands(dispatcher, Commands.CommandSelection.DEDICATED, CommandBuildContext.simple(flags));
+        Commands.registerVanillaCommands(dispatcher, selection, CommandBuildContext.simple(flags));
         RootCommandNode<CommandSourceStack> dispatcherRoot = dispatcher.getRoot();
         sortGameRules(dispatcherRoot);
         SuggestionBox box = SuggestionBox.fromFullTree(dispatcher);
@@ -247,7 +248,7 @@ public class CommandTrees {
             Method permissionCheck = CommandBox.class.getDeclaredMethod("convertNodePermissionCheck", Predicate.class);
             permissionCheck.setAccessible(true);
             JsonObject tree = describe(dispatcher, dispatcherRoot, sources, argumentToJson, suggestionToJson, permissionCheck);
-            Files.writeString(out.resolve("command_tree.json"), new GsonBuilder().disableHtmlEscaping().create().toJson(tree));
+            Files.writeString(out.resolve(prefix + "command_tree.json"), new GsonBuilder().disableHtmlEscaping().create().toJson(tree));
         }
         for (PermissionLevel level : levels) {
             RootCommandNode<SuggestionContext> root = new RootCommandNode<>();
@@ -260,7 +261,7 @@ public class CommandTrees {
             byte[] bytes = new byte[buffer.readableBytes()];
             buffer.readBytes(bytes);
             ClientboundCommandsPacket.STREAM_CODEC.decode(new FriendlyByteBuf(Unpooled.wrappedBuffer(bytes)));
-            Files.write(out.resolve("commands_" + mask + "_" + level.ordinal() + ".bin"), bytes);
+            Files.write(out.resolve(prefix + "commands_" + mask + "_" + level.ordinal() + ".bin"), bytes);
         }
     }
 }

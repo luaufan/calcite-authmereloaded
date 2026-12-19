@@ -39,10 +39,48 @@ impl Aquifer {
         }
     }
 
+    #[inline]
+    pub fn air_above_y(&self) -> i32 {
+        match self {
+            Aquifer::Disabled(picker) => picker.air_above_y(),
+            Aquifer::NoiseBased(aquifer) => aquifer.air_above_y(),
+        }
+    }
+
+    #[inline]
     pub fn should_schedule_fluid_update(&self) -> bool {
         match self {
             Aquifer::Disabled(_) => false,
             Aquifer::NoiseBased(aquifer) => aquifer.should_schedule_fluid_update(),
+        }
+    }
+
+    #[inline]
+    pub fn fill_column(
+        &mut self,
+        state: &RandomState,
+        ctx: &mut SamplerContext,
+        [x, min_y, z]: [i32; 3],
+        step_y: i32,
+        densities: &[f32],
+        blocks: &mut [Option<BlockState>],
+        fluid_updates: &mut [bool],
+    ) {
+        match self {
+            Aquifer::Disabled(picker) => {
+                for (i, &d) in densities.iter().enumerate() {
+                    if d > 0.0 {
+                        blocks[i] = None;
+                    } else {
+                        let y = min_y.wrapping_add((i as i32).wrapping_mul(step_y));
+                        blocks[i] = Some(picker.compute_fluid(x, y, z).at(y));
+                    }
+                    fluid_updates[i] = false;
+                }
+            }
+            Aquifer::NoiseBased(aquifer) => {
+                aquifer.fill_column(&mut Samplers { state, ctx }, [x, min_y, z], step_y, densities, blocks, fluid_updates);
+            }
         }
     }
 }

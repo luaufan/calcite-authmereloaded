@@ -41,6 +41,30 @@ impl Section {
         self.blocks = blocks;
     }
 
+    pub fn replace_blocks_narrow(&mut self, palette: &[BlockState], ids: &[u8; 4096], bits: u8) {
+        let mut hist = [0u16; 256];
+        for &id in ids {
+            hist[usize::from(id)] += 1;
+        }
+        let mut totals = [0u16; 7];
+        for (index, &block) in palette.iter().enumerate() {
+            let count = hist[index];
+            if count != 0 {
+                let w = weights(block);
+                for slot in 0..7 {
+                    totals[slot] += w[slot] * count;
+                }
+            }
+        }
+        [self.non_air, self.fluids, self.ticking_blocks, self.ticking_fluids, self.odd_shapes, self.inside_effects, self.comparators] = totals;
+        self.blocks = Container::from_ids(
+            Kind::Blocks,
+            crate::container::Palette::Indirect(palette.iter().map(|state| u32::from(state.id())).collect()),
+            bits,
+            |slot| u32::from(ids[slot]),
+        );
+    }
+
     pub fn has_only_air(&self) -> bool {
         self.non_air == 0
     }

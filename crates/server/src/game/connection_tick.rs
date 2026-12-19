@@ -11,7 +11,8 @@ use crate::messages::ConnectionId;
 
 impl Game {
     pub(super) fn tick_connections(&mut self, now: u64) {
-        let ids: Vec<ConnectionId> = self.peers.keys().copied().collect();
+        let mut ids: Vec<ConnectionId> = self.peers.keys().copied().collect();
+        ids.sort_unstable();
         let outlets: Outlets = self.peers.iter().map(|(id, peer)| (*id, peer.commands.clone())).collect();
         let hearers: Vec<Hearer> = self
             .in_game()
@@ -26,6 +27,7 @@ impl Game {
         let mut carriers: Vec<MapCarrier> = self.in_game().map(|(_, player)| player.map_carrier()).collect();
         let online: Vec<u128> = self.in_game().map(|(_, player)| player.uuid()).collect();
         let mut announcements = Vec::new();
+        let paused = self.shared.host_paused();
         'peers: for id in ids {
             self.recompute_every_reshaped_path();
             self.sync_vehicle_movement(id);
@@ -54,6 +56,11 @@ impl Game {
                 Listener::Login(_) => self.tick_login(id),
                 Listener::Configuration(configuration) => {
                     configuration.tick(now, &peer.commands, &mut self.shared)
+                }
+                Listener::Play(player) if paused => {
+                    let reason = player.tick_paused(now, &peer.commands, &mut self.shared);
+                    suggestions = player.take_ready_suggestions();
+                    reason
                 }
                 Listener::Play(player) => {
                     let mut dormitory = sleeper.take().map(|(level, mates)| Dormitory::new(&mut self.sleep_status[level], mates));
@@ -196,12 +203,12 @@ impl Game {
     }
 
     fn tick_login(&mut self, id: ConnectionId) -> Option<Component> {
-        let players_in_game = self.in_game().count();
+        let in_game: Vec<u128> = self.in_game().map(|(_, player)| player.profile.id).collect();
         let peer = self.peers.get_mut(&id)?;
         let Listener::Login(login) = &mut peer.listener else {
             return None;
         };
-        match login.check(peer.address, players_in_game, &peer.commands, &mut self.shared) {
+        match login.check(peer.address, &in_game, &peer.commands, &mut self.shared) {
             Verification::Refused(reason) => return Some(reason),
             Verification::Failed(exception) => {
                 self.fail_packet_handling(id, exception);
@@ -261,7 +268,7 @@ impl Game {
         if let Some(player) = self.player_mut(id) {
             player.set_attackers(attackers);
         }
-        let pushees = self.player_pushees(level);
+        let pushees = self.cached_player_pushees(level);
         let colliders = self.player_colliders(id, None);
         let brushing = self.player(id).is_some_and(|player| player.is_using_item() && player.holds_brush());
         let store_facts = self.store_facts(id, None, brushing);

@@ -1,6 +1,6 @@
 [package]
 name = "calcite-gamefiles"
-description = "Fetches Mojang's official server jar and reads the vanilla datapack, feature packs, structures and language text from it"
+description = "Fetches Mojang's official server jar and reads the vanilla datapack, feature packs, structures and language text from it or from the client jar"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

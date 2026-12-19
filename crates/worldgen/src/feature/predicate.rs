@@ -56,6 +56,41 @@ impl PredicateDef {
 }
 
 impl RuleTestDef {
+    #[inline]
+    pub fn is_pure_state(&self) -> bool {
+        match self {
+            RuleTestDef::AlwaysTrue | RuleTestDef::Tag(_) | RuleTestDef::Block(_) | RuleTestDef::State(_) => true,
+            RuleTestDef::RandomBlock(..) | RuleTestDef::RandomState(..) | RuleTestDef::Height { .. } => false,
+            RuleTestDef::Not(inner) => inner.is_pure_state(),
+            RuleTestDef::AllOf(parts) | RuleTestDef::AnyOf(parts) => parts.iter().all(RuleTestDef::is_pure_state),
+        }
+    }
+
+    #[inline]
+    pub fn may_match_air(&self) -> bool {
+        match self {
+            RuleTestDef::AlwaysTrue | RuleTestDef::Height { .. } | RuleTestDef::Not(_) => true,
+            RuleTestDef::Tag(tag) => tag.contains(BlockState::AIR),
+            RuleTestDef::Block(block) => block.get() == BlockState::AIR.block(),
+            RuleTestDef::State(expected) => expected.get() == BlockState::AIR,
+            RuleTestDef::RandomBlock(block, _) => block.get() == BlockState::AIR.block(),
+            RuleTestDef::RandomState(expected, _) => expected.get() == BlockState::AIR,
+            RuleTestDef::AllOf(parts) => parts.iter().all(RuleTestDef::may_match_air),
+            RuleTestDef::AnyOf(parts) => parts.iter().any(RuleTestDef::may_match_air),
+        }
+    }
+
+    pub fn draws_on_air(&self) -> bool {
+        match self {
+            RuleTestDef::RandomBlock(block, _) => block.get() == BlockState::AIR.block(),
+            RuleTestDef::RandomState(expected, _) => expected.get() == BlockState::AIR,
+            RuleTestDef::Not(inner) => inner.draws_on_air(),
+            RuleTestDef::AllOf(parts) | RuleTestDef::AnyOf(parts) => parts.iter().any(RuleTestDef::draws_on_air),
+            RuleTestDef::AlwaysTrue | RuleTestDef::Height { .. } | RuleTestDef::Tag(_) | RuleTestDef::Block(_) | RuleTestDef::State(_) => false,
+        }
+    }
+
+    #[inline]
     pub fn test(&self, state: BlockState, position: [i32; 3], random: &mut impl RandomSource) -> bool {
         match self {
             RuleTestDef::AlwaysTrue => true,

@@ -66,52 +66,42 @@ impl Connection {
         packet(UNTRACK, source.uuid, None, &WaypointShape::Empty, tuning)
     }
 
-    pub fn update(&mut self, source: &WaypointSource, receiver: &WaypointReceiver, tuning: &Tracking) -> Option<Vec<u8>> {
-        let (icon, shape) = match self {
+    pub fn refresh(&mut self, source: &WaypointSource, receiver: &WaypointReceiver, tuning: &Tracking) -> Result<Option<Vec<u8>>, ()> {
+        match self {
             Connection::Block { icon, last } => {
                 let current = block_of(source.position);
-                if manhattan(current, *last) <= 0 {
-                    return None;
+                let dist = manhattan(*last, current);
+                if dist > tuning.connection_reach || ignores(source, receiver) {
+                    return Err(());
+                }
+                if dist <= 0 {
+                    return Ok(None);
                 }
                 *last = current;
-                (icon.clone(), WaypointShape::Block(current))
+                Ok(Some(packet(UPDATE, source.uuid, Some(icon), &WaypointShape::Block(current), tuning)))
             }
             Connection::Chunk { icon, last } => {
                 let current = chunk_of(source.position);
-                if chessboard(current, *last) <= 0 {
-                    return None;
+                let dist = chessboard(*last, current);
+                if dist > tuning.connection_reach || ignores(source, receiver) || chunk_visible(*last, receiver) {
+                    return Err(());
+                }
+                if dist <= 0 {
+                    return Ok(None);
                 }
                 *last = current;
-                (icon.clone(), WaypointShape::Chunk(current.0, current.1))
+                Ok(Some(packet(UPDATE, source.uuid, Some(icon), &WaypointShape::Chunk(current.0, current.1), tuning)))
             }
             Connection::Azimuth { icon, last_angle } => {
+                if ignores(source, receiver) || chunk_visible(chunk_of(source.position), receiver) || !really_far(source, receiver, tuning) {
+                    return Err(());
+                }
                 let current = angle(source, receiver);
-                let turned = (current - *last_angle).abs() > tuning.azimuth_tolerance;
-                if !turned {
-                    return None;
+                if (current - *last_angle).abs() <= tuning.azimuth_tolerance {
+                    return Ok(None);
                 }
                 *last_angle = current;
-                (icon.clone(), WaypointShape::Azimuth(current))
-            }
-        };
-        Some(packet(UPDATE, source.uuid, Some(&icon), &shape, tuning))
-    }
-
-    pub fn is_broken(&self, source: &WaypointSource, receiver: &WaypointReceiver, tuning: &Tracking) -> bool {
-        match *self {
-            Connection::Block { last, .. } => {
-                manhattan(last, block_of(source.position)) > tuning.connection_reach
-                    || ignores(source, receiver)
-            }
-            Connection::Chunk { last, .. } => {
-                chessboard(last, chunk_of(source.position)) > tuning.connection_reach
-                    || ignores(source, receiver)
-                    || chunk_visible(last, receiver)
-            }
-            Connection::Azimuth { .. } => {
-                ignores(source, receiver)
-                    || chunk_visible(chunk_of(source.position), receiver)
-                    || !really_far(source, receiver, tuning)
+                Ok(Some(packet(UPDATE, source.uuid, Some(icon), &WaypointShape::Azimuth(current), tuning)))
             }
         }
     }

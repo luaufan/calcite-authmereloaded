@@ -4,6 +4,8 @@ use calcite_protocol::play;
 use super::attributes::Attributes;
 use super::inventory::Inventory;
 
+pub(in crate::game) const ARMOR_SLOTS: [EquipmentSlot; 5] = [EquipmentSlot::Feet, EquipmentSlot::Legs, EquipmentSlot::Chest, EquipmentSlot::Head, EquipmentSlot::Body];
+
 const SWAP_HANDS_EVENT: u8 = 55;
 
 pub trait Worn {

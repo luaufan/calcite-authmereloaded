@@ -434,7 +434,7 @@ impl PlayListener {
         let first_tick = self.sight.first_tick;
         let source = self.vibration_source();
         let signals = &mut self.sight.signals;
-        let motions: Vec<Motion> = self.movement.body.take_motions().collect();
+        let motions = self.movement.body.take_motions_vec();
         for motion in motions {
             match motion {
                 Motion::Moved(position) if !first_tick => signals.push(Signal::Moved(position)),

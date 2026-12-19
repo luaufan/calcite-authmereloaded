@@ -21,7 +21,7 @@ impl Program {
         mask: Option<&[bool]>,
     ) {
         if let Some(mask) = mask
-            && self.pure(id)
+            && self.skippable(ctx, id)
             && !mask.contains(&true)
         {
             return;
@@ -49,16 +49,41 @@ impl Program {
                 self.sample_volume(ctx, *shift_z, &mut shift_z_values, volume);
                 let noise = &self.noises[*noise as usize];
                 let mut index = 0;
-                for x in 0..volume.size_x {
-                    let base_x = f64::from(volume.block_x(x)) * xz_scale;
-                    for z in 0..volume.size_z {
-                        let base_z = f64::from(volume.block_z(z)) * xz_scale;
-                        for y in 0..volume.size_y {
-                            let noise_x = base_x + f64::from(out[index]);
-                            let noise_y = f64::from(volume.block_y(y)) * y_scale;
-                            let noise_z = base_z + f64::from(shift_z_values[index]);
-                            out[index] = noise.get(noise_x, noise_y, noise_z);
-                            index += 1;
+                if *y_scale == 0.0 {
+                    for x in 0..volume.size_x {
+                        let base_x = f64::from(volume.block_x(x)) * xz_scale;
+                        for z in 0..volume.size_z {
+                            let base_z = f64::from(volume.block_z(z)) * xz_scale;
+                            let mut prev_x = u64::MAX;
+                            let mut prev_z = u64::MAX;
+                            let mut prev_val = 0.0f32;
+                            for _ in 0..volume.size_y {
+                                let noise_x = base_x + f64::from(out[index]);
+                                let noise_z = base_z + f64::from(shift_z_values[index]);
+                                let bx = noise_x.to_bits();
+                                let bz = noise_z.to_bits();
+                                if bx != prev_x || bz != prev_z {
+                                    prev_val = noise.get_2d(noise_x, noise_z);
+                                    prev_x = bx;
+                                    prev_z = bz;
+                                }
+                                out[index] = prev_val;
+                                index += 1;
+                            }
+                        }
+                    }
+                } else {
+                    for x in 0..volume.size_x {
+                        let base_x = f64::from(volume.block_x(x)) * xz_scale;
+                        for z in 0..volume.size_z {
+                            let base_z = f64::from(volume.block_z(z)) * xz_scale;
+                            for y in 0..volume.size_y {
+                                let noise_x = base_x + f64::from(out[index]);
+                                let noise_y = f64::from(volume.block_y(y)) * y_scale;
+                                let noise_z = base_z + f64::from(shift_z_values[index]);
+                                out[index] = noise.get(noise_x, noise_y, noise_z);
+                                index += 1;
+                            }
                         }
                     }
                 }
@@ -307,13 +332,16 @@ fn gradient_volume(out: &mut [f32], volume: &Volume, axis: Axis, compute: impl F
             }
         }
         Axis::Y => {
+            let column = volume.size_y as usize;
+            if column == 0 || out.is_empty() {
+                return;
+            }
             for y in 0..volume.size_y {
-                let value = compute(volume.block_y(y));
-                for z in 0..volume.size_z {
-                    for x in 0..volume.size_x {
-                        out[volume.index(x, y, z)] = value;
-                    }
-                }
+                out[y as usize] = compute(volume.block_y(y));
+            }
+            let (first, rest) = out.split_at_mut(column);
+            for col in rest.chunks_exact_mut(column) {
+                col.copy_from_slice(first);
             }
         }
         Axis::Z => {

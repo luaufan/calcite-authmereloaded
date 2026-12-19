@@ -50,8 +50,9 @@ impl Game {
             return;
         }
         let request = JigsawRequest { pool, target: intern(&start.target), max_depth: generate.levels, position: start.position, keep_jigsaws: generate.keep_jigsaws };
-        let (world, ids) = self.shared.world_and_ids();
-        let arrivals = Arrivals::into(&mut self.entities[level], ids);
+        let difficulty = self.shared.difficulty();
+        let (world, ids, profiles) = self.shared.world_and_arrivals();
+        let arrivals = Arrivals::into(&mut self.entities[level], ids, profiles, difficulty);
         let placed = world.levels[level].place_jigsaw(&request, &arrivals);
         let joined = arrivals.joined();
         self.admit_placed(level, joined);

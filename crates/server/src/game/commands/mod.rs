@@ -58,6 +58,7 @@ mod operators;
 mod particle;
 mod perf;
 mod place;
+mod publish;
 mod jfr;
 mod post_effect;
 pub(in crate::game) mod profiles;
@@ -100,7 +101,7 @@ use std::rc::Rc;
 use std::sync::{LazyLock, OnceLock};
 
 use calcite_brigadier::{BuiltIn, Context, ContextChain, Family, Flags, Kind, StringReader, SyntaxError, Tree};
-use calcite_data::{COMMAND_NODES, CommandNodeKind};
+use calcite_data::{CommandNodeData, CommandNodeKind, CommandSelection, command_nodes, command_nodes_of, command_selection};
 use calcite_java::character::utf16_len;
 use calcite_nbt::Tag;
 use calcite_protocol::plain_text;
@@ -186,6 +187,7 @@ const EXECUTORS: &[&[(&str, Executor)]] = &[
     perf::EXECUTORS,
     jfr::EXECUTORS,
     post_effect::EXECUTORS,
+    publish::EXECUTORS,
     random::EXECUTORS,
     recipe::EXECUTORS,
     scoreboard::EXECUTORS,
@@ -299,9 +301,21 @@ pub static COMMANDS: LazyLock<Commands> = LazyLock::new(|| Commands::load().unwr
 
 impl Commands {
     fn load() -> Result<Commands, String> {
+        let nodes = command_nodes();
         let mut tree = Tree::default();
-        let (parents, paths) = node_paths();
-        for (id, node) in COMMAND_NODES.iter().enumerate() {
+        let (parents, paths) = node_paths(nodes);
+        let other_paths = node_paths(command_nodes_of(other_selection())).1;
+        let place = |path: &str, accepts: fn(&CommandNodeData) -> bool, what: &str| -> Result<Option<usize>, String> {
+            match paths.iter().position(|known| known == path).filter(|&id| accepts(&nodes[id])) {
+                Some(id) => Ok(Some(id)),
+                None if other_paths.iter().any(|known| known == path) => Ok(None),
+                None => Err(format!("no {what} {path}")),
+            }
+        };
+        let executable: fn(&CommandNodeData) -> bool = |node| node.executable;
+        let modifying: fn(&CommandNodeData) -> bool = |node| node.modifier;
+        let suggesting: fn(&CommandNodeData) -> bool = |node| node.suggests;
+        for (id, node) in nodes.iter().enumerate() {
             if id == 0 {
                 continue;
             }
@@ -323,79 +337,61 @@ impl Commands {
             let added = tree.add(parent, kind, flags);
             assert_eq!(added, id, "command nodes come in tree order");
         }
-        for (id, node) in COMMAND_NODES.iter().enumerate() {
+        for (id, node) in nodes.iter().enumerate() {
             if let Some(target) = node.redirect {
                 tree.set_redirect(id, target);
             }
         }
-        let mut executors = vec![None; COMMAND_NODES.len()];
+        let mut executors = vec![None; nodes.len()];
         let generated: Vec<(String, Executor)> = GENERATED_EXECUTORS.iter().flat_map(|list| list()).collect();
         let all = EXECUTORS
             .iter()
             .flat_map(|list| list.iter().copied())
             .chain(generated.iter().map(|(path, executor)| (path.as_str(), *executor)));
         for (path, executor) in all {
-            let id = paths
-                .iter()
-                .position(|known| known == path)
-                .filter(|&id| COMMAND_NODES[id].executable)
-                .ok_or_else(|| format!("no executable command node {path}"))?;
-            executors[id] = Some(executor);
+            if let Some(id) = place(path, executable, "executable command node")? {
+                executors[id] = Some(executor);
+            }
         }
-        let mut modifiers = vec![None; COMMAND_NODES.len()];
+        let mut modifiers = vec![None; nodes.len()];
         for (path, modifier) in GENERATED_MODIFIERS.iter().flat_map(|list| list()) {
-            let id = paths
-                .iter()
-                .position(|known| *known == path)
-                .filter(|&id| COMMAND_NODES[id].modifier)
-                .ok_or_else(|| format!("no command node {path} with a modifier"))?;
-            modifiers[id] = Some(modifier);
+            if let Some(id) = place(&path, modifying, "command node with a modifier")? {
+                modifiers[id] = Some(modifier);
+            }
         }
-        let mut filters = vec![None; COMMAND_NODES.len()];
+        let mut filters = vec![None; nodes.len()];
         for (path, filter) in execute::filters() {
-            let id = paths
-                .iter()
-                .position(|known| *known == path)
-                .filter(|&id| COMMAND_NODES[id].modifier)
-                .ok_or_else(|| format!("no command node {path} with a modifier"))?;
-            filters[id] = Some(filter);
+            if let Some(id) = place(&path, modifying, "command node with a modifier")? {
+                filters[id] = Some(filter);
+            }
         }
-        let mut custom_executors = vec![None; COMMAND_NODES.len()];
+        let mut custom_executors = vec![None; nodes.len()];
         for (path, executor) in GENERATED_CUSTOM_EXECUTORS.iter().flat_map(|list| list()) {
-            let id = paths
-                .iter()
-                .position(|known| *known == path)
-                .filter(|&id| COMMAND_NODES[id].executable)
-                .ok_or_else(|| format!("no executable command node {path}"))?;
-            custom_executors[id] = Some(executor);
+            if let Some(id) = place(&path, executable, "executable command node")? {
+                custom_executors[id] = Some(executor);
+            }
         }
-        let mut custom_modifiers = vec![None; COMMAND_NODES.len()];
+        let mut custom_modifiers = vec![None; nodes.len()];
         for &(path, modifier) in CUSTOM_MODIFIERS {
-            let id = paths
-                .iter()
-                .position(|known| known == path)
-                .filter(|&id| COMMAND_NODES[id].modifier)
-                .ok_or_else(|| format!("no command node {path} with a modifier"))?;
-            custom_modifiers[id] = Some(modifier);
+            if let Some(id) = place(path, modifying, "command node with a modifier")? {
+                custom_modifiers[id] = Some(modifier);
+            }
         }
-        if let Some(id) = (1..COMMAND_NODES.len()).find(|&id| COMMAND_NODES[id].modifier && modifiers[id].is_none() && filters[id].is_none() && custom_modifiers[id].is_none()) {
+        if let Some(id) = (1..nodes.len()).find(|&id| nodes[id].modifier && modifiers[id].is_none() && filters[id].is_none() && custom_modifiers[id].is_none()) {
             return Err(format!("command node {} has no modifier", paths[id]));
         }
-        let mut suggesters = vec![None; COMMAND_NODES.len()];
+        let mut suggesters = vec![None; nodes.len()];
         let generated: Vec<(String, Suggester)> = GENERATED_SUGGESTERS.iter().flat_map(|list| list()).collect();
         let all = SUGGESTERS
             .iter()
             .flat_map(|list| list.iter().copied())
             .chain(generated.iter().map(|(path, suggester)| (path.as_str(), *suggester)));
         for (path, suggester) in all {
-            let id = paths
-                .iter()
-                .position(|known| known == path)
-                .filter(|&id| COMMAND_NODES[id].suggests)
-                .ok_or_else(|| format!("no command node {path} with its own suggestions"))?;
-            suggesters[id] = Some(suggester);
+            if let Some(id) = place(path, suggesting, "command node with its own suggestions")? {
+                suggesters[id] = Some(suggester);
+            }
         }
-        let handlers = (0..COMMAND_NODES.len())
+        let handlers = (0..nodes.len())
             .map(|id| Handlers {
                 custom_modifier: custom_modifiers[id],
                 filter: filters[id],
@@ -442,10 +438,17 @@ impl Commands {
     }
 }
 
-fn node_paths() -> (Vec<usize>, Vec<String>) {
-    let mut parents = vec![0; COMMAND_NODES.len()];
-    let mut paths = vec![String::new(); COMMAND_NODES.len()];
-    for (id, node) in COMMAND_NODES.iter().enumerate() {
+fn other_selection() -> CommandSelection {
+    match command_selection() {
+        CommandSelection::Dedicated => CommandSelection::Integrated,
+        CommandSelection::Integrated => CommandSelection::Dedicated,
+    }
+}
+
+fn node_paths(nodes: &[CommandNodeData]) -> (Vec<usize>, Vec<String>) {
+    let mut parents = vec![0; nodes.len()];
+    let mut paths = vec![String::new(); nodes.len()];
+    for (id, node) in nodes.iter().enumerate() {
         for &child in node.children {
             parents[child] = id;
         }

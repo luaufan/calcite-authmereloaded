@@ -53,8 +53,14 @@ struct Carved<'m> {
 }
 
 impl Carved<'_> {
+    #[inline(always)]
     fn at(&self, y: i32) -> bool {
         self.mask.is_some_and(|mask| mask.is_carved(self.x, y, self.z))
+    }
+
+    #[inline(always)]
+    fn highest_in(&self, y_low: i32, y_high: i32) -> Option<i32> {
+        self.mask.and_then(|mask| mask.highest_carved_in(self.x, self.z, y_low, y_high))
     }
 }
 
@@ -97,7 +103,6 @@ impl<'r, 'c> TerrainBuilder<'r, 'c> {
 
     fn fill_column(&mut self, chunk: &mut ProtoChunk, column: &NoiseColumn, [block_x, block_z]: [i32; 2], carved: &Carved, terrain: &mut NoiseTerrain) {
         let known = known();
-        let root = self.context.system.root;
         let (min_y, max_y) = (chunk.generation_min_y(), chunk.generation_max_y());
         self.context.update_xz(block_x, block_z, column.gradient[0], column.gradient[1]);
         let mut solid_above = 0;
@@ -105,7 +110,9 @@ impl<'r, 'c> TerrainBuilder<'r, 'c> {
         let mut next_ceiling = i32::MAX;
         let mut carved_top = false;
         let mut span: Option<(i32, Option<BlockState>)> = None;
-        for index in (0..=column.top_index).rev() {
+        let mut pending: Option<(BlockState, i32, i32)> = None;
+        let mut index = column.top_index;
+        while index >= 0 {
             let block_y = column.min_y + index;
             let in_range = block_y >= min_y && block_y <= max_y;
             let is_carved = carved.at(block_y);
@@ -122,7 +129,15 @@ impl<'r, 'c> TerrainBuilder<'r, 'c> {
                         fluid_height = block_y + 1;
                     }
                     if in_range {
-                        chunk.set_block_state(block_x, block_y, block_z, fluid);
+                        if let Some((state, y_low, y_high)) = pending
+                            && state == fluid
+                            && y_low == block_y + 1
+                        {
+                            pending = Some((state, block_y, y_high));
+                        } else {
+                            flush_pending(chunk, block_x, block_z, &mut pending);
+                            pending = Some((fluid, block_y, block_y));
+                        }
                         if column.fluid_updates[index as usize] {
                             chunk.mark_for_post_processing(block_x, block_y, block_z);
                         }
@@ -135,32 +150,62 @@ impl<'r, 'c> TerrainBuilder<'r, 'c> {
                     }
                     solid_above += 1;
                     if !in_range {
+                        index -= 1;
                         continue;
                     }
                     let solid_below = index - next_ceiling + 1;
                     let bottom_y = column.min_y + next_ceiling.max(0);
-                    let mut block = match span {
-                        Some((low, block)) if block_y >= low => block,
+                    let (mut block, span_low) = match span {
+                        Some((low, block)) if block_y >= low => (block, low),
                         _ => {
                             self.context.update_y((solid_above, solid_below), fluid_height, [block_y, bottom_y]);
-                            let (block, low) = self.context.apply_span(root);
+                            let (block, low) = self.context.apply_span();
                             span = Some((low, block));
-                            block
+                            (block, low)
                         }
                     };
+                    if !is_carved && !carved_top {
+                        let run_low_y = span_low.max(min_y).max(column.min_y + next_ceiling + 1);
+                        if run_low_y < block_y && block.is_none_or(|b| !b.has_fluid()) {
+                            let safe_low_y = match carved.highest_in(run_low_y, block_y - 1) {
+                                Some(carved_y) => carved_y + 1,
+                                None => run_low_y,
+                            };
+                            if safe_low_y < block_y {
+                                if let Some(block) = block {
+                                    if let Some((state, y_low, y_high)) = pending
+                                        && state == block
+                                        && y_low == block_y + 1
+                                    {
+                                        pending = Some((state, safe_low_y, y_high));
+                                    } else {
+                                        flush_pending(chunk, block_x, block_z, &mut pending);
+                                        pending = Some((block, safe_low_y, block_y));
+                                    }
+                                }
+                                let extra = block_y - safe_low_y;
+                                solid_above += extra;
+                                index -= extra + 1;
+                                continue;
+                            }
+                        }
+                    }
                     if is_carved && block.is_none_or(|block| !known.uncarvable.contains(block.block())) {
                         let position = [block_x, block_y, block_z];
                         match terrain.aquifer.compute_substance(self.state, self.context.samplers(), position, 0.0) {
                             Some(BlockState::AIR) => {
                                 carved_top |= solid_above == 1;
+                                index -= 1;
                                 continue;
                             }
                             Some(fluid) => {
                                 carved_top |= solid_above == 1;
+                                flush_pending(chunk, block_x, block_z, &mut pending);
                                 chunk.set_block_state(block_x, block_y, block_z, fluid);
                                 if terrain.aquifer.should_schedule_fluid_update() {
                                     chunk.mark_for_post_processing(block_x, block_y, block_z);
                                 }
+                                index -= 1;
                                 continue;
                             }
                             None => {}
@@ -169,19 +214,29 @@ impl<'r, 'c> TerrainBuilder<'r, 'c> {
                     if carved_top {
                         if block.is_some_and(|block| block.block() == known.dirt) {
                             self.context.update_y((1, solid_below), fluid_height, [block_y, bottom_y]);
-                            block = self.context.apply_span(root).0;
+                            block = self.context.apply_span().0;
                         }
                         carved_top = false;
                     }
                     if let Some(block) = block {
-                        chunk.set_block_state(block_x, block_y, block_z, block);
+                        if let Some((state, y_low, y_high)) = pending
+                            && state == block
+                            && y_low == block_y + 1
+                        {
+                            pending = Some((state, block_y, y_high));
+                        } else {
+                            flush_pending(chunk, block_x, block_z, &mut pending);
+                            pending = Some((block, block_y, block_y));
+                        }
                         if block.has_fluid() {
                             chunk.mark_for_post_processing(block_x, block_y, block_z);
                         }
                     }
                 }
             }
+            index -= 1;
         }
+        flush_pending(chunk, block_x, block_z, &mut pending);
     }
 
     fn extend_eroded_badlands(&self, column: &mut NoiseColumn, block_x: i32, block_z: i32) {
@@ -267,6 +322,17 @@ impl<'r, 'c> TerrainBuilder<'r, 'c> {
                     chunk.mark_for_post_processing(block_x, y, block_z);
                 }
             }
+        }
+    }
+}
+
+#[inline(always)]
+fn flush_pending(chunk: &mut ProtoChunk, block_x: i32, block_z: i32, pending: &mut Option<(BlockState, i32, i32)>) {
+    if let Some((state, y_low, y_high)) = pending.take() {
+        if y_low == y_high {
+            chunk.set_block_state(block_x, y_low, block_z, state);
+        } else {
+            chunk.set_column_run(block_x, block_z, y_low, y_high, state);
         }
     }
 }

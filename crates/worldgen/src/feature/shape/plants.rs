@@ -137,7 +137,7 @@ pub fn has_vine_faces(state: BlockState) -> bool {
 pub fn vine_state<L: LevelReader + ?Sized>(mut state: BlockState, level: &L, position: [i32; 3]) -> BlockState {
     let up = above(position);
     if flag(state, "up") {
-        state = with_flag(state, "up", can_attach_to(level, Direction::Up, position));
+        state = with_flag(state, "up", attaches_to(level, Direction::Down, up, level.block(up)));
     }
     let mut above_state = None;
     for side in VINE_SIDES {

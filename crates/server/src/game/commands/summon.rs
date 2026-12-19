@@ -88,10 +88,14 @@ fn create_entity(game: &mut Game, context: &Ctx, at: [f64; 3], tag: Option<&Comp
     }
     let mut tag = tag.map(Compound::copy).unwrap_or_default();
     tag.insert("id".to_owned(), Tag::String(name.to_owned()));
+    let difficulty = game.shared.difficulty();
     let shared = &mut game.shared;
-    let Some(mut tree) = load_tree(kind, &tag, Some(at), &mut *shared) else {
+    let Some(mut tree) = load_tree(kind, &tag, Some(at), &mut *shared, difficulty) else {
         return Err(failure("commands.summon.failed", Vec::new()));
     };
+    for entity in &mut tree {
+        game.apply_loaded_team(entity);
+    }
     let level = context.source.level;
     let mut jockey = None;
     if finalize {

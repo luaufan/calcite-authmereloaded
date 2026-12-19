@@ -43,6 +43,7 @@ impl Draft {
         for (index, section) in chunk.sections.iter().enumerate() {
             let blocks = &section.blocks;
             match &blocks.palette {
+                Palette::Single(value) if *value == u32::from(BlockState::AIR.id()) => {}
                 Palette::Single(value) => raw.load_section_ids(index, vec![block_state(*value)], 0, Box::new([0; SECTION_BLOCKS])),
                 Palette::Indirect(entries) if blocks.bits <= NARROW_BITS => {
                     let mut ids = Box::new([0; SECTION_BLOCKS]);
@@ -103,6 +104,7 @@ impl Draft {
                 raw.set_block_entity(position, entity);
             }
         }
+        raw.set_created_block_entities(proto.created_block_entities.clone());
         match generated {
             Some(generated) => {
                 *raw.block_ticks_mut() = generated.blocks;
@@ -132,26 +134,29 @@ impl Draft {
             if !source.written() {
                 continue;
             }
-            section.replace_blocks(match source.palette() {
-                SectionPalette::Air => Container::single(u32::from(BlockState::AIR.id())),
-                SectionPalette::Narrow { palette, bits: 0, .. } => Container::single(u32::from(palette[0].id())),
-                SectionPalette::Narrow { palette, ids, bits } => Container::from_ids(
+            match source.palette() {
+                SectionPalette::Air => section.replace_blocks(Container::single(u32::from(BlockState::AIR.id()))),
+                SectionPalette::Narrow { palette, bits: 0, .. } => section.replace_blocks(Container::single(u32::from(palette[0].id()))),
+                SectionPalette::Narrow { palette, ids, bits } => section.replace_blocks_narrow(palette, ids, bits),
+                SectionPalette::Wide(states) => section.replace_blocks(Container::from_ids(
                     ContainerKind::Blocks,
-                    Palette::Indirect(palette.iter().map(|state| u32::from(state.id())).collect()),
-                    bits,
-                    |slot| u32::from(ids[slot]),
-                ),
-                SectionPalette::Wide(states) => {
-                    Container::from_ids(ContainerKind::Blocks, Palette::Global, block_bits, |slot| u32::from(states[slot].id()))
-                }
-            });
+                    Palette::Global,
+                    block_bits,
+                    |slot| u32::from(states[slot].id()),
+                )),
+            }
         }
         proto.noise_biomes = raw.noise_biomes().map(noise_containers);
         if proto.status >= ChunkStatus::Terrain {
+            let mut heights = [0u16; 256];
             for kind in Heightmap::ALL {
-                let heights: Vec<u16> = (0..256)
-                    .map(|column| (raw.first_available(raw_kind(kind), column % 16, column / 16) - raw.min_y()) as u16)
-                    .collect();
+                let raw_k = raw_kind(kind);
+                if !raw.has_heightmap(raw_k) {
+                    continue;
+                }
+                for (column, slot) in heights.iter_mut().enumerate() {
+                    *slot = (raw.first_available(raw_k, (column & 15) as i32, (column >> 4) as i32) - raw.min_y()) as u16;
+                }
                 *proto.heightmap_mut(kind) = pack_heights(proto.chunk.height_packing(), &heights);
                 if !proto.present.contains(&kind) {
                     proto.present.push(kind);
@@ -162,6 +167,7 @@ impl Draft {
         let mut entities: Vec<([i32; 3], Compound)> = raw.block_entities().iter().map(|(&position, entity)| (position, block_entity(position, entity))).collect();
         entities.sort_by_key(|(position, _)| previous.iter().position(|old| *old == Some(*position)).unwrap_or(usize::MAX));
         proto.chunk.block_entities = entities.into_iter().map(|(_, tag)| tag).collect();
+        proto.created_block_entities = raw.created_block_entities().to_vec();
         proto.chunk.kept.block_ticks = None;
         proto.chunk.kept.fluid_ticks = None;
         proto.post_processing = None;
@@ -177,10 +183,10 @@ impl Draft {
 fn block_biomes(container: &Container) -> BlockBiomes {
     match &container.palette {
         Palette::Single(value) => BlockBiomes::uniform(*value as Biome),
-        Palette::Indirect(entries) => BlockBiomes::loaded(
+        Palette::Indirect(entries) => BlockBiomes::from_packed(
             entries.iter().map(|&value| value as Biome).collect(),
             container.bits,
-            |slot| container.get(slot) as Biome,
+            &container.data,
         ),
         Palette::Global => {
             let mut palette: Vec<Biome> = Vec::new();
@@ -246,8 +252,8 @@ fn unpack_quart(slot: usize) -> [i32; 3] {
     [(slot & 3) as i32, (slot >> 4 & 3) as i32, (slot >> 2 & 3) as i32]
 }
 
-fn unpack_heights(packing: HeightPacking, longs: &[u64]) -> Vec<u16> {
-    (0..256).map(|column| packing.get(longs, column) as u16).collect()
+fn unpack_heights(packing: HeightPacking, longs: &[u64]) -> [u16; 256] {
+    std::array::from_fn(|column| packing.get(longs, column) as u16)
 }
 
 fn pack_heights(packing: HeightPacking, heights: &[u16]) -> Vec<u64> {

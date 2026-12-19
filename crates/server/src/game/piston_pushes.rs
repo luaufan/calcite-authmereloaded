@@ -42,9 +42,10 @@ impl Game {
                     false
                 }
                 BlockEntityStep::Conduit(pulse) => {
+                    let reached = self.settle_level_effects(level, lent);
                     self.conduit_pulse(level, &pulse);
                     self.shared.world.levels[level].conduit_ambience(pulse.pos);
-                    false
+                    reached
                 }
             };
             if moved {

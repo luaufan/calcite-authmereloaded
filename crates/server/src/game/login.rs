@@ -57,14 +57,14 @@ impl LoginListener {
     pub fn check(
         &self,
         address: SocketAddr,
-        players_in_game: usize,
+        in_game: &[u128],
         commands: &Outbox,
         shared: &mut Shared,
     ) -> Verification {
         let Stage::Verifying(profile) = &self.stage else {
             return Verification::Unchanged;
         };
-        match shared.players.can_login(address, profile, players_in_game, shared.properties.white_list) {
+        match shared.players.can_login(address, profile, in_game, shared.properties.white_list) {
             Ok(Some(reason)) => return Verification::Refused(reason),
             Ok(None) => {}
             Err(exception) => return Verification::Failed(exception),

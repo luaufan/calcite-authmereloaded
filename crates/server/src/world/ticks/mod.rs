@@ -1,8 +1,9 @@
 mod container;
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::VecDeque;
 
 use calcite_java::{LongKey, OpenHashMap, PriorityQueue};
+use calcite_world::pos_hash::{PosMap, PosSet};
 
 pub use container::{ChunkTicks, Pos, SavedTick, ScheduledTick};
 
@@ -49,22 +50,22 @@ impl Area {
 }
 
 pub struct LevelTicks {
-    containers: HashMap<i64, ChunkTicks>,
+    containers: PosMap<i64, ChunkTicks>,
     next_trigger: OpenHashMap<LongKey, i64>,
     due: PriorityQueue<Due>,
     this_tick: VecDeque<ScheduledTick>,
-    this_tick_keys: HashSet<(u32, Pos)>,
+    this_tick_keys: PosSet<(u32, Pos)>,
     ran: Vec<ScheduledTick>,
 }
 
 impl Default for LevelTicks {
     fn default() -> Self {
         LevelTicks {
-            containers: HashMap::new(),
+            containers: PosMap::default(),
             next_trigger: OpenHashMap::default(),
             due: PriorityQueue::new(Due::order),
             this_tick: VecDeque::new(),
-            this_tick_keys: HashSet::new(),
+            this_tick_keys: PosSet::default(),
             ran: Vec::new(),
         }
     }

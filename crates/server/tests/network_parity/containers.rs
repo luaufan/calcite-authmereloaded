@@ -122,6 +122,11 @@ fn chests(party: &mut Party) {
     close(party, OPERATOR, "closes the dropper");
     party.step(OPERATOR, "opens the trapped chest", &[use_block(&keeper, TRAPPED)]);
     close(party, OPERATOR, "closes the trapped chest");
+    party.step(OPERATOR, "reopens the trapped chest", &[use_block(&keeper, TRAPPED)]);
+    command(party, OPERATOR, "setblock -2 -60 -2 air");
+    command(party, OPERATOR, "setblock -2 -60 -2 trapped_chest[facing=east]");
+    party.step(OPERATOR, "opens the replacement trapped chest", &[use_block(&keeper, TRAPPED)]);
+    close(party, OPERATOR, "closes the replacement trapped chest");
     command(party, OPERATOR, "setblock 2 -59 0 stone");
     party.step(OPERATOR, "opens the blocked chest", &[keeper.click(MAIN_HAND, SINGLE, Direction::West, [0.0, 0.5, 0.5])]);
     command(party, OPERATOR, "setblock 0 -59 -3 stone");

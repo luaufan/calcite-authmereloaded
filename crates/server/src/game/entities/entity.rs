@@ -102,6 +102,7 @@ pub struct Entity {
     pub custom_name: Option<Component>,
     pub random: LegacyRandom,
     pub old_position: Option<[f64; 3]>,
+    pub(in crate::game) pending_team: Option<Box<str>>,
 }
 
 impl Entity {
@@ -171,6 +172,7 @@ impl Entity {
             last_known_speed: [0.0; 3],
             last_known_position: None,
             old_position: None,
+            pending_team: None,
             loot_texts: Vec::new(),
             own_parts: None,
             behavior,

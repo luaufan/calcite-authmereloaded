@@ -1,7 +1,7 @@
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use calcite_protocol::connection_details::{KEY_ID, MalformedQuery, query_property};
@@ -47,6 +47,8 @@ pub struct NetworkState {
     pub sync: Arc<RegistrySync>,
     pub events: EventSender,
     pub open: Arc<AtomicUsize>,
+    pub connections: AtomicU64,
+    pub owner: Option<crate::messages::Profile>,
     pub notifier: crate::management::Notifier,
 }
 
@@ -63,18 +65,17 @@ impl NetworkState {
 }
 
 pub async fn accept(listener: TcpListener, state: Arc<NetworkState>) {
-    let mut next_id = 0;
     loop {
         match listener.accept().await {
             Ok((stream, address)) => {
                 state.open.fetch_add(1, Ordering::Relaxed);
+                let id = state.connections.fetch_add(1, Ordering::Relaxed);
                 tokio::spawn(connection::run(
                     stream,
                     java_peer(address),
-                    next_id,
+                    id,
                     Arc::clone(&state),
                 ));
-                next_id += 1;
             }
             Err(error) => log::warn(&format!("Failed to accept a connection: {error}")),
         }

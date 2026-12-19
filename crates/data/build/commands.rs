@@ -10,6 +10,7 @@ pub const EXTRACTION: Extraction = Extraction { source: "build/CommandTrees.java
 const PERMISSION_LEVELS: usize = 5;
 const TREE_FILE: &str = "command_tree.json";
 const FEATURES_FILE: &str = "command_features.txt";
+const SELECTIONS: [(&str, &str); 2] = [("", ""), ("integrated_", "INTEGRATED_")];
 
 struct Flat {
     kind: &'static str,
@@ -30,11 +31,25 @@ pub fn generate(out_dir: &Path, out: &mut String) {
         .unwrap_or_else(|error| panic!("{} wrote no {FEATURES_FILE}: {error}", EXTRACTION.source));
     let features: Vec<&str> = features_text.lines().filter(|line| !line.is_empty()).collect();
     writeln!(out, "pub static COMMAND_TREE_FEATURES: &[&str] = &{features:?};").unwrap();
-    let sets: Vec<String> = (0..1usize << features.len())
+    for (file_prefix, name_prefix) in SELECTIONS {
+        generate_selection(out_dir, out, features.len(), (file_prefix, name_prefix));
+    }
+    for (constant, file) in [("AUTH_COMMAND_TREE", "auth_commands.bin"), ("SKIN_COMMAND_TREE", "skin_commands.bin")] {
+        assert!(out_dir.join(file).is_file(), "{} wrote no {file}", EXTRACTION.source);
+        writeln!(
+            out,
+            "pub static {constant}: &[u8] = include_bytes!(concat!(env!(\"OUT_DIR\"), \"/{file}\"));"
+        )
+        .unwrap();
+    }
+}
+
+fn generate_selection(out_dir: &Path, out: &mut String, feature_count: usize, (file_prefix, name_prefix): (&str, &str)) {
+    let sets: Vec<String> = (0..1usize << feature_count)
         .map(|mask| {
             let trees: Vec<String> = (0..PERMISSION_LEVELS)
                 .map(|level| {
-                    let file = format!("commands_{mask}_{level}.bin");
+                    let file = format!("{file_prefix}commands_{mask}_{level}.bin");
                     assert!(out_dir.join(&file).is_file(), "{} wrote no tree {file}", EXTRACTION.source);
                     format!("include_bytes!(concat!(env!(\"OUT_DIR\"), \"/{file}\"))")
                 })
@@ -42,12 +57,14 @@ pub fn generate(out_dir: &Path, out: &mut String) {
             format!("[{}]", trees.join(", "))
         })
         .collect();
-    writeln!(out, "pub static COMMAND_TREES: &[[&[u8]; {PERMISSION_LEVELS}]] = &[{}];", sets.join(", ")).unwrap();
-    let text = fs::read_to_string(out_dir.join(TREE_FILE))
-        .unwrap_or_else(|error| panic!("{} wrote no {TREE_FILE}: {error}", EXTRACTION.source));
+    writeln!(out, "pub static {name_prefix}COMMAND_TREES: &[[&[u8]; {PERMISSION_LEVELS}]] = &[{}];", sets.join(", ")).unwrap();
+    let tree_file = format!("{file_prefix}{TREE_FILE}");
+    let text = fs::read_to_string(out_dir.join(&tree_file))
+        .unwrap_or_else(|error| panic!("{} wrote no {tree_file}: {error}", EXTRACTION.source));
     let tree: Value = serde_json::from_str(&text).expect("the command tree is JSON");
     let mut nodes = Vec::new();
-    flatten(&tree, &mut nodes);    writeln!(out, "pub static COMMAND_NODES: &[crate::CommandNodeData] = &[").unwrap();
+    flatten(&tree, &mut nodes);
+    writeln!(out, "pub static {name_prefix}COMMAND_NODES: &[crate::CommandNodeData] = &[").unwrap();
     for node in &nodes {
         let redirect = match &node.redirect {
             None => "None".to_owned(),
@@ -75,14 +92,6 @@ pub fn generate(out_dir: &Path, out: &mut String) {
         .unwrap();
     }
     writeln!(out, "];").unwrap();
-    for (constant, file) in [("AUTH_COMMAND_TREE", "auth_commands.bin"), ("SKIN_COMMAND_TREE", "skin_commands.bin")] {
-        assert!(out_dir.join(file).is_file(), "{} wrote no {file}", EXTRACTION.source);
-        writeln!(
-            out,
-            "pub static {constant}: &[u8] = include_bytes!(concat!(env!(\"OUT_DIR\"), \"/{file}\"));"
-        )
-        .unwrap();
-    }
 }
 
 fn flatten(value: &Value, nodes: &mut Vec<Flat>) -> usize {

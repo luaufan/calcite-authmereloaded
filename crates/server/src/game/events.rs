@@ -77,6 +77,7 @@ impl Game {
                         rate: Default::default(),
                         listener: Listener::Login(LoginListener::default()),
                         closing: None,
+                        stamp: 0,
                     },
                 );
             }
@@ -201,6 +202,7 @@ impl Game {
             Event::Console(line) => {
                 self.console_input.push(line);
             }
+            Event::Control(control) => self.control(control),
             Event::ConsoleSuggestions(command) => self.suggest_for_console(&command),
             Event::Rcon(request) => self.submit_rcon(request),
             Event::Management(request) => self.submit_management(request),

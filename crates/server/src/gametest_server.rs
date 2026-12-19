@@ -146,6 +146,7 @@ pub fn run(config: &Config, universe: &Path, session: SessionLock, test_run: Hea
         live: Arc::new(LiveFlags { replies_to_status: AtomicBool::new(false), accepts_transfers: AtomicBool::new(false) }),
         text_filter: None,
         gui: None,
+        host: None,
     };
     if start.send((received, wake, Arc::new(AtomicUsize::new(0)), startup, packs)).is_err() {
         return ExitCode::FAILURE;

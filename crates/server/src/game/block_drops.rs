@@ -90,7 +90,10 @@ impl Game {
         if !self.shared.world.rules.boolean(BLOCK_DROPS) {
             return;
         }
-        let Some(mut silverfish) = entity_type_id(SILVERFISH).and_then(|kind| create_entity(kind, self.shared.next_entity_id())) else {
+        let Some(mut silverfish) = entity_type_id(SILVERFISH)
+            .filter(|&kind| crate::game::spawn_eggs::can_spawn(kind, self.shared.difficulty()))
+            .and_then(|kind| create_entity(kind, self.shared.next_entity_id()))
+        else {
             return;
         };
         let [x, y, z] = pos.map(f64::from);

@@ -25,6 +25,7 @@ const GRID: &[Click] = &[
     click("puts them in the grid", 1, 0, Pickup, &[(1, "stick 4")], ""),
     click("takes the stone", 10, 0, Pickup, &[(10, "")], "stone 2"),
 ];
+const NETHER_LOADED: &str = "execute in minecraft:the_nether run forceload add 0 0";
 const TO_NETHER: &str = "execute in minecraft:the_nether run tp Stoker 0.5 128 0.5";
 const PIGS: &str = "summon pig -94.5 -60 2.5 {NoAI:1b,Silent:1b,UUID:[I;1,2,3,4],Tags:[\"vehicle\"],Passengers:[{id:\"minecraft:pig\",NoAI:1b,Silent:1b,UUID:[I;5,6,7,8]}]}";
 const PIGS_TO_NETHER: &str = "execute in minecraft:the_nether run tp @e[type=pig,tag=vehicle] 2.5 128 2.5";
@@ -75,6 +76,9 @@ fn play(party: &mut Party<'_>) {
     for line in MARKS {
         command(party, OPERATOR, &[line]);
     }
+    command(party, OPERATOR, &[NETHER_LOADED]);
+    party.step_for(OPERATOR, "waits for the Nether chunk", &[], ARRIVAL);
+    party.session(WATCHER).transcript.confirm_on_chunk = Some((0, 0));
     command(party, OPERATOR, &[TO_NETHER]);
     party.step_for(STOKER, "arrives in the Nether", &[], ARRIVAL);
     suggest(party.session(OPERATOR), &SPLIT_SUGGESTIONS);

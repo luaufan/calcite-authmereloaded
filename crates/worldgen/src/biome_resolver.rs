@@ -31,6 +31,51 @@ impl BiomeSource<'_> {
         }
     }
 
+    pub fn resolve_area_y0(
+        &self,
+        state: &RandomState,
+        ctx: &mut SamplerContext,
+        [min_quart_x, min_quart_z]: [i32; 2],
+        [size_x, size_z]: [i32; 2],
+        last: &mut LastResult,
+        mut visit: impl FnMut(i32, i32, Biome),
+    ) {
+        match self {
+            BiomeSource::MultiNoise(parameters) => {
+                let volume = Volume::stepped(
+                    [size_x, 1, size_z],
+                    [min_quart_x << 2, 0, min_quart_z << 2],
+                    [QUART_SIZE; 3],
+                );
+                let len = volume.len();
+                let climate = state.climate().map(|function| {
+                    let mut buffer = ctx.take(len);
+                    state.sample_volume(ctx, function, &mut buffer, &volume);
+                    buffer
+                });
+                for dz in 0..size_z {
+                    for dx in 0..size_x {
+                        let index = volume.index(dx, 0, dz);
+                        let biome = parameters.find(&target(climate.each_ref().map(|values| values[index])), last);
+                        visit(min_quart_x + dx, min_quart_z + dz, biome);
+                    }
+                }
+                for buffer in climate {
+                    ctx.give(buffer);
+                }
+            }
+            _ => {
+                for dz in 0..size_z {
+                    for dx in 0..size_x {
+                        let qx = min_quart_x + dx;
+                        let qz = min_quart_z + dz;
+                        visit(qx, qz, self.resolve(state, ctx, [qx, 0, qz], last));
+                    }
+                }
+            }
+        }
+    }
+
     pub fn column_resolver(
         &self,
         state: &RandomState,

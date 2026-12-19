@@ -23,7 +23,7 @@ const LOOKS: &[&str] = &[
     "data get entity @e[type=area_effect_cloud,limit=1,sort=furthest] Radius",
     "execute as @e[type=pig] run data get entity @s active_effects",
 ];
-const CLEARED: &[&str] = &["kill @e[type=!player]", "tick unfreeze"];
+const CLEARED: &[&str] = &["kill @e[type=!player]", "kill @e[type=item]", "tick unfreeze"];
 
 pub fn compare(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {
     compare_scenarios((vanilla, None), (ours, None), GROUP, &[(OPERATOR, linger)])

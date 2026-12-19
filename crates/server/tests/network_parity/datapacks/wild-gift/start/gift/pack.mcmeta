@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "Freezes the game on a multiple of seven ticks",
+    "min_format": 121,
+    "max_format": 121
+  }
+}

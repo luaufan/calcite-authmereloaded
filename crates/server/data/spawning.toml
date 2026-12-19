@@ -1,4 +1,4 @@
-# Vanilla 26.4's natural spawning (NaturalSpawner, SpawnPlacements, the custom spawners). Built into
+# Vanilla 26.4.1's natural spawning (NaturalSpawner, SpawnPlacements, the custom spawners). Built into
 # the binary and checked at startup against the spawn placements the data generator exported.
 
 [natural]

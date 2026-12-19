@@ -122,7 +122,8 @@ fn ring_positions(dimension: &Dimension, seed: i64, [distance, spread, count]: [
     }
     let threads = if dimension.fixed_biome().is_some() { 1 } else { thread::available_parallelism().map_or(1, usize::from).min(searches.len()) };
     if threads == 1 {
-        return searches.iter().map(|search| search.run(dimension, preferred)).collect();
+        let mut ctx = SamplerContext::cached();
+        return searches.iter().map(|search| search.run(dimension, preferred, &mut ctx)).collect();
     }
     let next = AtomicUsize::new(0);
     let mut positions = vec![[0, 0]; searches.len()];
@@ -130,13 +131,14 @@ fn ring_positions(dimension: &Dimension, seed: i64, [distance, spread, count]: [
         let handles: Vec<_> = (0..threads)
             .map(|_| {
                 scope.spawn(|| {
+                    let mut ctx = SamplerContext::cached();
                     let mut found = Vec::new();
                     loop {
                         let index = next.fetch_add(1, Ordering::Relaxed);
                         let Some(search) = searches.get(index) else {
                             return found;
                         };
-                        found.push((index, search.run(dimension, preferred)));
+                        found.push((index, search.run(dimension, preferred, &mut ctx)));
                     }
                 })
             })
@@ -155,15 +157,21 @@ struct RingSearch {
 }
 
 impl RingSearch {
-    fn run(&self, dimension: &Dimension, preferred: &BiomeMask) -> [i32; 2] {
+    fn run(&self, dimension: &Dimension, preferred: &BiomeMask, ctx: &mut SamplerContext) -> [i32; 2] {
         let [x, z] = self.initial;
         let mut random = self.random.clone();
-        let found = find_biome_horizontal(dimension, [(x << 4) + 8, (z << 4) + 8], preferred, &mut random);
+        let found = find_biome_horizontal(dimension, [(x << 4) + 8, (z << 4) + 8], preferred, &mut random, ctx);
         found.map_or(self.initial, |[x, z]| [x >> 4, z >> 4])
     }
 }
 
-fn find_biome_horizontal(dimension: &Dimension, [x, z]: [i32; 2], allowed: &BiomeMask, random: &mut LegacyRandom) -> Option<[i32; 2]> {
+fn find_biome_horizontal(
+    dimension: &Dimension,
+    [x, z]: [i32; 2],
+    allowed: &BiomeMask,
+    random: &mut LegacyRandom,
+    ctx: &mut SamplerContext,
+) -> Option<[i32; 2]> {
     if let Some(biome) = dimension.fixed_biome() {
         if !allowed.has(biome) {
             return None;
@@ -175,21 +183,17 @@ fn find_biome_horizontal(dimension: &Dimension, [x, z]: [i32; 2], allowed: &Biom
     let center_x = x >> 2;
     let center_z = z >> 2;
     let radius = RING_SEARCH_RADIUS >> 2;
-    let mut ctx = SamplerContext::cached();
+    let side = radius * 2 + 1;
     let mut last = LastResult::default();
     let mut result = None;
     let mut found = 0;
-    for dz in -radius..=radius {
-        for dx in -radius..=radius {
-            let quart = [center_x + dx, 0, center_z + dz];
-            let biome = dimension.resolve_biome(&mut ctx, quart, &mut last);
-            if allowed.has(biome) {
-                if result.is_none() || random.next_int_bounded(found + 1) == 0 {
-                    result = Some([quart[0] << 2, quart[2] << 2]);
-                }
-                found += 1;
+    dimension.visit_biomes_y0(ctx, [center_x - radius, center_z - radius], [side, side], &mut last, |qx, qz, biome| {
+        if allowed.has(biome) {
+            if result.is_none() || random.next_int_bounded(found + 1) == 0 {
+                result = Some([qx << 2, qz << 2]);
             }
+            found += 1;
         }
-    }
+    });
     result
 }

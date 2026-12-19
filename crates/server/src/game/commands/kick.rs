@@ -22,11 +22,18 @@ fn kick_with_reason(game: &mut Game, context: &Ctx) -> Result<i32, CommandError>
 }
 
 fn kick(game: &mut Game, context: &Ctx, targets: Vec<ConnectionId>, reason: calcite_nbt::Tag) -> Result<i32, CommandError> {
+    if !game.shared.is_published() {
+        return Err(failure("commands.kick.singleplayer.failed", Vec::new()));
+    }
     let mut count = 0;
     for target in targets {
-        let Some(name) = game.player(target).map(|player| player.display_name(&game.scoreboard)) else {
+        let Some(player) = game.player(target) else {
             continue;
         };
+        if game.shared.players.is_owner(player.profile.id) {
+            continue;
+        }
+        let name = player.display_name(&game.scoreboard);
         game.disconnect(target, Component::Tag(reason.clone()));
         game.send_success(
             &context.source,

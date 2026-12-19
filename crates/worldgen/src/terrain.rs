@@ -32,6 +32,7 @@ pub(crate) struct NoiseTerrain {
     pub(crate) volume: Volume,
     pub(crate) aquifer: Aquifer,
     density: Buffer,
+    max_active_y: i32,
     column_max_ys: Vec<i32>,
 }
 
@@ -64,35 +65,73 @@ impl NoiseTerrain {
         Volume::blocks([volume.size_x, (max_block_y - volume.min_y + 1).max(1), volume.size_z], [volume.min_x, volume.min_y, volume.min_z])
     }
 
-    fn substance(&mut self, state: &RandomState, samplers: &mut SamplerContext, [x, y, z]: [i32; 3]) -> Option<BlockState> {
-        let density = f64::from(self.density[self.volume.index(x, y, z)]);
-        let position = [self.volume.block_x(x), self.volume.block_y(y), self.volume.block_z(z)];
-        self.aquifer.compute_substance(state, samplers, position, density)
-    }
-
     fn find_column_max_y(&mut self, state: &RandomState, samplers: &mut SamplerContext, x: i32, z: i32) -> i32 {
-        (0..self.volume.size_y).rev().find(|&y| self.substance(state, samplers, [x, y, z]) != Some(BlockState::AIR)).unwrap_or(-1)
+        let base = self.volume.index(x, 0, z);
+        let size_y = self.volume.size_y;
+        let block_x = self.volume.block_x(x);
+        let block_z = self.volume.block_z(z);
+        let min_y = self.volume.min_y;
+        let step_y = self.volume.step_y;
+        let air_above_y = self.aquifer.air_above_y();
+        let col = &self.density[base..base + size_y as usize];
+        let mut y = self.max_active_y;
+        while y >= 0 {
+            let block_y = min_y.wrapping_add(y.wrapping_mul(step_y));
+            if block_y <= air_above_y {
+                break;
+            }
+            if col[y as usize] > 0.0 {
+                return y;
+            }
+            y -= 1;
+        }
+        while y >= 0 {
+            let density = f64::from(col[y as usize]);
+            if density > 0.0 {
+                return y;
+            }
+            let block_y = min_y.wrapping_add(y.wrapping_mul(step_y));
+            if self.aquifer.compute_substance(state, samplers, [block_x, block_y, block_z], density) != Some(BlockState::AIR) {
+                return y;
+            }
+            y -= 1;
+        }
+        -1
     }
 
     pub(crate) fn prepare_column(&mut self, state: &RandomState, samplers: &mut SamplerContext, x: i32, z: i32, column: &mut NoiseColumn) {
         let max_index = self.column_max_y(x, z);
-        column.blocks.fill(Some(BlockState::AIR));
-        column.fluid_updates.fill(false);
+        let old_top = column.top_index;
+        if old_top > max_index {
+            let from = (max_index + 1).max(0) as usize;
+            let to = old_top as usize;
+            column.blocks[from..=to].fill(Some(BlockState::AIR));
+            column.fluid_updates[from..=to].fill(false);
+        }
         column.top_index = max_index;
         let (size_x, size_z) = (self.volume.size_x, self.volume.size_z);
         column.gradient = [
             self.column_max_y((x + 1).min(size_x - 1), z) - self.column_max_y((x - 1).max(0), z),
             self.column_max_y(x, (z + 1).min(size_z - 1)) - self.column_max_y(x, (z - 1).max(0)),
         ];
-        for y in 0..=max_index {
-            let block = self.substance(state, samplers, [x, y, z]);
-            if block != Some(BlockState::AIR) {
-                column.blocks[y as usize] = block;
-                if block.is_some() && self.aquifer.should_schedule_fluid_update() {
-                    column.fluid_updates[y as usize] = true;
-                }
-            }
+        if max_index < 0 {
+            return;
         }
+        let base = self.volume.index(x, 0, z);
+        let block_x = self.volume.block_x(x);
+        let block_z = self.volume.block_z(z);
+        let min_y = self.volume.min_y;
+        let step_y = self.volume.step_y;
+        let len = (max_index + 1) as usize;
+        self.aquifer.fill_column(
+            state,
+            samplers,
+            [block_x, min_y, block_z],
+            step_y,
+            &self.density[base..base + len],
+            &mut column.blocks[..len],
+            &mut column.fluid_updates[..len],
+        );
     }
 }
 
@@ -122,6 +161,7 @@ impl NoiseGenerator {
         blending: Option<&'c BlendOutput<'c>>,
     ) -> NoiseChunk<'c> {
         let mut samplers = state.cached_context();
+        samplers.set_allow_skip_cache(true);
         if let Some(beardifier) = beardifier {
             samplers.set_beardifier(beardifier);
         }
@@ -130,10 +170,16 @@ impl NoiseGenerator {
         }
         let aquifer = Aquifer::new(state, &mut samplers, self.fluid_picker, &volume);
         let mut density = samplers.take(volume.len());
-        state.sample_volume(&mut samplers, state.final_density(), &mut density, &volume);
-        let mut terrain = NoiseTerrain { volume, aquifer, density, column_max_ys: vec![0; (volume.size_x * volume.size_z) as usize] };
-        for z in 0..volume.size_z {
-            for x in 0..volume.size_x {
+        let max_active_y = sample_final_density_slabs(state, &mut samplers, &aquifer, &volume, &mut density);
+        let mut terrain = NoiseTerrain {
+            volume,
+            aquifer,
+            density,
+            max_active_y,
+            column_max_ys: vec![0; (volume.size_x * volume.size_z) as usize],
+        };
+        for x in 0..volume.size_x {
+            for z in 0..volume.size_z {
                 let max_y = terrain.find_column_max_y(state, &mut samplers, x, z);
                 terrain.column_max_ys[(x + z * volume.size_x) as usize] = max_y;
             }
@@ -195,3 +241,64 @@ impl NoiseGenerator {
 
 #[derive(Default)]
 pub struct CarverBiomes(HashMap<[i32; 2], Biome>);
+
+const DENSITY_SLAB_Y: i32 = 64;
+
+fn sample_final_density_slabs(
+    state: &RandomState,
+    samplers: &mut SamplerContext,
+    aquifer: &Aquifer,
+    volume: &Volume,
+    density: &mut [f32],
+) -> i32 {
+    let final_density = state.final_density();
+    if volume.step_y != 1 || volume.size_y <= DENSITY_SLAB_Y {
+        state.sample_volume(samplers, final_density, density, volume);
+        return volume.size_y - 1;
+    }
+    let air_above_y = aquifer.air_above_y();
+    let cols = (volume.size_x * volume.size_z) as usize;
+    let total_y = volume.size_y as usize;
+    let mut max_active_y = -1;
+    let mut slab_end = volume.size_y;
+    let mut slab_buf = samplers.take((cols as i32 * DENSITY_SLAB_Y) as usize);
+    while slab_end > 0 {
+        let slab_start = ((slab_end - 1) / DENSITY_SLAB_Y) * DENSITY_SLAB_Y;
+        let slab_h = slab_end - slab_start;
+        let slab = Volume {
+            min_y: volume.block_y(slab_start),
+            size_y: slab_h,
+            ..*volume
+        };
+        let slab_len = slab.len();
+        let slice = &mut slab_buf[..slab_len];
+        let all_nonpos = if slab.min_y > air_above_y {
+            state.sample_density_sign_only(samplers, final_density, slice, &slab)
+        } else {
+            state.sample_volume(samplers, final_density, slice, &slab);
+            false
+        };
+        let y0 = slab_start as usize;
+        let h = slab_h as usize;
+        if all_nonpos {
+            if max_active_y >= 0 {
+                for col in 0..cols {
+                    let dst = col * total_y + y0;
+                    density[dst..dst + h].fill(-1.0);
+                }
+            }
+        } else {
+            if max_active_y < 0 {
+                max_active_y = slab_end - 1;
+            }
+            for col in 0..cols {
+                let src = col * h;
+                let dst = col * total_y + y0;
+                density[dst..dst + h].copy_from_slice(&slice[src..src + h]);
+            }
+        }
+        slab_end = slab_start;
+    }
+    samplers.give(slab_buf);
+    max_active_y
+}

@@ -1,77 +1,63 @@
-use std::mem;
-use std::ops::RangeInclusive;
 use std::sync::Arc;
 
-use calcite_lighting::{DataLayer, LAYER_BYTES, LightLayer};
+use calcite_lighting::{ColumnLight, DataLayer, LAYER_BYTES, LightLayer};
 
-use super::changes::SectionBits;
 use crate::world::{Level, Slot};
 
-pub struct Dirty {
-    min_section: i32,
-    count: usize,
-    chunks: crate::world::pos_hash::PosMap<(i32, i32), SectionBits>,
-}
-
-impl Dirty {
-    pub fn new(min_section: i32, count: usize) -> Dirty {
-        Dirty {
-            min_section,
-            count,
-            chunks: Default::default(),
-        }
-    }
-
-    pub fn sections(&mut self, chunk: (i32, i32), sections: RangeInclusive<i32>) {
-        let bits = self.chunks.entry(chunk).or_default();
-        for section in sections {
-            if let Ok(index) = usize::try_from(section - self.min_section)
-                && index < self.count
-            {
-                bits.insert(index);
-            }
-        }
-    }
-
-    pub fn column(&mut self, chunk: (i32, i32)) {
-        let count = self.count;
-        self.chunks.entry(chunk).or_default().insert_range(count);
-    }
-}
-
 impl Level {
-    pub(super) fn sync_light(&mut self) {
-        let dirty = mem::take(&mut self.light.dirty.chunks);
-        let min_section = self.light.dirty.min_section;
-        for ((x, z), sections) in dirty {
-            let chunk = match (self.chunks.get_mut(&(x, z)), self.protos.get_mut(&(x, z))) {
-                (Some(Slot::Loaded { chunk, packet, .. }), _) => {
-                    *packet = None;
-                    Arc::make_mut(chunk)
-                }
-                (None, Some(proto)) => &mut proto.chunk,
-                (None, None) => {
-                    if self.light.status.contains_key(&(x, z)) {
-                        self.light.dirty.chunks.insert((x, z), sections);
-                    }
-                    continue;
-                }
-            };
-            chunk.kept.light_correct = self.light.light_correct((x, z));
-            for index in sections.iter() {
-                let section_y = min_section + index as i32;
-                let engine = &self.light.engine;
-                if let Some(slot) = chunk.block_light.get_mut(index) {
-                    store(slot, engine.data_layer(LightLayer::Block, x, section_y, z));
-                }
-                if let Some(slot) = chunk.sky_light.get_mut(index) {
-                    store(slot, engine.data_layer(LightLayer::Sky, x, section_y, z));
-                }
+    pub(super) fn sync_column_from(&mut self, pos: (i32, i32), column: &ColumnLight, light_correct: bool) -> bool {
+        let chunk = match (self.chunks.get_mut(&pos), self.protos.get_mut(&pos)) {
+            (Some(Slot::Loaded { chunk, packet, .. }), _) => {
+                *packet = None;
+                Arc::make_mut(chunk)
+            }
+            (None, Some(proto)) => &mut proto.chunk,
+            (None, None) => return false,
+        };
+        let min_section = self.light.min_light_section;
+        let count = self.light.light_section_count;
+        chunk.kept.light_correct = light_correct;
+        for index in 0..count {
+            let section_y = min_section + index as i32;
+            if let Some(slot) = chunk.block_light.get_mut(index) {
+                store(slot, column.data_layer(LightLayer::Block, section_y));
+            }
+            if let Some(slot) = chunk.sky_light.get_mut(index) {
+                store(slot, column.data_layer(LightLayer::Sky, section_y));
             }
         }
+        true
     }
 }
 
 fn store(slot: &mut Option<Arc<[u8; LAYER_BYTES]>>, layer: Option<&DataLayer>) {
     *slot = layer.filter(|layer| !layer.is_empty()).map(DataLayer::shared);
+}
+
+#[test]
+fn transient_emitter_leaves_no_saved_block_light() {
+    use crate::world::blocks::UPDATE_ALL;
+    use crate::world::shell::{Shell, state};
+
+    let mut shell = Shell::new("overworld");
+    shell.raw_set([11, -60, 6], state("minecraft:stone"));
+    shell.start();
+    let level = &mut shell.level;
+    let pos = [11, -59, 6];
+    let lamp = state("minecraft:jack_o_lantern");
+    level.set_block(pos, lamp, UPDATE_ALL);
+    level.set_block(pos, state("minecraft:air"), UPDATE_ALL);
+    level.update_light();
+    for (chunk_pos, section_y) in [((0, 0), -3), ((0, 1), -4)] {
+        let Some(Slot::Loaded { chunk, .. }) = level.chunks.get(&chunk_pos) else {
+            panic!("expected a loaded test chunk");
+        };
+        let index = (section_y - level.light.min_light_section) as usize;
+        assert!(chunk.block_light[index].is_none());
+    }
+
+    level.set_block(pos, lamp, UPDATE_ALL);
+    level.update_light();
+    assert_eq!(level.brightness(LightLayer::Block, [11, -48, 6]), 4);
+    assert_eq!(level.brightness(LightLayer::Block, [11, -59, 16]), 5);
 }

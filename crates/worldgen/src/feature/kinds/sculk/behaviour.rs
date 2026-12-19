@@ -146,7 +146,7 @@ fn can_place_growth<L: LevelReader>(level: &L, position: [i32; 3]) -> bool {
 }
 
 fn growth_state<L: LevelReader>(level: &L, position: [i32; 3], random: &mut impl RandomSource, config: &SculkConfig) -> BlockState {
-    let state = if random.next_int_bounded(SHRIEKER_PLACEMENT_RATE) == 0 {
+    let state = if config.can_place_shriekers && random.next_int_bounded(SHRIEKER_PLACEMENT_RATE) == 0 {
         with_flag(block("minecraft:sculk_shrieker").default_state(), "can_summon", config.world_generation)
     } else {
         block("minecraft:sculk_sensor").default_state()

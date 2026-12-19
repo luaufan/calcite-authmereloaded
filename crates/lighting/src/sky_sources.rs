@@ -19,38 +19,73 @@ impl ChunkSkyLightSources {
     }
 
     pub fn fill_from(&mut self, blocks: &impl ChunkBlocks) {
+        self.lowest.fill(self.min_y);
         let Some(top) = (0..blocks.section_count()).rev().find(|&section| !blocks.has_only_air(section)) else {
-            self.lowest.fill(self.min_y);
             return;
         };
-        for z in 0..16 {
-            for x in 0..16 {
-                let edge = self.find_lowest_source_y(blocks, top, x, z).max(self.min_y);
-                self.lowest[index(x, z)] = edge;
-            }
-        }
-    }
-
-    fn find_lowest_source_y(&self, blocks: &impl ChunkBlocks, top: usize, x: i32, z: i32) -> i32 {
-        let mut top_y = (blocks.min_section_y() + top as i32 + 1) << 4;
-        let mut top_state = BlockState::AIR;
+        let mut top_states = [BlockState::AIR; COLUMNS];
+        let mut done = [false; COLUMNS];
+        let mut remaining = COLUMNS;
+        let mut section_ids = [0u32; 4096];
         for section in (0..=top).rev() {
+            if remaining == 0 {
+                break;
+            }
             let base_y = (blocks.min_section_y() + section as i32) << 4;
             if blocks.has_only_air(section) {
-                top_state = BlockState::AIR;
-                top_y = base_y;
+                for col in 0..COLUMNS {
+                    if !done[col] {
+                        top_states[col] = BlockState::AIR;
+                    }
+                }
                 continue;
             }
-            for y in (base_y..base_y + 16).rev() {
-                let bottom_state = blocks.block_state(x, y, z);
-                if is_edge_occluded(top_state, bottom_state) {
-                    return top_y;
+            if let Some(single_id) = blocks.section_blocks(section, &mut section_ids) {
+                let bottom_state = u16::try_from(single_id).ok().and_then(BlockState::from_id).unwrap_or(BlockState::AIR);
+                let self_occludes = is_edge_occluded(bottom_state, bottom_state);
+                for col in 0..COLUMNS {
+                    if done[col] {
+                        continue;
+                    }
+                    if is_edge_occluded(top_states[col], bottom_state) {
+                        self.lowest[col] = (base_y + 16).max(self.min_y);
+                        done[col] = true;
+                        remaining -= 1;
+                    } else if self_occludes {
+                        self.lowest[col] = (base_y + 15).max(self.min_y);
+                        done[col] = true;
+                        remaining -= 1;
+                    } else {
+                        top_states[col] = bottom_state;
+                    }
                 }
-                top_state = bottom_state;
-                top_y -= 1;
+                continue;
+            }
+            for local_y in (0..16).rev() {
+                if remaining == 0 {
+                    break;
+                }
+                let row = (local_y as usize) << 8;
+                let top_y = base_y + local_y + 1;
+                for col in 0..COLUMNS {
+                    if done[col] {
+                        continue;
+                    }
+                    let id = section_ids[row + col];
+                    if id == 0 && top_states[col] == BlockState::AIR {
+                        continue;
+                    }
+                    let bottom_state = u16::try_from(id).ok().and_then(BlockState::from_id).unwrap_or(BlockState::AIR);
+                    if is_edge_occluded(top_states[col], bottom_state) {
+                        self.lowest[col] = top_y.max(self.min_y);
+                        done[col] = true;
+                        remaining -= 1;
+                    } else {
+                        top_states[col] = bottom_state;
+                    }
+                }
             }
         }
-        self.min_y
     }
 
     pub fn update(&mut self, blocks: &impl ChunkBlocks, x: i32, y: i32, z: i32) -> bool {

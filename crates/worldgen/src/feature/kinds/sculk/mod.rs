@@ -50,10 +50,15 @@ pub struct SculkConfig {
     pub no_growth_radius: i32,
     pub charge_decay_rate: i32,
     pub additional_decay_rate: i32,
+    pub can_place_shriekers: bool,
 }
 
 impl SculkConfig {
     pub fn level() -> SculkConfig {
+        Self::level_with_shriekers(true)
+    }
+
+    pub fn level_with_shriekers(can_place_shriekers: bool) -> SculkConfig {
         SculkConfig {
             world_generation: false,
             replaceable: known().replaceable,
@@ -61,6 +66,7 @@ impl SculkConfig {
             no_growth_radius: 4,
             charge_decay_rate: 10,
             additional_decay_rate: 5,
+            can_place_shriekers,
         }
     }
 
@@ -72,6 +78,7 @@ impl SculkConfig {
             no_growth_radius: 1,
             charge_decay_rate: 5,
             additional_decay_rate: 10,
+            can_place_shriekers: true,
         }
     }
 }

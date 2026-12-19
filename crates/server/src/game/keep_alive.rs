@@ -25,8 +25,8 @@ impl KeepAlive {
         self.closed_at = Some(now);
     }
 
-    pub fn tick(&mut self, now: u64, interval: u64, send: impl FnOnce(i64)) -> Option<Component> {
-        if now.saturating_sub(self.time) < interval {
+    pub fn tick(&mut self, now: u64, interval: u64, owner: bool, send: impl FnOnce(i64)) -> Option<Component> {
+        if owner || now.saturating_sub(self.time) < interval {
             return None;
         }
         if self.pending {
@@ -43,9 +43,9 @@ impl KeepAlive {
         None
     }
 
-    pub fn answered(&mut self, id: i64, now: u64) -> Option<Component> {
+    pub fn answered(&mut self, id: i64, now: u64, owner: bool) -> Option<Component> {
         if !self.pending || id != self.challenge {
-            return Some(translatable("disconnect.timeout"));
+            return (!owner).then(|| translatable("disconnect.timeout"));
         }
         let round_trip = now.saturating_sub(self.time) as i32;
         self.latency = (self.latency * 3 + round_trip) / 4;

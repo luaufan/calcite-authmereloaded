@@ -1,5 +1,5 @@
 use calcite_data::damage_type_ids::{MAGIC, WITHER};
-use calcite_data::effect_ids::{FREEZING, INFESTED, OOZING, POISON, REGENERATION, WEAKNESS, WITHER as WITHER_EFFECT};
+use calcite_data::effect_ids::{FREEZING, GLOWING, INFESTED, OOZING, POISON, REGENERATION, WEAKNESS, WITHER as WITHER_EFFECT};
 use calcite_data::entity_data_ids::{LIVING_ENTITY_DATA_EFFECT_AMBIENCE_ID, LIVING_ENTITY_DATA_EFFECT_PARTICLES};
 use calcite_data::{EffectKind, data_serializers, mob_effects};
 use calcite_protocol::play::{self, EntityValue, Particle};
@@ -242,8 +242,9 @@ pub fn update_dirty_effects(entity: &mut Entity) {
     if let MobKind::ArmorStand(stand) = &mob_mut(behavior).kind {
         let invisible = stand.invisible();
         data.set_flag(INVISIBLE_FLAG, invisible);
-        update_glowing(data, *glowing_tag, false);
-        mob_mut(behavior).living.effects_dirty = false;
+        let living = &mut mob_mut(behavior).living;
+        update_glowing(data, *glowing_tag, living.effects.has(GLOWING));
+        living.effects_dirty = false;
         return;
     }
     let living = &mut mob_mut(behavior).living;

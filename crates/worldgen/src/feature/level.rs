@@ -1,4 +1,6 @@
-use calcite_data::{Block, BlockState, Direction};
+use std::sync::LazyLock;
+
+use calcite_data::{Block, BlockState, Direction, RedstoneRule};
 use calcite_java::ReportedException;
 use calcite_nbt::Tag;
 use calcite_physics::{BlockEntityShape, BlockGetter, SupportType, has_collision_face, is_collision_face_full, is_collision_shape_full_block, is_face_sturdy, is_redstone_conductor, is_suffocating};
@@ -17,6 +19,7 @@ use crate::providers::Generation;
 
 const FEATURE_PLACEMENT: &str = "Feature placement";
 const LEVEL_ATTRIBUTES: &str = "net.minecraft.world.level.Level.environmentAttributes()";
+static REDSTONE_BLOCK: LazyLock<Block> = LazyLock::new(|| Block::from_name("minecraft:redstone_block").expect("redstone_block exists"));
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PosKind {
@@ -97,6 +100,28 @@ pub trait LevelReader {
         self.height(kind, x, z)
     }
 
+    fn any_height_at_least(&self, kind: HeightmapKind, [min_x, min_z]: [i32; 2], [max_x, max_z]: [i32; 2], min_y: i32) -> bool {
+        if min_x <= max_x && min_z <= max_z && self.height(kind, (min_x + max_x) >> 1, (min_z + max_z) >> 1) >= min_y {
+            return true;
+        }
+        for chunk_z in min_z >> 4..=max_z >> 4 {
+            let z_from = min_z.max(chunk_z << 4);
+            let z_to = max_z.min((chunk_z << 4) + 15);
+            for chunk_x in min_x >> 4..=max_x >> 4 {
+                let x_from = min_x.max(chunk_x << 4);
+                let x_to = max_x.min((chunk_x << 4) + 15);
+                for x in x_from..=x_to {
+                    for z in z_from..=z_to {
+                        if self.height(kind, x, z) >= min_y {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        false
+    }
+
     fn is_empty_block(&self, position: [i32; 3]) -> bool {
         self.block(position).is_air()
     }
@@ -164,6 +189,53 @@ pub trait FeatureLevel: LevelReader {
 
     fn set_gateway_exit(&mut self, position: [i32; 3], exit: [i32; 3], exact: bool);
 
+    fn place_ore_column(
+        &mut self,
+        def: &crate::feature::defs::OreDef,
+        random: &mut Self::Random,
+        x: i32,
+        z: i32,
+        y_min: i32,
+        y_max: i32,
+        skip_air: bool,
+        last_hit: &mut (BlockState, usize),
+        last_miss: &mut Option<BlockState>,
+    ) -> u32 {
+        let mut placed = 0;
+        let whole_column = self.ensure_can_write([x, y_min, z]) && (y_max == y_min || self.ensure_can_write([x, y_max, z]));
+        for y in y_min..=y_max {
+            let position = [x, y, z];
+            if !whole_column && !self.ensure_can_write(position) {
+                continue;
+            }
+            let state = self.section_block(position);
+            if *last_miss == Some(state) {
+                continue;
+            }
+            let matched = if last_hit.1 != usize::MAX && state == last_hit.0 {
+                Some(last_hit.1)
+            } else {
+                let found = def.targets.iter().position(|target| target.target.test(state, position, random));
+                match found {
+                    Some(idx) => *last_hit = (state, idx),
+                    None => *last_miss = Some(state),
+                }
+                found
+            };
+            if let Some(idx) = matched {
+                let keep = def.discard_chance <= 0.0
+                    || (def.discard_chance < 1.0 && random.next_float() >= def.discard_chance)
+                    || !Direction::ALL.iter().any(|dir| self.section_block(dir.relative(position)).is_air());
+                if keep {
+                    self.set_section_block(position, def.targets[idx].state.get());
+                    placed += 1;
+                }
+            }
+        }
+        let _ = skip_air;
+        placed
+    }
+
     fn safe_set_block(&mut self, random: &mut Self::Random, position: [i32; 3], state: BlockState, can_replace: impl Fn(BlockState) -> bool) {
         if can_replace(self.block(position)) {
             self.set_block(random, position, state, 2);
@@ -185,46 +257,72 @@ impl LevelReader for Region<'_> {
         Region::log_error(self, message);
     }
 
+    #[inline(always)]
     fn is_server_level(&self) -> bool {
         false
     }
 
+    #[inline]
     fn block(&self, position: [i32; 3]) -> BlockState {
         Region::block(self, position)
     }
 
+    #[inline]
+    fn section_block(&self, position: [i32; 3]) -> BlockState {
+        Region::section_block(self, position)
+    }
+
+    #[inline(always)]
+    fn is_outside_build_height(&self, y: i32) -> bool {
+        Region::is_outside_build_height(self, y)
+    }
+
+    #[inline(always)]
     fn min_y(&self) -> i32 {
         Region::min_y(self)
     }
 
+    #[inline(always)]
     fn max_y(&self) -> i32 {
         Region::max_y(self)
     }
 
+    #[inline]
     fn raw_brightness(&self, position: [i32; 3]) -> i32 {
         Region::raw_brightness(self, position)
     }
 
+    #[inline]
     fn height(&self, kind: HeightmapKind, x: i32, z: i32) -> i32 {
         Region::height(self, kind, x, z)
     }
 
+    #[inline]
+    fn any_height_at_least(&self, kind: HeightmapKind, min: [i32; 2], max: [i32; 2], min_y: i32) -> bool {
+        Region::any_height_at_least(self, kind, min, max, min_y)
+    }
+
+    #[inline]
     fn biome(&self, position: [i32; 3]) -> Biome {
         Region::biome(self, position)
     }
 
+    #[inline]
     fn generation(&self) -> Generation {
         *Region::generation(self)
     }
 
+    #[inline(always)]
     fn seed(&self) -> i64 {
         Region::seed(self)
     }
 
+    #[inline(always)]
     fn gen_depth(&self) -> i32 {
         Region::gen_depth(self)
     }
 
+    #[inline]
     fn block_light(&self, position: [i32; 3]) -> i32 {
         Region::block_light(self, position)
     }
@@ -253,8 +351,37 @@ impl ShapeLevel for Region<'_> {
         self.level_random().next_int_bounded(bound)
     }
 
-    fn control_input_signal(&self, _position: [i32; 3], _direction: Direction, _only_diodes: bool) -> i32 {
-        panic!("world generation reads no redstone signals")
+    fn control_input_signal(&self, position: [i32; 3], direction: Direction, only_diodes: bool) -> i32 {
+        let state = Region::block(self, position);
+        let rule = state.block().redstone_rule();
+        let comparator_signal = || {
+            if !crate::feature::blocks::flag(state, "powered") {
+                return 0;
+            }
+            if crate::feature::blocks::property(state, "facing").and_then(Direction::from_name) != Some(direction) {
+                return 0;
+            }
+            match self.block_entity_ref(position) {
+                Some(BlockEntity::Loaded { data, .. }) => data.int("OutputSignal").unwrap_or(0),
+                _ => 0,
+            }
+        };
+        if only_diodes {
+            return match rule {
+                RedstoneRule::Repeater => state.direct_signal(direction),
+                RedstoneRule::Comparator => comparator_signal(),
+                _ => 0,
+            };
+        }
+        if state.block() == *REDSTONE_BLOCK {
+            return 15;
+        }
+        match rule {
+            RedstoneRule::Wire => crate::feature::shape::wire::power(state),
+            RedstoneRule::Comparator => comparator_signal(),
+            _ if state.is_signal_source() => state.direct_signal(direction),
+            _ => 0,
+        }
     }
 
     fn release_bees(&mut self, position: [i32; 3]) {
@@ -324,12 +451,64 @@ impl FeatureLevel for Region<'_> {
         unreachable!("world generation places no planted fungus")
     }
 
+    #[inline]
     fn ensure_can_write(&self, position: [i32; 3]) -> bool {
         Region::ensure_can_write(self, position)
     }
 
+    #[inline]
     fn set_section_block(&mut self, position: [i32; 3], state: BlockState) {
         Region::set_section_block(self, position, state);
+    }
+
+    #[inline]
+    fn place_ore_column(
+        &mut self,
+        def: &crate::feature::defs::OreDef,
+        random: &mut WorldgenRandom,
+        x: i32,
+        z: i32,
+        y_min: i32,
+        y_max: i32,
+        skip_air: bool,
+        last_hit: &mut (BlockState, usize),
+        last_miss: &mut Option<BlockState>,
+    ) -> u32 {
+        if let Some(placed) = Region::place_ore_column_fast(self, def, random, x, z, y_min, y_max, skip_air, last_hit, last_miss) {
+            return placed;
+        }
+        let mut placed = 0;
+        let whole_column = self.ensure_can_write([x, y_min, z]) && (y_max == y_min || self.ensure_can_write([x, y_max, z]));
+        for y in y_min..=y_max {
+            let position = [x, y, z];
+            if !whole_column && !self.ensure_can_write(position) {
+                continue;
+            }
+            let state = Region::section_block(self, position);
+            if *last_miss == Some(state) {
+                continue;
+            }
+            let matched = if last_hit.1 != usize::MAX && state == last_hit.0 {
+                Some(last_hit.1)
+            } else {
+                let found = def.targets.iter().position(|target| target.target.test(state, position, random));
+                match found {
+                    Some(idx) => *last_hit = (state, idx),
+                    None => *last_miss = Some(state),
+                }
+                found
+            };
+            if let Some(idx) = matched {
+                let keep = def.discard_chance <= 0.0
+                    || (def.discard_chance < 1.0 && random.next_float() >= def.discard_chance)
+                    || !Direction::ALL.iter().any(|dir| Region::section_block(self, dir.relative(position)).is_air());
+                if keep {
+                    Region::set_section_block(self, position, def.targets[idx].state.get());
+                    placed += 1;
+                }
+            }
+        }
+        placed
     }
 
     fn schedule_fluid_tick(&mut self, position: [i32; 3], fluid: FluidKind, _delay: i32) {

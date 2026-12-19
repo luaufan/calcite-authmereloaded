@@ -59,9 +59,38 @@ impl CarvingMask {
         }
     }
 
+    #[inline]
     pub fn is_carved(&self, x: i32, y: i32, z: i32) -> bool {
         let offset = y - self.min_y;
         offset >= 0 && (offset as usize) < self.height && self.is_set(offset as usize + (z + (x << 4)) as usize * self.height)
+    }
+
+    #[inline]
+    pub fn highest_carved_in(&self, x: i32, z: i32, y_low: i32, y_high: i32) -> Option<i32> {
+        let lo = y_low.max(self.min_y);
+        let hi = y_high.min(self.max_y);
+        if lo > hi {
+            return None;
+        }
+        let col_base = (z + (x << 4)) as usize * self.height;
+        let bit_lo = col_base + (lo - self.min_y) as usize;
+        let bit_hi = col_base + (hi - self.min_y) as usize;
+        let w_lo = bit_lo >> 6;
+        let w_hi = bit_hi >> 6;
+        for w in (w_lo..=w_hi).rev() {
+            let mut word = self.words[w];
+            if w == w_hi {
+                word &= u64::MAX >> (63 - (bit_hi & 63));
+            }
+            if w == w_lo {
+                word &= u64::MAX << (bit_lo & 63);
+            }
+            if word != 0 {
+                let bit = (w << 6) + (63 - word.leading_zeros() as usize);
+                return Some(self.min_y + (bit - col_base) as i32);
+            }
+        }
+        None
     }
 }
 

@@ -192,4 +192,9 @@ impl RandomState {
         assert!(out.len() == volume.len(), "the buffer doesn't fit the volume");
         self.program.sample_volume(ctx, function.node, out, volume);
     }
+
+    pub(crate) fn sample_density_sign_only(&self, ctx: &mut SamplerContext, function: Function, out: &mut [f32], volume: &Volume) -> bool {
+        assert!(out.len() == volume.len(), "the buffer doesn't fit the volume");
+        self.program.sample_density_sign_only(ctx, function.node, out, volume)
+    }
 }

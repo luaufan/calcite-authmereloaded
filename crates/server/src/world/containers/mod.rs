@@ -99,6 +99,13 @@ pub struct Containers {
     pub(in crate::world) loose_items: crate::world::hoppers::LooseItems,
 }
 
+impl Containers {
+    pub(in crate::world) fn forget_block(&mut self, pos: Pos) {
+        self.openers.remove(&pos);
+        self.shulkers.remove(&pos);
+    }
+}
+
 impl Level {
     pub fn container_items(&self, pos: Pos) -> Option<&[Option<ItemStack>]> {
         self.block_entity(pos)?.items()

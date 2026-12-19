@@ -177,7 +177,7 @@ fn after_placed(entity: &mut Entity, crowd: &Crowd, (players, keepers, strays): 
     super::axolotl::handle_air_supply(entity, air, &place, &mut effects);
     super::aquatic::handle_air_supply(entity, air, &place, &mut effects);
     super::nautilus::handle_air_supply(entity, air, &place, &mut effects);
-    if let Some(charge) = super::consuming::tick_item_use(entity, &mut effects) {
+    if let Some(charge) = super::consuming::tick_item_use(entity, &place, &mut effects) {
         return (effects, Some(Paused::Charging { charge, was_baby }));
     }
     finish(entity, crowd, (players, keepers, strays), level_random, (was_baby, effects))
@@ -449,7 +449,7 @@ fn think_step(entity: &mut Entity, crowd: &Crowd, (players, keepers, strays): (&
     super::hostile::creaking_ai_step_start(entity, players, (world, level), effects);
     let targeting = super::fauna::is_fox(entity) && super::hostility::checked_target(entity, (store, players), world.difficulty).is_some();
     let living = alive(entity);
-    super::fauna::fox_ai_step_start(entity, targeting, living, effects);
+    super::fauna::fox_ai_step_start(entity, targeting, living, &HurtPlace { world, level, store: Some(store) }, effects);
     super::equine::ai_step_start(entity);
     super::fauna::parrot_ai_step_start(entity, store, level_random, effects);
     super::aquatic::fish_flop(entity, effects);

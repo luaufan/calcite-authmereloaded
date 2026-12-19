@@ -46,10 +46,12 @@ fn set_default(game: &mut Game, context: &Ctx) -> Result<i32, CommandError> {
 
 impl Game {
     pub(crate) fn enforce_game_type(&mut self) -> i32 {
-        if !self.shared.properties.force_game_mode {
+        let Some(mode) = self.shared.forced_game_type() else {
             return 0;
+        };
+        if self.shared.host.is_some() {
+            return self.update_game_mode_based_on_permission();
         }
-        let mode = self.shared.settings.default_game_mode;
         let players: Vec<ConnectionId> = self.in_game().map(|(id, _)| id).collect();
         let mut count = 0;
         for id in players {

@@ -255,6 +255,7 @@ impl Level {
             return None;
         };
         let removed = entities.remove(pos);
+        self.containers.forget_block(pos);
         self.tickers.remove(pos);
         self.game_listeners.unbind(pos);
         removed
@@ -280,7 +281,10 @@ impl Level {
             return;
         };
         let farewells: Vec<(Pos, Farewell)> =
-            entities.iter().filter_map(|entity| Farewell::of(entity).map(|farewell| (entity.pos, farewell))).collect();
+            entities.iter().filter_map(|entity| {
+                self.containers.forget_block(entity.pos);
+                Farewell::of(entity).map(|farewell| (entity.pos, farewell))
+            }).collect();
         for (pos, farewell) in farewells {
             self.set_removed(pos, farewell);
         }

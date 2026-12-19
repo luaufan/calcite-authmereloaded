@@ -13,7 +13,7 @@ pub fn commands(version: &str, spawn: (i32, i32, i32)) -> Vec<String> {
         "1.8.9" => ancient,
         "1.12.2" => legacy,
         "1.21.4" => components,
-        "26.3" => sounds_and_fluids,
+        "26.3" | "26.4" => sounds_and_fluids,
         _ => flattened,
     };
     let mut commands = era(x, y, z);

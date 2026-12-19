@@ -55,7 +55,7 @@ pub(super) fn apply_consume_effect(entity: &mut Entity, effect: ConsumeEffect, e
                 return;
             }
             for instance in added {
-                add_effect(entity, EffectInstance::from_value(instance), effects);
+                add_effect(entity, EffectInstance::from_value(instance).without_hidden(), effects);
             }
         }
         ConsumeEffect::RemoveEffects(set) => {

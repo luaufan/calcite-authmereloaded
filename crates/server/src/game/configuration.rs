@@ -117,7 +117,8 @@ impl ConfigurationListener {
         shared: &mut Shared,
     ) -> Option<Component> {
         let interval = shared.settings.keep_alive_millis;
-        let timeout = self.keep_alive.tick(shared.millis(Moment::now()), interval, |challenge| {
+        let owner = shared.players.is_owner(self.profile.id);
+        let timeout = self.keep_alive.tick(shared.millis(Moment::now()), interval, owner, |challenge| {
             send(commands, configuration::keep_alive(challenge));
         });
         if timeout.is_some() {
@@ -146,7 +147,7 @@ impl ConfigurationListener {
     ) -> Reply {
         match packet {
             Serverbound::KeepAlive(id) => {
-                if let Some(reason) = self.keep_alive.answered(id, now) {
+                if let Some(reason) = self.keep_alive.answered(id, now, shared.players.is_owner(self.profile.id)) {
                     return Reply::Disconnect(reason);
                 }
             }
@@ -224,6 +225,7 @@ impl ConfigurationListener {
             Some(Task::PrepareSpawn) => {
                 self.prepare = Some(PrepareSpawn::start(
                     &self.profile,
+                    shared.players.is_owner(self.profile.id),
                     &shared.world,
                     &shared.settings.spawn(),
                 ));

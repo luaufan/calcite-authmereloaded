@@ -1,4 +1,4 @@
-# What vanilla 26.4 sends to clients during configuration. build.rs reads this file and checks
+# What vanilla 26.4.1 sends to clients during configuration. build.rs reads this file and checks
 # every name against the built-in datapack in .vanilla/<version>/src/data.
 
 # The registries sent with registry_data packets, in the order vanilla sends them

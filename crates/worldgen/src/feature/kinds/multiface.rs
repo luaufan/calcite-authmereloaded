@@ -10,6 +10,8 @@ use crate::feature::level::{FeatureLevel, LevelReader, PosKind};
 use crate::feature::survive::can_attach_to;
 use crate::feature::traits::{FluidKind, can_be_replaced, fluid};
 
+use crate::tags::BlockTag;
+
 const UPDATE_ALL: u32 = 3;
 const UPDATE_CLIENTS: u32 = 2;
 
@@ -21,6 +23,7 @@ pub struct Spreader {
 }
 
 static WATER: LazyLock<Block> = LazyLock::new(|| block("minecraft:water"));
+static FIRE_TAG: LazyLock<&'static BlockTag> = LazyLock::new(|| tag("minecraft:fire"));
 static SCULK_BLOCKERS: LazyLock<[Block; 3]> =
     LazyLock::new(|| ["minecraft:sculk", "minecraft:sculk_catalyst", "minecraft:moving_piston"].map(block));
 
@@ -28,18 +31,24 @@ fn air_or_water(state: BlockState) -> bool {
     state.is_air() || state.block() == *WATER
 }
 
-fn valid_directions(def: &MultifaceDef) -> Vec<Direction> {
-    let mut directions = Vec::with_capacity(6);
+fn valid_directions(def: &MultifaceDef) -> ([Direction; 6], usize) {
+    let mut directions = [Direction::Down; 6];
+    let mut len = 0;
     if def.ceiling {
-        directions.push(Direction::Up);
+        directions[len] = Direction::Up;
+        len += 1;
     }
     if def.floor {
-        directions.push(Direction::Down);
+        directions[len] = Direction::Down;
+        len += 1;
     }
     if def.wall {
-        directions.extend(HORIZONTAL);
+        for direction in HORIZONTAL {
+            directions[len] = direction;
+            len += 1;
+        }
     }
-    directions
+    (directions, len)
 }
 
 pub fn place<L: FeatureLevel>(def: &MultifaceDef, region: &mut L, random: &mut L::Random, origin: [i32; 3]) -> bool {
@@ -48,22 +57,32 @@ pub fn place<L: FeatureLevel>(def: &MultifaceDef, region: &mut L, random: &mut L
         return false;
     }
     let spreader = Spreader { block: def.block.get(), sculk: def.sculk, same_space: false };
-    let mut directions = valid_directions(def);
-    shuffle(&mut directions, random);
-    if place_growth(def, spreader, region, (origin, PosKind::Fixed), here, random, &directions) {
+    let (mut directions, len) = valid_directions(def);
+    let directions = &mut directions[..len];
+    shuffle(directions, random);
+    if place_growth(def, spreader, region, (origin, PosKind::Fixed), here, random, directions) {
         return true;
     }
-    for &search in &directions {
-        let mut placements: Vec<Direction> =
-            valid_directions(def).into_iter().filter(|&direction| direction != search.opposite()).collect();
-        shuffle(&mut placements, random);
+    let (base, base_len) = valid_directions(def);
+    for &search in directions.iter() {
+        let mut placements = [Direction::Down; 6];
+        let mut plen = 0;
+        let opp = search.opposite();
+        for &direction in &base[..base_len] {
+            if direction != opp {
+                placements[plen] = direction;
+                plen += 1;
+            }
+        }
+        let placements = &mut placements[..plen];
+        shuffle(placements, random);
         let position = search.relative(origin);
         for _ in 0..def.search_range {
             let state = region.block(position);
             if !air_or_water(state) && state.block() != spreader.block {
                 break;
             }
-            if place_growth(def, spreader, region, (position, PosKind::Mutable), state, random, &placements) {
+            if place_growth(def, spreader, region, (position, PosKind::Mutable), state, random, placements) {
                 return true;
             }
         }
@@ -109,6 +128,10 @@ impl Spreader {
         if !self.is_valid_for_placement(region, old, position, face) {
             return None;
         }
+        Some(self.placed_state(old, face))
+    }
+
+    fn placed_state(&self, old: BlockState, face: Direction) -> BlockState {
         let state = if old.block() == self.block {
             old
         } else if fluid(old).is_source_of(FluidKind::Water) {
@@ -116,7 +139,7 @@ impl Spreader {
         } else {
             self.block.default_state()
         };
-        Some(with_flag(state, face.name(), true))
+        with_flag(state, face.name(), true)
     }
 
     fn can_be_replaced<L: LevelReader + ?Sized>(&self, region: &L, source: [i32; 3], position: [i32; 3], face: Direction, existing: BlockState) -> bool {
@@ -135,13 +158,13 @@ impl Spreader {
             return false;
         }
         let existing_fluid = fluid(existing);
-        if !existing_fluid.is_empty() && !existing_fluid.is_source_of(FluidKind::Water) || tag("minecraft:fire").contains(existing.block()) {
+        if !existing_fluid.is_empty() && !existing_fluid.is_source_of(FluidKind::Water) || FIRE_TAG.contains(existing.block()) {
             return false;
         }
         can_be_replaced(existing) || default(existing)
     }
 
-    pub fn spread_target<L: LevelReader + ?Sized>(&self, region: &L, state: BlockState, position: [i32; 3], from: Direction, toward: Direction) -> Option<([i32; 3], Direction)> {
+    fn spread_target_with_state<L: LevelReader + ?Sized>(&self, region: &L, state: BlockState, position: [i32; 3], from: Direction, toward: Direction) -> Option<([i32; 3], Direction, BlockState)> {
         if toward.axis() == from.axis() {
             return None;
         }
@@ -154,10 +177,15 @@ impl Spreader {
             (from.relative(toward.relative(position)), toward.opposite()),
         ];
         let types = if self.same_space { 1 } else { 3 };
-        candidates.into_iter().take(types).find(|&(target, face)| {
+        candidates.into_iter().take(types).find_map(|(target, face)| {
             let existing = region.block(target);
-            self.can_be_replaced(region, position, target, face, existing) && self.is_valid_for_placement(region, existing, target, face)
+            (self.can_be_replaced(region, position, target, face, existing) && self.is_valid_for_placement(region, existing, target, face))
+                .then_some((target, face, existing))
         })
+    }
+
+    pub fn spread_target<L: LevelReader + ?Sized>(&self, region: &L, state: BlockState, position: [i32; 3], from: Direction, toward: Direction) -> Option<([i32; 3], Direction)> {
+        self.spread_target_with_state(region, state, position, from, toward).map(|(target, face, _)| (target, face))
     }
 
     fn other_source(&self, state: BlockState) -> bool {
@@ -173,13 +201,10 @@ impl Spreader {
         [from, toward]: [Direction; 2],
         post: Option<PosKind>,
     ) -> bool {
-        let Some((target, face)) = self.spread_target(region, state, position, from, toward) else {
+        let Some((target, face, old)) = self.spread_target_with_state(region, state, position, from, toward) else {
             return false;
         };
-        let old = region.block(target);
-        let Some(spread) = self.state_for_placement(region, old, target, face) else {
-            return false;
-        };
+        let spread = self.placed_state(old, face);
         if let Some(kind) = post {
             region.mark_for_post_processing(target, if target == position { kind } else { PosKind::Fixed });
         }

@@ -3,11 +3,18 @@ use std::collections::{HashMap, HashSet};
 use calcite_protocol::custom_payload::{ModProperties, Payload};
 
 const MAX_MOD_PROPERTIES: usize = 262_144;
+const PROPERTY_QUOTA: usize = 8_388_608;
 
-#[derive(Default)]
 pub struct ClientDebugInfo {
     brand: Option<String>,
     mod_properties: Option<HashMap<(String, String), String>>,
+    quota: usize,
+}
+
+impl Default for ClientDebugInfo {
+    fn default() -> ClientDebugInfo {
+        ClientDebugInfo { brand: None, mod_properties: None, quota: PROPERTY_QUOTA }
+    }
 }
 
 impl ClientDebugInfo {
@@ -37,6 +44,11 @@ impl ClientDebugInfo {
                 if properties.len() >= MAX_MOD_PROPERTIES {
                     return Err("java.lang.IllegalStateException: Max number of mod properties reached".to_owned());
                 }
+                let cost = identifier_cost(module) + identifier_cost(property) + value.encode_utf16().count();
+                self.quota = self
+                    .quota
+                    .checked_sub(cost)
+                    .ok_or_else(|| "java.lang.IllegalStateException: Max property storage quota reached".to_owned())?;
                 if let Some(previous) = properties.insert((module.clone(), property.clone()), value.clone()) {
                     return Err(format!(
                         "java.lang.IllegalStateException: Duplicate mod property: {module}/{property}, old: {previous}, new: {value}"
@@ -55,6 +67,10 @@ impl ClientDebugInfo {
         let mods = self.mod_properties.as_ref().map_or(0, |properties| properties.keys().map(|(module, _)| module).collect::<HashSet<_>>().len());
         format!("{brand}({mods} mods)")
     }
+}
+
+fn identifier_cost(identifier: &str) -> usize {
+    identifier.len() - identifier.find(':').map_or(0, |_| 1)
 }
 
 pub struct PayloadFailure {

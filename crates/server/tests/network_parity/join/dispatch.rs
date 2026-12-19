@@ -108,6 +108,12 @@ pub fn play_packet(
             let step = transcript.current_step();
             transcript.chunk_steps.insert(position, step);
             transcript.batch.push(position);
+            if transcript.confirm_on_chunk == Some(position)
+                && let Some(accept) = transcript.unconfirmed_teleport.take()
+            {
+                client.reply(&accept);
+                transcript.confirm_on_chunk = None;
+            }
             return true;
         }
         play_out::PLAYER_POSITION => {
@@ -127,7 +133,7 @@ pub fn play_packet(
             let earlier = transcript.teleport.as_ref().map(|(_, position)| position);
             let position = resolve_teleport(earlier, &change);
             let accept = play::accept_teleportation(teleport, &position);
-            if transcript.confirm_teleports && earlier.is_some() {
+            if transcript.confirm_teleports && earlier.is_some() && transcript.confirm_on_chunk.is_none() {
                 client.reply(&accept);
             } else {
                 transcript.unconfirmed_teleport = Some(accept);
@@ -180,6 +186,7 @@ pub fn play_packet(
         play_out::ENTITY_EVENT | play_out::SET_ENTITY_DATA => {
             if id == play_out::SET_ENTITY_DATA
                 && !transcript.defer_confirmation
+                && transcript.confirm_on_chunk.is_none()
                 && let Some(accept) = transcript.unconfirmed_teleport.take()
             {
                 client.reply(&accept);

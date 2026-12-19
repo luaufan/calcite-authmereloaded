@@ -78,8 +78,8 @@ pub fn run(args: impl IntoIterator<Item = String>) -> ExitCode {
     let cwd = env::current_dir().map(|dir| dir.display().to_string()).unwrap_or_default();
     log::info_from(MAIN_THREAD, &format!("Running GameTestMain with cwd '{cwd}', universe path '{universe}'"));
     let reporter = options.value("report").map_or(Reporter::Log, |path| Reporter::junit(PathBuf::from(path)));
-    let config = match crate::bootstrap() {
-        Ok(config) => config,
+    let config = match crate::bootstrap(false) {
+        Ok((config, _)) => config,
         Err(code) => return code,
     };
     let universe = Path::new(universe);

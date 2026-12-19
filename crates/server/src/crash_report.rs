@@ -99,8 +99,15 @@ impl CrashReports {
         let name = format!("crash-{}-server.txt", filename_date_time());
         let path = Path::new(&self.folder).join(&name);
         match fs::create_dir_all(&self.folder).and_then(|()| fs::write(&path, report)) {
-            Ok(()) => log::error_from(thread, &format!("This crash report has been saved to: {}", std::path::absolute(&path).unwrap_or(path).display())),
-            Err(_) => log::error_from(thread, "We were unable to save this crash report to disk."),
+            Ok(()) => {
+                let saved = std::path::absolute(&path).unwrap_or(path);
+                log::error_from(thread, &format!("This crash report has been saved to: {}", saved.display()));
+                crate::embedded::report(&serde_json::json!({"type": "crash", "path": saved.to_string_lossy()}));
+            }
+            Err(_) => {
+                log::error_from(thread, "We were unable to save this crash report to disk.");
+                crate::embedded::report(&serde_json::json!({"type": "crash", "path": null}));
+            }
         }
         if usage_stats::crash_wanted() {
             let facts = CrashFacts {

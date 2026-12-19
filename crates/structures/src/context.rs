@@ -124,6 +124,34 @@ impl<'a> Dimension<'a> {
         }
     }
 
+    pub fn visit_biomes_y0(
+        &self,
+        ctx: &mut SamplerContext,
+        min_quart: [i32; 2],
+        size: [i32; 2],
+        last: &mut LastResult,
+        mut visit: impl FnMut(i32, i32, Biome),
+    ) {
+        match self.generator {
+            Generator::Noise { state, biomes, .. } => biomes.resolve_area_y0(state, ctx, min_quart, size, last, visit),
+            Generator::Flat(terrain) => {
+                let biome = terrain.biome();
+                for dz in 0..size[1] {
+                    for dx in 0..size[0] {
+                        visit(min_quart[0] + dx, min_quart[1] + dz, biome);
+                    }
+                }
+            }
+            Generator::Debug(biome) => {
+                for dz in 0..size[1] {
+                    for dx in 0..size[0] {
+                        visit(min_quart[0] + dx, min_quart[1] + dz, biome);
+                    }
+                }
+            }
+        }
+    }
+
     fn column_has_biome(&self, ctx: &mut SamplerContext, [x, z]: [i32; 2], [min_quart_y, max_quart_y]: [i32; 2], valid: &BiomeMask, last: &mut LastResult) -> bool {
         let (state, biomes) = match self.generator {
             Generator::Noise { state, biomes, .. } => (state, biomes),

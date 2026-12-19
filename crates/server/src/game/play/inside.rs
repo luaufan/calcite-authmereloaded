@@ -13,6 +13,7 @@ use calcite_random::RandomSource;
 use super::advancements::Broadcast;
 use super::body::{Body, Collider, Place};
 use super::combat::{Arena, DamageSource};
+use crate::game::play::equipment::ARMOR_SLOTS;
 use super::EffectInstance;
 use crate::world::game_events::Source;
 use super::{PlayListener, SPECTATOR, Scores};
@@ -29,7 +30,6 @@ const ITEMS: &str = "minecraft:item";
 const FREEZE_IMMUNE_WEARABLES: &str = "minecraft:freeze_immune_wearables";
 const LEATHER_BOOTS: &str = "minecraft:leather_boots";
 const FIRE_IMMUNE_TICKS: i32 = 20;
-const ARMOR: [EquipmentSlot; 4] = [EquipmentSlot::Feet, EquipmentSlot::Legs, EquipmentSlot::Chest, EquipmentSlot::Head];
 
 pub(super) static PLAYER: LazyLock<usize> = LazyLock::new(|| entity_type_id(PLAYER_TYPE).expect("vanilla has players"));
 
@@ -133,7 +133,7 @@ impl PlayListener {
         }
         let tags = tags();
         let wearables = tags.get(ITEMS, FREEZE_IMMUNE_WEARABLES);
-        let immune = ARMOR.iter().any(|slot| {
+        let immune = ARMOR_SLOTS.iter().any(|slot| {
             self.inventory.item_by_slot(*slot).is_some_and(|stack| wearables.is_some_and(|items| items.contains(&stack.item)))
         });
         !immune && !calcite_data::freeze_immune(*PLAYER) && self.timers.fire <= 0
@@ -210,6 +210,10 @@ impl Insider for PlayerInsider<'_, '_, '_> {
 
     fn set_fire_ticks(&mut self, ticks: i32) {
         self.player.set_remaining_fire_ticks(ticks);
+    }
+
+    fn burning_time(&self) -> f64 {
+        self.player.attributes.value(calcite_data::attribute_ids::BURNING_TIME)
     }
 
     fn fire_immune(&self) -> bool {

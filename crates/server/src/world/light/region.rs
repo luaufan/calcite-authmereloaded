@@ -32,11 +32,10 @@ impl RegionLight for RegionLightView {
 
 impl Level {
     pub(in crate::world) fn region_light(&self, (x, z): ChunkPos) -> RegionLightView {
-        let engine = &self.light.engine;
         let columns = (-1..=1)
             .flat_map(|dz| (-1..=1).map(move |dx| (x + dx, z + dz)))
-            .map(|(chunk_x, chunk_z)| ((chunk_x, chunk_z), engine.column_light(chunk_x, chunk_z)))
+            .filter_map(|pos| self.light.column(pos).map(|col| (pos, col.clone())))
             .collect();
-        RegionLightView { columns, has_sky: engine.has_sky_light() }
+        RegionLightView { columns, has_sky: self.light.has_sky_light() }
     }
 }

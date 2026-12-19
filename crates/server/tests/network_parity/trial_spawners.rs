@@ -1,6 +1,7 @@
 use std::net::SocketAddr;
+use std::time::Duration;
 
-use super::commands::{run, step_ticks_at_once};
+use super::commands::{run, step_ticks_at_once, synced_command};
 use super::join::Session;
 use super::placement::SETUP;
 use super::players::OPERATOR;
@@ -12,7 +13,13 @@ const SPAWNER: &[&str] = &[
     "difficulty easy",
     "gamerule spawn_mobs true",
     "gamemode survival",
-    "tick freeze",
+    "scoreboard objectives add align dummy",
+    "scoreboard players set #twenty align 20",
+];
+const ARMED: &str = "scoreboard players set #armed align 1";
+const ALIGNING: Duration = Duration::from_millis(2000);
+pub const PROPERTIES: &str = "function-permission-level=3\n";
+const NORMAL: &[&str] = &[
     r#"setblock 0 -60 4 trial_spawner{target_cooldown_length:40,normal_config:{total_mobs:1f,simultaneous_mobs:1f,total_mobs_added_per_player:0f,simultaneous_mobs_added_per_player:0f,ticks_between_spawn:20,spawn_potentials:[{data:{entity:{id:"minecraft:pig",Pos:[0.5d,-60.0d,7.5d],UUID:[I;5,5,5,1],NoAI:1b,Silent:1b}},weight:1}],loot_tables_to_eject:[{data:"minecraft:blocks/dirt",weight:1}]}}"#,
 ];
 const CHECKS: &[&str] = &[
@@ -79,6 +86,8 @@ fn run_trial(session: &mut Session) {
         run(session, &[HERD]);
     }
     run(session, SPAWNER);
+    synced_command(session, ARMED, ALIGNING);
+    run(session, NORMAL);
     step_ticks_at_once(session, SPAWNING);
     run(session, CHECKS);
     run(session, KILL);

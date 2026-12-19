@@ -93,6 +93,7 @@ impl Attributes {
         Some(self.instances.get_or_insert_with(id, || Instance::new(base, definition.syncable)))
     }
 
+    #[inline]
     pub fn value(&self, id: usize) -> f64 {
         let definition = &attributes()[id];
         match self.instances.get(id) {

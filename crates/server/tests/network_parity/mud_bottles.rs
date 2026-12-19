@@ -32,6 +32,7 @@ const DISPENSERS: &[&str] = &[
     "setblock -3 -60 3 dirt",
     r#"setblock -3 -59 3 dispenser[facing=down]{Items:[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:awkward"}}}]}"#,
 ];
+const AWAY: &str = "tp @s 0.5 -60 -8.5 0 30";
 const POWER: &[&str] = &["setblock 3 -58 3 redstone_block", "setblock 4 -58 3 redstone_block", "setblock -3 -58 3 redstone_block"];
 const READ: &[&str] = &[
     "data get block 3 -59 3 Items",
@@ -68,7 +69,7 @@ fn pour(session: &mut Session) {
     pour_on(session, &hand, WATER_LEAVING_A_STICK, "pours a bottle that leaves a stick on rooted dirt", [1, -61, 2], Direction::Up);
     run(session, &["data get entity @s Inventory", "gamemode creative"]);
     pour_on(session, &hand, WATER, "pours water on coarse dirt in creative", [2, -61, 1], Direction::Up);
-    run(session, &["clear", "gamemode survival"]);
+    run(session, &["clear", "gamemode survival", AWAY]);
     run(session, DISPENSERS);
     run(session, POWER);
     session.step("waits for the dispensers", &[play::client_tick_end()], STEP);

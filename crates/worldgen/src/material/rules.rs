@@ -1,16 +1,16 @@
 use calcite_data::BlockState;
 use calcite_random::{PositionalRandomFactory, RandomSource};
 
-use crate::definition::{ConditionDef, ConditionId, material_conditions, material_rules, RuleDef, RuleId};
-use crate::material::context::{BiomeAnswer, Context};
+use crate::definition::{ConditionDef, ConditionId};
+use crate::material::context::{BiomeAnswer, CompiledRule, Context};
 use crate::mth::map_f64;
 use crate::temperature::warm_enough_to_rain;
 
 impl Context<'_, '_> {
-    pub(crate) fn apply_span(&mut self, rule: RuleId) -> (Option<BlockState>, i32) {
+    pub(crate) fn apply_span(&mut self) -> (Option<BlockState>, i32) {
         self.pending_ores.clear();
         let mut low = self.bottom_y;
-        let block = self.apply(rule, &mut low);
+        let block = self.compiled_root.and_then(|root| self.apply(root, &mut low));
         for at in 0..self.pending_ores.len() {
             let slot = self.pending_ores[at];
             if let Some(y) = self.highest_ore_in(slot, [low, self.block_y - 1]) {
@@ -20,22 +20,30 @@ impl Context<'_, '_> {
         (block, low)
     }
 
-    fn apply(&mut self, rule: RuleId, low: &mut i32) -> Option<BlockState> {
-        match &material_rules()[usize::from(rule)] {
-            RuleDef::Block(state) => Some(*state),
-            RuleDef::Bandlands => {
+    fn apply(&mut self, rule: u32, low: &mut i32) -> Option<BlockState> {
+        match self.compiled_rules[rule as usize] {
+            CompiledRule::Block(state) => Some(state),
+            CompiledRule::Bandlands => {
                 *low = self.block_y;
                 Some(self.system.band(self.block_x, self.block_y, self.block_z))
             }
-            RuleDef::Sequence(children) => children.iter().find_map(|&child| self.apply(child, low)),
-            RuleDef::Condition { if_true, then_run } => {
-                if self.test(*if_true, low) {
-                    self.apply(*then_run, low)
+            CompiledRule::Sequence { start, len } => {
+                for index in start..start + len {
+                    let child = self.compiled_children[index as usize];
+                    if let Some(state) = self.apply(child, low) {
+                        return Some(state);
+                    }
+                }
+                None
+            }
+            CompiledRule::Condition { if_true, then_run } => {
+                if self.test(if_true, low) {
+                    self.apply(then_run, low)
                 } else {
                     None
                 }
             }
-            RuleDef::OreVein(def) => self.ore_vein(*def, low),
+            CompiledRule::OreVein(def) => self.ore_vein(def, low),
         }
     }
 
@@ -63,18 +71,33 @@ impl Context<'_, '_> {
 
     fn test(&mut self, condition: ConditionId, low: &mut i32) -> bool {
         let y = self.block_y;
-        let (value, holds_down_to) = match &material_conditions()[usize::from(condition)] {
+        let (value, holds_down_to) = match &self.conditions[usize::from(condition)] {
             ConditionDef::Biome(_) => match self.biome_answers[usize::from(condition)] {
                 BiomeAnswer::Never => (false, i32::MIN),
                 BiomeAnswer::Always => (true, i32::MIN),
                 BiomeAnswer::Lookup => {
-                    let biome = self.biome();
-                    let value = self.biome_masks[usize::from(condition)].has(biome);
-                    let mut bottom = y;
-                    while bottom > *low && self.biome_masks[usize::from(condition)].has(self.biome_at(bottom - 1)) == value {
-                        bottom -= 1;
+                    self.ensure_column_biomes();
+                    let mask = &self.biome_masks[usize::from(condition)];
+                    let runs = &self.column_biomes;
+                    if runs.len() == 1 {
+                        (mask.has(runs[0].0), i32::MIN)
+                    } else {
+                        let mut idx = runs.len() - 1;
+                        while idx > 0 && runs[idx].1 > y {
+                            idx -= 1;
+                        }
+                        let value = mask.has(runs[idx].0);
+                        let mut bottom = runs[idx].1;
+                        while idx > 0 && bottom > *low {
+                            let prev = idx - 1;
+                            if mask.has(runs[prev].0) != value {
+                                break;
+                            }
+                            idx = prev;
+                            bottom = runs[idx].1;
+                        }
+                        (value, bottom)
                     }
-                    (value, bottom)
                 }
             },
             ConditionDef::NoiseThreshold { noise, min, max, is_3d } => {

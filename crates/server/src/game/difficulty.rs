@@ -2,11 +2,11 @@ use calcite_protocol::play;
 
 use super::entities::Behavior;
 use super::entities::mob::settle_bow_interval;
+use super::play::GAME_MASTER_LEVEL;
 use super::{Game, send};
 use crate::log;
 use crate::messages::ConnectionId;
 
-const GAME_MASTER_LEVEL: u8 = 2;
 const DIFFICULTY_KEYS: [&str; 4] = ["peaceful", "easy", "normal", "hard"];
 
 impl Game {
@@ -27,7 +27,7 @@ impl Game {
     }
 
     pub(in crate::game) fn request_difficulty(&mut self, id: ConnectionId, difficulty: u8) {
-        if !self.is_game_master(id) {
+        if !self.may_set_difficulty(id) {
             let name = self.player(id).map(|player| player.profile.name.clone()).unwrap_or_default();
             let key = DIFFICULTY_KEYS[usize::from(difficulty)];
             log::warn(&format!(
@@ -41,7 +41,7 @@ impl Game {
     }
 
     pub(in crate::game) fn request_difficulty_lock(&mut self, id: ConnectionId, locked: bool) {
-        if !self.is_game_master(id) {
+        if !self.may_set_difficulty(id) {
             return;
         }
         self.shared.world.data.difficulty_locked = locked;
@@ -49,6 +49,10 @@ impl Game {
         for (other, _) in self.in_game() {
             send(&self.peers[&other].commands, packet.clone());
         }
+    }
+
+    fn may_set_difficulty(&self, id: ConnectionId) -> bool {
+        self.is_game_master(id) || self.player(id).is_some_and(|player| self.shared.players.is_owner(player.profile.id))
     }
 
     pub(in crate::game) fn is_game_master(&self, id: ConnectionId) -> bool {

@@ -83,10 +83,8 @@ impl Program {
         let mut values = ctx.take(sliced.len());
         self.sample_volume(ctx, input, &mut values, &sliced);
         let column = volume.size_y as usize;
-        for (y, value) in values.iter().enumerate() {
-            for start in (0..out.len()).step_by(column) {
-                out[start + y] = *value;
-            }
+        for col in out.chunks_exact_mut(column) {
+            col.copy_from_slice(&values);
         }
         ctx.give(values);
     }

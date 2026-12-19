@@ -27,9 +27,9 @@ const SHOTS: &[(&str, &str)] = &[
     ("a second arrow breaks the minecart", "summon arrow 3.5 -59.7 0.5 {Motion:[1.5d,0.0d,0.0d]}"),
     ("a tnt minecart rolls onto a powered activator rail while tnt can't explode", "summon tnt_minecart 10.5 -60 0.5"),
     ("a minecart slides into a cactus", "summon minecart 14.5 -60 4.5 {Motion:[0.6d,0.0d,0.0d]}"),
-    ("an arrow hits an end crystal", "summon arrow 19.5 -59.5 0.5 {Motion:[1.5d,0.0d,0.0d]}"),
+    ("an arrow hits an end crystal", "summon arrow 25.5 -59.5 0.5 {Motion:[1.5d,0.0d,0.0d]}"),
 ];
-const TARGETS: &[&str] = &["summon minecart 6.5 -60 0.5", "summon end_crystal 22.5 -60 0.5 {ShowBottom:0b}"];
+const TARGETS: &[&str] = &["summon minecart 6.5 -60 0.5", "summon end_crystal 28.5 -60 0.5 {ShowBottom:0b}"];
 const LOOKS: &[&str] = &[
     "data get entity @e[type=tnt_minecart,limit=1] fuse",
     "execute if entity @e[type=minecart]",

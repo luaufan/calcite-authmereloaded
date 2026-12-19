@@ -51,8 +51,8 @@ impl ChunkLink {
         fixed.compound("structures").map_or_else(Vec::new, |saved| super::loader::read_structures(saved, [pos.0, pos.1], self.seed).0)
     }
 
-    fn submit(&self, job: Job) {
-        self.work.send(Work::Generate(job));
+    fn submit(&self, status: ChunkStatus, job: Job) {
+        self.work.send(Work::Generate(status.index() as u8, job));
     }
 }
 
@@ -94,7 +94,7 @@ impl Level {
                         self.step_finished(step);
                         progressed = true;
                     }
-                    Ran::Job(job) => link.submit(job),
+                    Ran::Job(job) => link.submit(step.status, job),
                 }
             }
         }

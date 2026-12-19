@@ -17,10 +17,12 @@ pub fn light_dampening_into(from: BlockState, to: BlockState, direction: Directi
     if shape_occludes(from, to, direction) { FULLY_OCCLUDED } else { to.dampening() }
 }
 
+#[inline(always)]
 pub(crate) fn opacity(state: LightProperties) -> u8 {
     state.dampening().max(1)
 }
 
+#[inline(always)]
 pub(crate) fn shape_occludes(from: LightProperties, to: LightProperties, direction: Direction) -> bool {
     if from.shape() == 0 && to.shape() == 0 {
         return false;
@@ -30,6 +32,7 @@ pub(crate) fn shape_occludes(from: LightProperties, to: LightProperties, directi
     (from_face != 0 || to_face != 0) && light_faces_occlude(direction.axis(), from_face, to_face)
 }
 
+#[inline(always)]
 pub(crate) fn is_edge_occluded(top: BlockState, bottom: BlockState) -> bool {
     let bottom = bottom.light();
     bottom.dampening() != 0 || shape_occludes(top.light(), bottom, Direction::Down)

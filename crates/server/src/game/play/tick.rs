@@ -144,8 +144,22 @@ impl PlayListener {
         if let Some(reason) = self.finish_tick_player(halfway, commands, shared, (announcements, followups), scores, reach) {
             return Some(reason);
         }
+        self.tick_throttles(now, commands, shared)
+    }
+
+    pub fn award_paused_tick(&mut self, commands: &Outbox, scores: &mut Scores) {
+        self.award_stat(Custom::TotalWorldTime, 1, commands, scores);
+    }
+
+    pub fn tick_paused(&mut self, now: u64, commands: &Outbox, shared: &mut Shared) -> Option<Component> {
+        self.send_block_ack(commands);
+        self.tick_throttles(now, commands, shared)
+    }
+
+    fn tick_throttles(&mut self, now: u64, commands: &Outbox, shared: &mut Shared) -> Option<Component> {
         let interval = shared.settings.keep_alive_millis;
-        let timeout = self.keep_alive.tick(shared.millis(Moment::now()), interval, |challenge| {
+        let owner = shared.players.is_owner(self.profile.id);
+        let timeout = self.keep_alive.tick(shared.millis(Moment::now()), interval, owner, |challenge| {
             send(commands, play::keep_alive(challenge));
         });
         if timeout.is_some() {

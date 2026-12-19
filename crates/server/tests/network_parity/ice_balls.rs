@@ -16,6 +16,7 @@ const FLIGHT: Duration = Duration::from_millis(2500);
 const EAST: [f32; 2] = [-90.0, 0.0];
 const AT_PIG: [f32; 2] = [-90.0, 12.0];
 const SCENE: &[&str] = &[
+    "gamerule mob_drops false",
     "tp @s 0.5 -60 0.5 -90 0",
     "fill 1 -61 -8 24 -61 8 stone",
     "fill 10 -60 -4 10 -56 4 stone",

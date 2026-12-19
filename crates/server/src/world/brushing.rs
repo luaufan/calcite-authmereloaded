@@ -8,6 +8,7 @@ use super::Level;
 use super::block_entities::{Brushable, Data, LootTable};
 use super::blocks::{Pos, UPDATE_ALL};
 use super::drops::{center, item_size};
+use super::explorer_maps::Exploring;
 use super::falling::is_free;
 
 const DUSTED: &str = "dusted";
@@ -52,26 +53,31 @@ impl Level {
             return self.set_brushed_item(pos, None);
         };
         let mut random = self.random.clone();
-        let params = LootParams {
-            state: None,
-            origin: center(pos),
-            tool: Some(brushing.brush),
-            breaker: false,
-            block_entity: None,
-            explosion_radius: None,
-            entity: Some(brushing.user),
-            level: &*self,
-            dynamic: &[],
-            container: None,
-            additional_cost: false,
-            enchantment: None,
-        };
-        let rolled = if loot.seed != 0 {
-            crate::uncaught::uncaught(roll(&table, &params, &mut LegacyRandom::new(loot.seed)))
-        } else if let Some(sequence) = &table.random_sequence {
-            crate::uncaught::uncaught(roll(&table, &params, &mut self.sequences.lock().get(sequence, self.world_seed)))
-        } else {
-            crate::uncaught::uncaught(roll(&table, &params, &mut random))
+        let sequences = self.sequences.clone();
+        let world_seed = self.world_seed;
+        let rolled = {
+            let exploring = Exploring::new(self);
+            let params = LootParams {
+                state: None,
+                origin: center(pos),
+                tool: Some(brushing.brush),
+                breaker: false,
+                block_entity: None,
+                explosion_radius: None,
+                entity: Some(brushing.user),
+                level: &exploring,
+                dynamic: &[],
+                container: None,
+                additional_cost: false,
+                enchantment: None,
+            };
+            if loot.seed != 0 {
+                crate::uncaught::uncaught(roll(&table, &params, &mut LegacyRandom::new(loot.seed)))
+            } else if let Some(sequence) = &table.random_sequence {
+                crate::uncaught::uncaught(roll(&table, &params, &mut sequences.lock().get(sequence, world_seed)))
+            } else {
+                crate::uncaught::uncaught(roll(&table, &params, &mut random))
+            }
         };
         self.random = random;
         self.set_brushed_item(pos, rolled.into_iter().next());

@@ -98,8 +98,9 @@ impl Game {
 
     fn vehicle_tree(&mut self, input: &mut Input) -> Option<Vec<Entity>> {
         let kind = read_kind(input)?;
+        let difficulty = self.shared.difficulty();
         let shared = &mut self.shared;
-        load_tree_reporting(kind, input.tag, (None, &mut *shared), input.problems)
+        load_tree_reporting(kind, input.tag, (None, &mut *shared), input.problems, Some(difficulty))
     }
 
     fn load_vehicle_tree(&mut self, id: ConnectionId, root: &mut Input) {

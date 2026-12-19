@@ -92,6 +92,7 @@ impl Instance {
         true
     }
 
+    #[inline]
     pub(super) fn value(&self, definition: &AttributeDefinition) -> f64 {
         if let Some((base, value)) = self.valued.get()
             && base == self.base.to_bits()
@@ -123,32 +124,41 @@ impl Instance {
 const ABSENT: u8 = u8::MAX;
 
 pub(super) struct Instances {
+    present: u64,
     index: Vec<u8>,
     list: Vec<Instance>,
 }
 
 impl Instances {
     pub(super) fn new(count: usize) -> Instances {
-        Instances { index: vec![ABSENT; count], list: Vec::new() }
+        assert!(count <= 64, "an entity has at most 64 attribute kinds");
+        Instances { present: 0, index: vec![ABSENT; count], list: Vec::new() }
     }
 
     pub(super) fn len(&self) -> usize {
         self.index.len()
     }
 
+    #[inline]
     pub(super) fn get(&self, id: usize) -> Option<&Instance> {
-        let at = self.index[id];
-        (at != ABSENT).then(|| &self.list[usize::from(at)])
+        if self.present & (1u64 << id) == 0 {
+            return None;
+        }
+        Some(&self.list[usize::from(self.index[id])])
     }
 
+    #[inline]
     pub(super) fn get_mut(&mut self, id: usize) -> Option<&mut Instance> {
-        let at = self.index[id];
-        if at == ABSENT { None } else { Some(&mut self.list[usize::from(at)]) }
+        if self.present & (1u64 << id) == 0 {
+            return None;
+        }
+        Some(&mut self.list[usize::from(self.index[id])])
     }
 
     pub(super) fn get_or_insert_with(&mut self, id: usize, make: impl FnOnce() -> Instance) -> &mut Instance {
-        if self.index[id] == ABSENT {
+        if self.present & (1u64 << id) == 0 {
             self.index[id] = u8::try_from(self.list.len()).expect("an entity has fewer than 255 attributes");
+            self.present |= 1u64 << id;
             self.list.push(make());
         }
         &mut self.list[usize::from(self.index[id])]

@@ -72,6 +72,9 @@ pub trait Insider {
     fn known_movement(&self) -> [f64; 3];
     fn fire_ticks(&self) -> i32;
     fn set_fire_ticks(&mut self, ticks: i32);
+    fn burning_time(&self) -> f64 {
+        1.0
+    }
     fn fire_immune(&self) -> bool;
     fn on_fire(&self) -> bool;
     fn fire_immune_ticks(&self) -> i32;
@@ -321,6 +324,11 @@ fn fire_ignite(insider: &mut impl Insider) {
 }
 
 fn ignite_for_ticks(insider: &mut impl Insider, ticks: i32) {
+    let ticks = if insider.living() {
+        calcite_java::mth::ceil_double(f64::from(ticks) * insider.burning_time())
+    } else {
+        ticks
+    };
     if insider.fire_ticks() < ticks {
         insider.set_fire_ticks(ticks);
     }

@@ -15,6 +15,7 @@ const SETTLE: Duration = Duration::from_millis(1500);
 const AHEAD: [f32; 2] = [-90.0, 0.0];
 const SETUP: &[&str] = &[
     "gamerule advance_time false",
+    "gamerule natural_health_regeneration false",
     "time set 18000",
     "tp @s 0.5 -60 0.5 -90 0",
     "clear",
@@ -52,7 +53,8 @@ const LOOKS: &[&str] = &[
     "execute as @e[type=armor_stand] run data get entity @s equipment",
     "execute if entity @e[type=item]",
 ];
-const CLEARED: &[&str] = &["kill @e[type=!player]", "clear", "gamemode creative", "effect give @s instant_health 1 5"];
+const KILLED: &[&str] = &["gamemode spectator", "kill @e[type=!player]"];
+const CLEARED: &[&str] = &["kill @e[type=item]", "clear", "gamemode creative", "effect give @s instant_health 1 5"];
 
 pub fn compare(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {
     compare_scattered_scenarios((vanilla, None), (ours, None), GROUP, &[(OPERATOR, equip)])
@@ -77,5 +79,7 @@ fn equip(session: &mut Session) {
     session.step("lets the dispensers fire", &[play::client_tick_end()], SETTLE);
     run(session, ARMORED);
     run(session, LOOKS);
+    run(session, KILLED);
+    session.step("lets the bodies vanish", &[play::client_tick_end()], SETTLE);
     run(session, CLEARED);
 }

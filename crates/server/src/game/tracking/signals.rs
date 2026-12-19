@@ -70,23 +70,36 @@ impl Game {
     }
 
     pub(in crate::game) fn flush_signals(&mut self, id: ConnectionId) {
+        self.flush_signals_inner(id);
+    }
+
+    pub(super) fn flush_signals_moved(&mut self, id: ConnectionId) -> Option<[f64; 3]> {
+        self.flush_signals_inner(id)
+    }
+
+    fn flush_signals_inner(&mut self, id: ConnectionId) -> Option<[f64; 3]> {
         if let Some(player) = self.player_mut(id)
             && player.settle_if_quiet()
         {
             let level = player.level_index();
             self.spawn_block_drops(level);
-            return;
+            return None;
         }
         self.grant_pending_rewards(id);
         let Some(player) = self.player_mut(id) else {
-            return;
+            return None;
         };
         let signals = player.take_signals();
         let level = player.level_index();
         let mut unspawned_bees = 0;
+        let mut updated_waypoint_at = None;
         for signal in signals {
             match signal {
-                Signal::Moved(position) => self.waypoint_moved(level, id, position),
+                Signal::Moved(position) => {
+                    if self.waypoint_moved(level, id, position) {
+                        updated_waypoint_at = Some(position);
+                    }
+                }
                 Signal::Pushed(target, impulse) => self.push_member(level, target, impulse),
                 Signal::ToTrackers(packet) => self.send_to_trackers(level, id, packet),
                 Signal::ToOthers(packets) => self.broadcast_from(id, &packets),
@@ -222,6 +235,7 @@ impl Game {
             }
         }
         self.spawn_block_drops(level);
+        updated_waypoint_at
     }
 
     fn touched_at(&mut self, id: ConnectionId, position: [f64; 3], touch: impl FnOnce(&mut Game)) {
@@ -258,12 +272,12 @@ impl Game {
         }
     }
 
-    fn waypoint_moved(&mut self, level: usize, id: ConnectionId, position: [f64; 3]) {
+    fn waypoint_moved(&mut self, level: usize, id: ConnectionId, position: [f64; 3]) -> bool {
         let Some((transmit_range, receive_range)) = self.player(id).map(|player| (player.transmit_range(), player.receive_range())) else {
-            return;
+            return false;
         };
         if transmit_range <= 0.0 && receive_range <= 0.0 {
-            return;
+            return false;
         }
         self.with_waypoints(level, Lens::Moved(id, position), |waypoints, lookout| {
             if transmit_range > 0.0 {
@@ -273,6 +287,7 @@ impl Game {
                 waypoints.update_player(lookout, id);
             }
         });
+        receive_range > 0.0
     }
 
     fn send_particles(&self, level: usize, origin: ConnectionId, position: [f64; 3], packet: &[u8]) {

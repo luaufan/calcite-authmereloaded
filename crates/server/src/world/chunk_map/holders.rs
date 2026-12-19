@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use super::rules::RULES;
 use super::status::ChunkStatus;
 use super::{ChunkMap, ChunkPos};
@@ -104,17 +102,21 @@ impl ChunkMap {
         }
     }
 
-    pub(super) fn refresh(&mut self, dirty: BTreeSet<ChunkPos>) {
-        let mut reach = BTreeSet::new();
+    pub(super) fn refresh(&mut self, dirty: crate::world::pos_hash::PosSet<ChunkPos>) {
+        let mut reach: crate::world::pos_hash::PosSet<ChunkPos> = Default::default();
         let mut promotions: Vec<ChunkPos> = dirty.iter().copied().collect();
-        promotions.sort_by_key(|pos| self.holders.get(pos).map_or(u8::MAX, |holder| holder.level));
+        promotions.sort_unstable_by_key(|pos| (self.holders.get(pos).map_or(u8::MAX, |holder| holder.level), *pos));
         for pos in promotions {
             if self.refresh_full(pos) {
                 reach.extend(around(pos, 2));
             }
         }
-        reach.extend(dirty.iter().flat_map(|&pos| around(pos, 2)));
-        for pos in reach {
+        for &pos in &dirty {
+            reach.extend(around(pos, 2));
+        }
+        let mut ticking: Vec<ChunkPos> = reach.into_iter().collect();
+        ticking.sort_unstable();
+        for pos in ticking {
             self.refresh_ticking(pos);
         }
     }
@@ -136,11 +138,16 @@ impl ChunkMap {
             self.levelled.push(pos);
             self.confirm(pos, FullStatus::Full);
         }
-        self.demand_stale = true;
         if ready {
             self.pending_full.remove(&pos);
+            if self.pending_full.is_empty() {
+                self.demand_stale = true;
+            }
         } else if allowed {
             self.pending_full.insert(pos);
+            self.demand_stale = true;
+        } else {
+            self.demand_stale = true;
         }
         true
     }

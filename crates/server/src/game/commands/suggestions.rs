@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use calcite_brigadier::{Kind, NodeId, StringReader, Suggestions, SuggestionsBuilder};
-use calcite_data::{COMMAND_NODES, registry};
+use calcite_data::{command_nodes, registry};
 use calcite_java::character::utf16_len;
 use calcite_nbt::Tag;
 use calcite_protocol::play::{self, SuggestionEntry};
@@ -184,7 +184,7 @@ impl Game {
             }
             Kind::Argument { parser, .. } => match COMMANDS.suggester(node) {
                 Some(suggester) => suggester(self, context, builder),
-                None if COMMAND_NODES.get(node).is_some_and(|node| node.suggests) => Suggestions::empty(),
+                None if command_nodes().get(node).is_some_and(|node| node.suggests) => Suggestions::empty(),
                 None => self.list_parser_suggestions(parser, &context.source, builder),
             },
         }

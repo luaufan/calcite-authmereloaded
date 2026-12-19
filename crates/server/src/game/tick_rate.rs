@@ -221,7 +221,7 @@ impl Game {
     }
 
     pub(super) fn sprint_this_tick(&mut self) -> bool {
-        if !self.shared.tick_rate.sprinting() || !self.shared.tick_rate.runs_normally() {
+        if self.shared.host_paused() || !self.shared.tick_rate.sprinting() || !self.shared.tick_rate.runs_normally() {
             return false;
         }
         if self.shared.tick_rate.start_sprint_tick() {

@@ -17,6 +17,7 @@ const EXPERIENCE: &[&str] = &[
     "experience query @s points",
 ];
 const CLONES: &[&str] = &[
+    "gamerule random_tick_speed 0",
     "fill 0 -60 4 2 -58 6 stone",
     "setblock 1 -59 5 air",
     "setblock 0 -60 4 oak_planks",

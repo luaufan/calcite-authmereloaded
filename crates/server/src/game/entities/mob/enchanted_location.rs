@@ -56,7 +56,11 @@ fn stance<'a>(entity: &Entity, below: &'a dyn Fn() -> Option<calcite_data::Block
     }
 }
 
+#[inline]
 pub fn tick_enchantments(entity: &mut Entity, (world, level): (&World, usize), random: &mut LegacyRandom, effects: &mut Vec<Effect>) {
+    if mob_mut(&mut entity.behavior).equipment.is_bare() {
+        return;
+    }
     for (slot, stack) in equipped(mob_mut(&mut entity.behavior)) {
         for (enchantment, enchantment_level) in stack.enchantments_in(slot) {
             for effect in enchantment_attributes(enchantment).tick {
@@ -69,8 +73,10 @@ pub fn tick_enchantments(entity: &mut Entity, (world, level): (&World, usize), r
 }
 
 pub fn changed_block(entity: &mut Entity, around: (&World, usize), random: &mut LegacyRandom, effects: &mut Vec<Effect>) {
-    for (slot, stack) in equipped(mob_mut(&mut entity.behavior)) {
-        run_in(entity, (slot, &stack), around, random, effects);
+    if !mob_mut(&mut entity.behavior).equipment.is_bare() {
+        for (slot, stack) in equipped(mob_mut(&mut entity.behavior)) {
+            run_in(entity, (slot, &stack), around, random, effects);
+        }
     }
     super::hostile::sulfur_changed_block(entity, around, random, effects);
 }

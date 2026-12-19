@@ -1,6 +1,8 @@
 use std::net::SocketAddr;
 
-use super::commands::{run, step_ticks_at_once};
+use std::time::Duration;
+
+use super::commands::{run, step_ticks_at_once, synced_command};
 use super::join::Session;
 use super::placement::SETUP;
 use super::players::OPERATOR;
@@ -11,11 +13,17 @@ const SPAWNING: u64 = 80;
 const DYING: u64 = 21;
 const HERD: &str = "summon cow 20.5 -60 20.5 {NoAI:1b,Silent:1b}";
 const HERD_SIZE: usize = 10;
-const SPAWNERS: &[&str] = &[
+const SPAWNING_RULES: &[&str] = &[
     "difficulty easy",
     "gamerule spawn_mobs true",
     "gamemode survival",
-    "tick freeze",
+    "scoreboard objectives add trials dummy",
+    "scoreboard players set #twenty trials 20",
+];
+const ARMED: &str = "scoreboard players set #armed trials 1";
+const ALIGNING: Duration = Duration::from_millis(2000);
+pub const PROPERTIES: &str = "function-permission-level=3\n";
+const SPAWNERS: &[&str] = &[
     r#"setblock 0 -60 4 trial_spawner{target_cooldown_length:40,normal_config:"trials:pigs"}"#,
     r#"setblock 10 -60 4 trial_spawner{normal_config:"minecraft:trial_chamber/breeze/normal"}"#,
 ];
@@ -42,6 +50,8 @@ fn trial(session: &mut Session) {
     for _ in 0..HERD_SIZE {
         run(session, &[HERD]);
     }
+    run(session, SPAWNING_RULES);
+    synced_command(session, ARMED, ALIGNING);
     run(session, SPAWNERS);
     step_ticks_at_once(session, SPAWNING);
     run(session, CHECKS);

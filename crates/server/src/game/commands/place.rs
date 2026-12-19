@@ -127,8 +127,9 @@ fn place_jigsaw(game: &mut Game, context: &Ctx, given: usize) -> Result<i32, Com
         return Err(unported());
     }
     let request = JigsawRequest { pool, target: intern(target), max_depth, position: pos, keep_jigsaws: false };
-    let (world, ids) = game.shared.world_and_ids();
-    let arrivals = Arrivals::into(&mut game.entities[level], ids);
+    let difficulty = game.shared.difficulty();
+    let (world, ids, profiles) = game.shared.world_and_arrivals();
+    let arrivals = Arrivals::into(&mut game.entities[level], ids, profiles, difficulty);
     let placed = world.levels[level].place_jigsaw(&request, &arrivals);
     let joined = arrivals.joined();
     game.admit_placed(level, joined);
@@ -156,8 +157,9 @@ fn place_structure(game: &mut Game, context: &Ctx, given: usize) -> Result<i32, 
     };
     let bb = start.bounding_box();
     check_loaded(game, level, [bb.min_x, bb.min_y, bb.min_z], [bb.max_x, bb.max_y, bb.max_z])?;
-    let (world, ids) = game.shared.world_and_ids();
-    let arrivals = Arrivals::into(&mut game.entities[level], ids);
+    let difficulty = game.shared.difficulty();
+    let (world, ids, profiles) = game.shared.world_and_arrivals();
+    let arrivals = Arrivals::into(&mut game.entities[level], ids, profiles, difficulty);
     let placed = world.levels[level].place_structure_start(&mut start, &arrivals);
     let joined = arrivals.joined();
     game.admit_placed(level, joined);

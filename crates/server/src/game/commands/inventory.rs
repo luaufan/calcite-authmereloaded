@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
-use calcite_data::COMMAND_NODES;
+use calcite_data::command_nodes;
 
 use super::{COMMANDS, node_paths};
 
 fn missing(id: usize) -> Vec<String> {
-    let node = &COMMAND_NODES[id];
+    let node = &command_nodes()[id];
     let mut gaps = Vec::new();
     if node.executable && COMMANDS.executor(id).is_none() && COMMANDS.custom_executor(id).is_none() {
         gaps.push("executor".to_owned());
@@ -19,7 +19,7 @@ fn missing(id: usize) -> Vec<String> {
 #[test]
 #[ignore = "prints the command nodes that are not ported"]
 fn print_command_inventory() {
-    let (_, paths) = node_paths();
+    let (_, paths) = node_paths(command_nodes());
     let mut by_command: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     let mut totals: BTreeMap<&str, usize> = BTreeMap::new();
     for (id, path) in paths.iter().enumerate().skip(1) {

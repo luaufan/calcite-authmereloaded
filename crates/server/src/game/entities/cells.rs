@@ -64,18 +64,31 @@ impl Entities {
             return;
         }
         let mut held = index.borrow_mut();
-        let stale = self.reaches.take_stale(group);
+        let dirty = self.reaches.take_dirty(group);
         let index = match &mut *held {
-            Some(index) if !stale => index,
-            held => held.insert(self.build_cells(section, ids, slots)),
+            Some(index) if dirty == 0 => index,
+            Some(index) if dirty != u64::MAX => {
+                self.patch_cells(index, section, ids, slots, dirty);
+                index
+            }
+            Some(index) => {
+                self.rebuild_cells(index, section, ids, slots);
+                index
+            }
+            None => {
+                let mut fresh = CellIndex::default();
+                self.rebuild_cells(&mut fresh, section, ids, slots);
+                held.insert(fresh)
+            }
         };
         let wanted = Footprint::of(area, section).mask();
         for word in 0..index.words {
             let mut bits = index.always[word];
-            for cell in 0..CELLS {
-                if wanted & 1 << cell != 0 {
-                    bits |= index.cells[cell * index.words + word];
-                }
+            let mut mask = wanted;
+            while mask != 0 {
+                let cell = mask.trailing_zeros() as usize;
+                bits |= index.cells[cell * index.words + word];
+                mask &= mask - 1;
             }
             while bits != 0 {
                 see(word * WORD_BITS + bits.trailing_zeros() as usize);
@@ -84,27 +97,70 @@ impl Entities {
         }
     }
 
-    fn build_cells(&self, section: i64, ids: &[i32], slots: &[u32]) -> CellIndex {
+    fn patch_cells(&self, index: &mut CellIndex, section: i64, ids: &[i32], slots: &[u32], mut dirty: u64) {
+        let words = index.words;
+        while dirty != 0 {
+            let position = dirty.trailing_zeros() as usize;
+            dirty &= dirty - 1;
+            if position >= ids.len() {
+                continue;
+            }
+            let slot = slots[position];
+            if slot == NO_SLOT {
+                continue;
+            }
+            let old_fp = self.reaches.footprint(slot);
+            let new_fp = match self.reach_of(ids[position], slot) {
+                Some(area) => Footprint::of(&area, section),
+                None => old_fp,
+            };
+            if new_fp == old_fp {
+                continue;
+            }
+            let old_mask = old_fp.mask();
+            let new_mask = new_fp.mask();
+            let bit = 1u64 << position;
+            let mut clear = old_mask & !new_mask;
+            while clear != 0 {
+                let cell = clear.trailing_zeros() as usize;
+                index.cells[cell * words] &= !bit;
+                clear &= clear - 1;
+            }
+            let mut set = new_mask & !old_mask;
+            while set != 0 {
+                let cell = set.trailing_zeros() as usize;
+                index.cells[cell * words] |= bit;
+                set &= set - 1;
+            }
+            self.reaches.set_footprint(slot, new_fp);
+        }
+    }
+
+    fn rebuild_cells(&self, index: &mut CellIndex, section: i64, ids: &[i32], slots: &[u32]) {
         let words = ids.len().div_ceil(WORD_BITS);
-        let mut index = CellIndex { words, cells: vec![0; CELLS * words], always: vec![0; words] };
+        index.words = words;
+        index.cells.clear();
+        index.cells.resize(CELLS * words, 0);
+        index.always.clear();
+        index.always.resize(words, 0);
         for (position, (&id, &slot)) in ids.iter().zip(slots).enumerate() {
             let (word, bit) = (position / WORD_BITS, 1 << (position % WORD_BITS));
             if slot == NO_SLOT {
                 index.always[word] |= bit;
                 continue;
             }
+            self.reaches.set_position(slot, position);
             let footprint = match self.reach_of(id, slot) {
                 Some(area) => Footprint::of(&area, section),
                 None => self.reaches.footprint(slot),
             };
             self.reaches.set_footprint(slot, footprint);
-            let mask = footprint.mask();
-            for cell in 0..CELLS {
-                if mask & 1 << cell != 0 {
-                    index.cells[cell * words + word] |= bit;
-                }
+            let mut mask = footprint.mask();
+            while mask != 0 {
+                let cell = mask.trailing_zeros() as usize;
+                index.cells[cell * words + word] |= bit;
+                mask &= mask - 1;
             }
         }
-        index
     }
 }

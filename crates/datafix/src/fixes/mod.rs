@@ -21,6 +21,7 @@ mod v4293_4314;
 mod v4420_4771;
 mod v4881_5016;
 mod v5116_5125;
+mod v5138;
 
 use crate::fix::FixFn;
 
@@ -45,4 +46,5 @@ pub fn register(out: &mut Vec<(u32, FixFn)>) {
     v4420_4771::register(out);
     v4881_5016::register(out);
     v5116_5125::register(out);
+    v5138::register(out);
 }

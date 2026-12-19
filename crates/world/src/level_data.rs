@@ -80,6 +80,11 @@ impl fmt::Display for LevelError {
 }
 
 impl LevelData {
+    pub fn singleplayer_owner(&self) -> Option<u128> {
+        let uuid = self.singleplayer_uuid.as_ref()?;
+        Some(uuid.iter().fold(0, |id, &part| id << 32 | u128::from(part as u32)))
+    }
+
     pub fn readable(path: &Path) -> bool {
         matches!(read_nbt_file(path, Accounter::uncompressed_quota()), Ok(Some(_)))
     }

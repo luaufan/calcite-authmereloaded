@@ -150,32 +150,198 @@ impl ContextSampler for Beardifier {
 
     fn sample_volume(&self, out: &mut [f32], volume: &Volume) {
         out.fill(0.0);
-        if self.is_zero_in(volume) {
-            return;
-        }
         let Some(affected) = &self.affected else {
             return;
         };
-        let first = |min: i32, start: i32, step: i32| 0.max(min.wrapping_sub(start)).div_euclid(step);
-        let last = |max: i32, start: i32, step: i32, size: i32| (size - 1).min(max.wrapping_sub(start).div_euclid(step));
-        let [min_x, max_x] = [
-            first(affected.min_x, volume.min_x, volume.step_x),
-            last(affected.max_x, volume.min_x, volume.step_x, volume.size_x),
-        ];
-        let [min_y, max_y] = [
-            first(affected.min_y, volume.min_y, volume.step_y),
-            last(affected.max_y, volume.min_y, volume.step_y, volume.size_y),
-        ];
-        let [min_z, max_z] = [
-            first(affected.min_z, volume.min_z, volume.step_z),
-            last(affected.max_z, volume.min_z, volume.step_z, volume.size_z),
-        ];
-        for z in min_z..=max_z {
-            let block_z = volume.block_z(z);
+        if !affected.intersects(&covered_by(volume)) {
+            return;
+        }
+        let kernel = kernel();
+        let first_in = |min: i32, start: i32, step: i32| {
+            if min <= start { 0 } else { (min - start + step - 1).div_euclid(step) }
+        };
+        let last_in = |max: i32, start: i32, step: i32, size: i32| {
+            (size - 1).min(max.wrapping_sub(start).div_euclid(step))
+        };
+        for rigid in &self.rigids {
+            let bb = &rigid.bb;
+            let ground_y = bb.min_y.wrapping_add(rigid.ground_level_delta);
+            let (xz_margin, min_block_y, max_block_y) = match rigid.adjustment {
+                TerrainAdjustment::None => continue,
+                TerrainAdjustment::Bury => (5, ground_y - 11, ground_y + 11),
+                TerrainAdjustment::BeardThin => (11, ground_y - 12, ground_y + 11),
+                TerrainAdjustment::BeardBox => (11, ground_y - 11, bb.max_y + 11),
+                TerrainAdjustment::Encapsulate => (11, bb.min_y - 11, bb.max_y + 11),
+            };
+            let min_x = first_in((bb.min_x - xz_margin).max(affected.min_x), volume.min_x, volume.step_x);
+            let max_x = last_in((bb.max_x + xz_margin).min(affected.max_x), volume.min_x, volume.step_x, volume.size_x);
+            if min_x > max_x {
+                continue;
+            }
+            let min_z = first_in((bb.min_z - xz_margin).max(affected.min_z), volume.min_z, volume.step_z);
+            let max_z = last_in((bb.max_z + xz_margin).min(affected.max_z), volume.min_z, volume.step_z, volume.size_z);
+            if min_z > max_z {
+                continue;
+            }
+            let min_y = first_in(min_block_y.max(affected.min_y), volume.min_y, volume.step_y);
+            let max_y = last_in(max_block_y.min(affected.max_y), volume.min_y, volume.step_y, volume.size_y);
+            if min_y > max_y {
+                continue;
+            }
+            match rigid.adjustment {
+                TerrainAdjustment::None => {}
+                TerrainAdjustment::Bury => {
+                    for x in min_x..=max_x {
+                        let block_x = volume.block_x(x);
+                        let dx = 0.max(bb.min_x.wrapping_sub(block_x).max(block_x.wrapping_sub(bb.max_x)));
+                        let dx_sq = dx as f32 * dx as f32;
+                        for z in min_z..=max_z {
+                            let block_z = volume.block_z(z);
+                            let dz = 0.max(bb.min_z.wrapping_sub(block_z).max(block_z.wrapping_sub(bb.max_z)));
+                            let dz_sq = dz as f32 * dz as f32;
+                            if dx_sq + dz_sq >= MAX_BURY_DISTANCE_SQUARED {
+                                continue;
+                            }
+                            for y in min_y..=max_y {
+                                let dy = volume.block_y(y).wrapping_sub(ground_y) as f32 / 2.0;
+                                let distance_squared = dx_sq + dy * dy + dz_sq;
+                                if distance_squared < MAX_BURY_DISTANCE_SQUARED {
+                                    out[volume.index(x, y, z)] += 1.0 - distance_squared.sqrt() / MAX_BURY_DISTANCE;
+                                }
+                            }
+                        }
+                    }
+                }
+                TerrainAdjustment::BeardThin => {
+                    for x in min_x..=max_x {
+                        let block_x = volume.block_x(x);
+                        let dx = 0.max(bb.min_x.wrapping_sub(block_x).max(block_x.wrapping_sub(bb.max_x)));
+                        let xi = dx.wrapping_add(KERNEL_RADIUS);
+                        if !in_kernel(xi) {
+                            continue;
+                        }
+                        let dx_sq = dx as f32 * dx as f32;
+                        for z in min_z..=max_z {
+                            let block_z = volume.block_z(z);
+                            let dz = 0.max(bb.min_z.wrapping_sub(block_z).max(block_z.wrapping_sub(bb.max_z)));
+                            let zi = dz.wrapping_add(KERNEL_RADIUS);
+                            if !in_kernel(zi) {
+                                continue;
+                            }
+                            let dz_sq = dz as f32 * dz as f32;
+                            let kernel_col = &kernel[((zi * KERNEL_SIZE + xi) * KERNEL_SIZE) as usize..];
+                            for y in min_y..=max_y {
+                                let dy_to_ground = volume.block_y(y).wrapping_sub(ground_y);
+                                let yi = dy_to_ground.wrapping_add(KERNEL_RADIUS);
+                                if in_kernel(yi) {
+                                    let dy_with_offset = dy_to_ground as f32 + 0.5;
+                                    let distance_squared = dx_sq + dy_with_offset * dy_with_offset + dz_sq;
+                                    let value = -dy_with_offset * fast_inv_sqrt(f64::from(distance_squared / 2.0)) as f32 / 2.0;
+                                    out[volume.index(x, y, z)] += (value * kernel_col[yi as usize]) * RIGID_BEARD_WEIGHT;
+                                }
+                            }
+                        }
+                    }
+                }
+                TerrainAdjustment::BeardBox => {
+                    for x in min_x..=max_x {
+                        let block_x = volume.block_x(x);
+                        let dx = 0.max(bb.min_x.wrapping_sub(block_x).max(block_x.wrapping_sub(bb.max_x)));
+                        let xi = dx.wrapping_add(KERNEL_RADIUS);
+                        if !in_kernel(xi) {
+                            continue;
+                        }
+                        let dx_sq = dx as f32 * dx as f32;
+                        for z in min_z..=max_z {
+                            let block_z = volume.block_z(z);
+                            let dz = 0.max(bb.min_z.wrapping_sub(block_z).max(block_z.wrapping_sub(bb.max_z)));
+                            let zi = dz.wrapping_add(KERNEL_RADIUS);
+                            if !in_kernel(zi) {
+                                continue;
+                            }
+                            let dz_sq = dz as f32 * dz as f32;
+                            let kernel_col = &kernel[((zi * KERNEL_SIZE + xi) * KERNEL_SIZE) as usize..];
+                            for y in min_y..=max_y {
+                                let block_y = volume.block_y(y);
+                                let dy = 0.max(ground_y.wrapping_sub(block_y).max(block_y.wrapping_sub(bb.max_y)));
+                                let yi = dy.wrapping_add(KERNEL_RADIUS);
+                                if in_kernel(yi) {
+                                    let dy_to_ground = block_y.wrapping_sub(ground_y);
+                                    let dy_with_offset = dy_to_ground as f32 + 0.5;
+                                    let distance_squared = dx_sq + dy_with_offset * dy_with_offset + dz_sq;
+                                    let value = -dy_with_offset * fast_inv_sqrt(f64::from(distance_squared / 2.0)) as f32 / 2.0;
+                                    out[volume.index(x, y, z)] += (value * kernel_col[yi as usize]) * RIGID_BEARD_WEIGHT;
+                                }
+                            }
+                        }
+                    }
+                }
+                TerrainAdjustment::Encapsulate => {
+                    for x in min_x..=max_x {
+                        let block_x = volume.block_x(x);
+                        let dx = 0.max(bb.min_x.wrapping_sub(block_x).max(block_x.wrapping_sub(bb.max_x))) as f32 / 2.0;
+                        let dx_sq = dx * dx;
+                        for z in min_z..=max_z {
+                            let block_z = volume.block_z(z);
+                            let dz = 0.max(bb.min_z.wrapping_sub(block_z).max(block_z.wrapping_sub(bb.max_z))) as f32 / 2.0;
+                            let dz_sq = dz * dz;
+                            if dx_sq + dz_sq >= MAX_BURY_DISTANCE_SQUARED {
+                                continue;
+                            }
+                            for y in min_y..=max_y {
+                                let block_y = volume.block_y(y);
+                                let dy = 0.max(bb.min_y.wrapping_sub(block_y).max(block_y.wrapping_sub(bb.max_y))) as f32 / 2.0;
+                                let distance_squared = dx_sq + dy * dy + dz_sq;
+                                if distance_squared < MAX_BURY_DISTANCE_SQUARED {
+                                    out[volume.index(x, y, z)] += (1.0 - distance_squared.sqrt() / MAX_BURY_DISTANCE) * RIGID_BEARD_WEIGHT;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for &[junction_x, ground_y, junction_z] in &self.junctions {
+            let min_x = first_in((junction_x - KERNEL_RADIUS).max(affected.min_x), volume.min_x, volume.step_x);
+            let max_x = last_in((junction_x + KERNEL_RADIUS - 1).min(affected.max_x), volume.min_x, volume.step_x, volume.size_x);
+            if min_x > max_x {
+                continue;
+            }
+            let min_z = first_in((junction_z - KERNEL_RADIUS).max(affected.min_z), volume.min_z, volume.step_z);
+            let max_z = last_in((junction_z + KERNEL_RADIUS - 1).min(affected.max_z), volume.min_z, volume.step_z, volume.size_z);
+            if min_z > max_z {
+                continue;
+            }
+            let min_y = first_in((ground_y - KERNEL_RADIUS).max(affected.min_y), volume.min_y, volume.step_y);
+            let max_y = last_in((ground_y + KERNEL_RADIUS - 1).min(affected.max_y), volume.min_y, volume.step_y, volume.size_y);
+            if min_y > max_y {
+                continue;
+            }
             for x in min_x..=max_x {
-                let block_x = volume.block_x(x);
-                for y in min_y..=max_y {
-                    out[volume.index(x, y, z)] = self.sample_unchecked(block_x, volume.block_y(y), block_z);
+                let dx = volume.block_x(x).wrapping_sub(junction_x);
+                let xi = dx.wrapping_add(KERNEL_RADIUS);
+                if !in_kernel(xi) {
+                    continue;
+                }
+                let dx_sq = dx as f32 * dx as f32;
+                for z in min_z..=max_z {
+                    let dz = volume.block_z(z).wrapping_sub(junction_z);
+                    let zi = dz.wrapping_add(KERNEL_RADIUS);
+                    if !in_kernel(zi) {
+                        continue;
+                    }
+                    let dz_sq = dz as f32 * dz as f32;
+                    let kernel_col = &kernel[((zi * KERNEL_SIZE + xi) * KERNEL_SIZE) as usize..];
+                    for y in min_y..=max_y {
+                        let dy = volume.block_y(y).wrapping_sub(ground_y);
+                        let yi = dy.wrapping_add(KERNEL_RADIUS);
+                        if in_kernel(yi) {
+                            let dy_with_offset = dy as f32 + 0.5;
+                            let distance_squared = dx_sq + dy_with_offset * dy_with_offset + dz_sq;
+                            let value = -dy_with_offset * fast_inv_sqrt(f64::from(distance_squared / 2.0)) as f32 / 2.0;
+                            out[volume.index(x, y, z)] += (value * kernel_col[yi as usize]) * JUNCTION_BEARD_WEIGHT;
+                        }
+                    }
                 }
             }
         }

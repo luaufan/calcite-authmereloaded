@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use calcite_world::pos_hash::PosMap;
 
 use calcite_data::attribute_ids::WAYPOINT_TRANSMIT_RANGE;
 
@@ -12,7 +12,7 @@ use crate::game::{Game, Peer};
 use crate::messages::ConnectionId;
 use crate::world::loot_world::ScoreMirror;
 
-fn carried_uuids(store: &Entities, peers: &BTreeMap<ConnectionId, Peer>, id: i32, out: &mut Vec<u128>) {
+fn carried_uuids(store: &Entities, peers: &PosMap<ConnectionId, Peer>, id: i32, out: &mut Vec<u128>) {
     let Some(entity) = store.get(id) else {
         return;
     };
@@ -26,7 +26,7 @@ fn carried_uuids(store: &Entities, peers: &BTreeMap<ConnectionId, Peer>, id: i32
     }
 }
 
-pub(super) fn entity_source(store: &Entities, id: i32, peers: &BTreeMap<ConnectionId, Peer>) -> Option<WaypointSource> {
+pub(super) fn entity_source(store: &Entities, id: i32, peers: &PosMap<ConnectionId, Peer>) -> Option<WaypointSource> {
     let entity = store.get(id)?;
     let Behavior::Mob(mob) = &entity.behavior else {
         return None;

@@ -2,7 +2,7 @@ use std::io::{self, BufRead};
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -12,7 +12,9 @@ use tokio::time::sleep;
 
 use crate::config::{Config, Rule};
 use crate::favicon;
-use crate::game::{LOAD_FAILED, Settings, Startup, StartupPacks, Stop, Unstarted};
+use crate::embedded::{Embedded, read_control};
+use crate::hosting;
+use crate::game::{Host, LOAD_FAILED, Settings, Startup, StartupPacks, Stop, Unstarted};
 use crate::log;
 use crate::management::{self, ManagementServer, Notifier};
 use crate::messages::{Event, EventSender};
@@ -53,7 +55,7 @@ const INTERRUPTED_EXIT: u8 = 130;
 #[cfg(unix)]
 const TERMINATED_EXIT: u8 = 143;
 
-pub async fn run(properties: ServerProperties, config: &Config, options: &Options) -> ExitCode {
+pub async fn run(mut properties: ServerProperties, config: &Config, options: &Options, embedded: Option<&Embedded>) -> ExitCode {
     let services = match Services::start(&config.services) {
         Ok(services) => Arc::new(services),
         Err(error) => {
@@ -166,9 +168,14 @@ pub async fn run(properties: ServerProperties, config: &Config, options: &Option
         }
     };
     let loaded_play = (world.data.saved_game_type, world.data.saved_difficulty);
-    let loaded_level = packs.level_save(None, loaded_play, options.has("demo") && world.created);
-    if let Err(error) = world.data.save(&world_dir, &loaded_level) {
-        log::error_from(MAIN_THREAD, &format!("Failed to save level {}\n{error}", world_dir.display()));
+    let owner = embedded.map(|embedded| embedded.owner.id);
+    if owner.is_some() {
+        (properties.game_mode, properties.difficulty) = loaded_play;
+    } else {
+        let loaded_level = packs.level_save(None, loaded_play, (options.has("demo") && world.created, None));
+        if let Err(error) = world.data.save(&world_dir, &loaded_level) {
+            log::error_from(MAIN_THREAD, &format!("Failed to save level {}\n{error}", world_dir.display()));
+        }
     }
     crate::game::create_player_folder(&world_dir);
     let unstarted = |world| Unstarted {
@@ -176,6 +183,7 @@ pub async fn run(properties: ServerProperties, config: &Config, options: &Option
         packs: &packs,
         game_type: properties.game_mode,
         demo: options.has("demo"),
+        owner,
     };
     let text_filter = match crate::text_filter::read(&properties.text_filtering_config, properties.text_filtering_version, MAIN_THREAD) {
         Ok(settings) => settings.map(|settings| crate::text_filter::TextFilter::new(settings, events.clone())),
@@ -217,12 +225,16 @@ java.lang.IllegalArgumentException: {error}"));
     if let Some(hub) = notifier.hub() {
         hub.server_created();
     }
-    log::info(&format!("Starting minecraft server version {VERSION_NAME}"));
-    log::info("Loading properties");
-    log::info(&format!("Default game type: {}", game_type_name(config, properties.game_mode)));
     let keys = crate::session_keys::ServerKeys::new(properties.key_rotation_period_seconds);
     let ip = &properties.server_ip;
-    log::info(&format!("Starting Minecraft server on {}:{port}", if ip.is_empty() { "*" } else { ip }));
+    if embedded.is_some() {
+        log::info(&format!("Starting integrated minecraft server version {VERSION_NAME}"));
+    } else {
+        log::info(&format!("Starting minecraft server version {VERSION_NAME}"));
+        log::info("Loading properties");
+        log::info(&format!("Default game type: {}", game_type_name(config, properties.game_mode)));
+        log::info(&format!("Starting Minecraft server on {}:{port}", if ip.is_empty() { "*" } else { ip }));
+    }
     let listener = match network::bind(ip, port, config.network.listen_backlog) {
         Ok(listener) => listener,
         Err(error) => {
@@ -240,41 +252,44 @@ java.lang.IllegalArgumentException: {error}"));
         );
         log::warn("To change this, set \"online-mode\" to \"true\" in the server.properties file.");
     }
-    let mut old_users = OldUsers {
-        online: properties.online_mode,
-        services: &services,
-        cache: &mut user_cache,
-        op_level: properties.op_permission_level,
-        world: &world_dir,
+    let bound = listener.local_addr().map_or(port, |address| i32::from(address.port()));
+    let host = match embedded.map(|embedded| hosting::start(config, (embedded, bound), &mut world)).transpose() {
+        Ok(host) => host,
+        Err(error) => {
+            log::error(&format!("Failed to start the LAN listener: {error}"));
+            return ExitCode::FAILURE;
+        }
     };
-    match old_users.convert() {
-        Ok(true) => user_cache.save(),
-        Ok(false) => {}
-        Err(exception) => return crashed(config, &exception, unstarted(&mut world)),
-    }
-    if !old_lists_removed() {
-        return crashed(config, NOT_INITIALIZED, unstarted(&mut world));
-    }
-    let mut players = match PlayerLists::load(&properties) {
-        Ok(players) => players,
-        Err(error) => return crashed(config, &error, unstarted(&mut world)),
+    let mut players = match &host {
+        Some(host) => hosting::players(config, &properties, host, &world),
+        None => match dedicated_players(&properties, (&services, &mut user_cache), &world_dir) {
+            Ok(players) => players,
+            Err(exception) => return crashed(config, &exception, unstarted(&mut world)),
+        },
     };
     players.set_notifier(notifier.clone());
+    if let Some(host) = &host {
+        properties.motd = host.motd().to_owned();
+    }
+    let lan = host.as_ref().map(Host::lan);
     let live = Arc::new(LiveFlags {
         replies_to_status: AtomicBool::new(properties.enable_status),
         accepts_transfers: AtomicBool::new(properties.accepts_transfers),
     });
     let console = events.clone();
+    let embedded_input = host.is_some();
     if let Err(error) = thread::Builder::new()
         .name("Server console handler".to_owned())
-        .spawn(move || read_console(&console))
+        .spawn(move || if embedded_input { read_control(&console) } else { read_console(&console) })
     {
         log::error(&format!("Failed to start the console thread: {error}"));
         return ExitCode::FAILURE;
     }
     let open = Arc::new(AtomicUsize::new(0));
     let level_started = Instant::now();
-    log::info(&format!("Preparing level \"{level_id}\""));
+    if host.is_none() {
+        log::info(&format!("Preparing level \"{level_id}\""));
+    }
     let (favicon, icon_error) = match favicon::load(&world_dir) {
         Ok(favicon) => (favicon, None),
         Err(error) => (None, Some(error)),
@@ -289,6 +304,30 @@ java.lang.IllegalArgumentException: {error}"));
     };
     let status = Arc::new(StatusBoard::new(StatusReplies::build(&properties, &snapshot, Vec::new())));
     let tick_clock = Arc::new(TickClock::new(config.game.tick_millis as f32));
+    let state = Arc::new(NetworkState {
+        replies: Arc::clone(&status),
+        live: Arc::clone(&live),
+        online_mode: properties.online_mode,
+        prevent_proxy_connections: properties.prevent_proxy_connections,
+        allowed_connection_ids: (!properties.allowed_connection_ids.is_empty())
+            .then(|| properties.allowed_connection_ids.split(',').map(str::trim).filter(|id| !id.is_empty()).map(str::to_owned).collect()),
+        legacy_status: properties.enable_legacy_status,
+        keys,
+        compression_threshold: crate::messages::requested_compression(properties.network_compression_threshold),
+        services: Arc::clone(&services),
+        log_ips: properties.log_ips,
+        read_timeout: Duration::from_secs(config.network.read_timeout_seconds),
+        rate_limit: properties.rate_limit,
+        sync: Arc::clone(&sync),
+        events: events.clone(),
+        open: Arc::clone(&open),
+        notifier: notifier.clone(),
+        connections: AtomicU64::new(0),
+        owner: embedded.map(|embedded| embedded.owner.clone()),
+    });
+    if let Some(lan) = &lan {
+        lan.attach(Arc::clone(&state));
+    }
     let startup = Startup {
         tick_clock: Arc::clone(&tick_clock),
         status: Arc::clone(&status),
@@ -297,16 +336,17 @@ java.lang.IllegalArgumentException: {error}"));
         properties: properties.clone(),
         players,
         user_cache,
-        sync: Arc::clone(&sync),
+        sync,
         world,
         favicon: favicon.clone(),
         icon_error,
         services: Arc::clone(&services),
         events: events.clone(),
-        notifier: notifier.clone(),
-        live: Arc::clone(&live),
+        notifier,
+        live,
         text_filter,
         gui: gui.clone(),
+        host,
     };
     let game_open = Arc::clone(&open);
     let stop = events.clone();
@@ -321,29 +361,12 @@ java.lang.IllegalArgumentException: {error}"));
         }
         Err(_) => return ExitCode::FAILURE,
     }
-    let state = Arc::new(NetworkState {
-        replies: Arc::clone(&status),
-        live,
-        online_mode: properties.online_mode,
-        prevent_proxy_connections: properties.prevent_proxy_connections,
-        allowed_connection_ids: (!properties.allowed_connection_ids.is_empty())
-            .then(|| properties.allowed_connection_ids.split(',').map(str::trim).filter(|id| !id.is_empty()).map(str::to_owned).collect()),
-        legacy_status: properties.enable_legacy_status,
-        keys,
-        compression_threshold: crate::messages::requested_compression(properties.network_compression_threshold),
-        services: Arc::clone(&services),
-        log_ips: properties.log_ips,
-        read_timeout: Duration::from_secs(config.network.read_timeout_seconds),
-        rate_limit: properties.rate_limit,
-        sync,
-        events,
-        open: Arc::clone(&open),
-        notifier,
-    });
-    log::info(&format!(
-        "Done ({}s)! For help, type \"help\"",
-        calcite_java::format_fixed(level_started.elapsed().as_secs_f64(), 3)
-    ));
+    if lan.is_none() {
+        log::info(&format!(
+            "Done ({}s)! For help, type \"help\"",
+            calcite_java::format_fixed(level_started.elapsed().as_secs_f64(), 3)
+        ));
+    }
     if let Some(link) = &gui {
         link.set_running(&properties.server_ip, port);
     }
@@ -390,6 +413,23 @@ java.lang.IllegalArgumentException: {error}"));
         }
     }
     signalled.map_or(ExitCode::SUCCESS, ExitCode::from)
+}
+
+fn dedicated_players(properties: &ServerProperties, (services, user_cache): (&Arc<Services>, &mut UserCache), world_dir: &Path) -> Result<PlayerLists, String> {
+    let mut old_users = OldUsers {
+        online: properties.online_mode,
+        services,
+        cache: user_cache,
+        op_level: properties.op_permission_level,
+        world: world_dir,
+    };
+    if old_users.convert()? {
+        user_cache.save();
+    }
+    if !old_lists_removed() {
+        return Err(NOT_INITIALIZED.to_owned());
+    }
+    PlayerLists::load(properties)
 }
 
 pub fn settings(config: &Config, properties: &ServerProperties, demo: bool) -> Settings {

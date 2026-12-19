@@ -40,7 +40,8 @@ impl Game {
 
     pub(in crate::game) fn respawn_from_shoulder(&mut self, level: usize, respawn: ShoulderRespawn) {
         let mut problems = Problems::new(&respawn.described);
-        let tree = problems.within(SHOULDER_PATH.to_owned(), |problems| load_tree_reporting(respawn.kind, &respawn.tag, (None, &mut self.shared), problems));
+        let difficulty = self.shared.difficulty();
+        let tree = problems.within(SHOULDER_PATH.to_owned(), |problems| load_tree_reporting(respawn.kind, &respawn.tag, (None, &mut self.shared), problems, Some(difficulty)));
         report_problems(SERVER_PLAYER_LOGGER, &problems);
         let Some(mut entity) = tree.and_then(|mut tree| (!tree.is_empty()).then(|| tree.swap_remove(0))) else {
             return;

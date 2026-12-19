@@ -10,7 +10,7 @@ use super::scenario::compare_scenarios;
 
 pub const GROUP: &str = "crowded-poses";
 const SETTLE: Duration = Duration::from_millis(1000);
-const SETUP: &[&str] = &["gamerule advance_time false", "gamerule entity_drops false", "time set 6000", "gamemode survival", "tp @s 0.5 -60 0.5 0 0"];
+const SETUP: &[&str] = &["gamerule advance_time false", "gamerule entity_drops false", "gamerule mob_drops false", "time set 6000", "gamemode survival", "tp @s 0.5 -60 0.5 0 0"];
 const CROWDS: &[(&str, &[&str])] = &[
     ("crawls under a shulker", &["summon shulker 0 -59 0 {NoAI:1b,Silent:1b,PersistenceRequired:1b}"]),
     ("stands up once the shulker is gone", &["kill @e[type=shulker]"]),

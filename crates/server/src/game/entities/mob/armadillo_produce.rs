@@ -80,7 +80,7 @@ pub fn brush_by_dispenser(entity: &Entity, tool: &ItemStack, effects: &mut Vec<E
     let Some(mob) = super::state(entity) else {
         return false;
     };
-    if !matches!(mob.kind, MobKind::Armadillo(_)) || mob.baby() {
+    if !matches!(mob.kind, MobKind::Armadillo(_)) || mob.baby() || entity.removed || super::hurt::dead_or_dying(entity) {
         return false;
     }
     effects.extend(brush_off_scute(entity, tool, None).effects);

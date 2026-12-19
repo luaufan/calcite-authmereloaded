@@ -25,6 +25,7 @@ pub struct LevelSave<'a> {
     pub default_packs: bool,
     pub enabled_features: Option<Vec<&'a str>>,
     pub last_played: i64,
+    pub singleplayer: Option<u128>,
 }
 
 impl LevelData {
@@ -59,7 +60,9 @@ impl LevelData {
         data.insert("allowCommands".to_owned(), Tag::Byte(i8::from(self.allow_commands)));
         data.insert("initialized".to_owned(), Tag::Byte(i8::from(self.initialized)));
         data.insert("difficulty_settings".to_owned(), Tag::Compound(self.difficulty_settings(save.difficulty)));
-        if let Some(uuid) = &self.singleplayer_uuid {
+        if let Some(uuid) = save.singleplayer {
+            data.insert("singleplayer_uuid".to_owned(), Tag::from_uuid(uuid));
+        } else if let Some(uuid) = &self.singleplayer_uuid {
             data.insert("singleplayer_uuid".to_owned(), Tag::IntArray(uuid.clone()));
         }
         if !save.default_packs {

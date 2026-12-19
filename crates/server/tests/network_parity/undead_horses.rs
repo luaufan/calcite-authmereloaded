@@ -92,3 +92,29 @@ fn graveyard(party: &mut Party<'_>) {
     commands(party, LATER_STEP, SETTLE);
     commands(party, LOOKS, SETTLE);
 }
+
+pub const GAZE: &str = "horse-gaze";
+
+pub fn compare_gaze(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {
+    compare_parties((vanilla, None), (ours, None), GAZE, peaceful_trap)
+}
+
+fn peaceful_trap(party: &mut Party<'_>) {
+    alone(party);
+    freeze(party);
+    commands(party, &[
+        "gamerule natural_health_regeneration false",
+        "difficulty peaceful",
+        "summon pig ~-3 ~ ~ {NoAI:1b,Passengers:[{id:'minecraft:zombie'},{id:'minecraft:chicken',NoAI:1b}]}",
+        "execute if entity @e[type=zombie]",
+        "execute if entity @e[type=chicken]",
+        SYNC_STEP,
+        "summon skeleton_horse ~2 ~ ~ {SkeletonTrap:1b,Tags:['peaceful_trap']}",
+        "tick step 5",
+        "data get entity @e[tag=peaceful_trap,limit=1] Rotation",
+        "execute if entity @e[type=skeleton]",
+        "data get entity @e[tag=peaceful_trap,limit=1] SkeletonTrap",
+        "data get entity @e[tag=peaceful_trap,limit=1] Tame",
+        "execute if entity @e[type=skeleton_horse]",
+    ], SETTLE);
+}

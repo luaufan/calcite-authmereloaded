@@ -7,15 +7,15 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
-
 use crate::crash_report::Crash;
 use crate::log;
 use crate::performance::{self, Area, Performance};
 use crate::wake::Wake;
 
 use super::chunk_map::{ChunkPos, Step};
-use super::light::LightEdits;
+use super::light::{LightBlocks, LightEdits};
 use super::loader::{Finished, Read, Source, finish};
+use calcite_lighting::ChunkSkyLightSources;
 use calcite_structures::StructureStart;
 use calcite_worldgen::chunk::PoiChange;
 
@@ -30,14 +30,14 @@ pub type Job = Box<dyn FnOnce() -> Generated + Send>;
 
 pub enum Returned {
     Draft(Box<Draft>),
-    Settled(Box<Proto>, LightEdits),
+    Settled(Box<Proto>, LightEdits, Box<ChunkSkyLightSources>, LightBlocks),
 }
 
 pub enum Output {
     Starts(Vec<StructureStart>),
     Chunks(Vec<(ChunkPos, Returned)>),
     Decorated(Vec<(ChunkPos, Returned)>, usize, Vec<PoiChange>),
-    Proto(Box<Proto>),
+    Proto(Box<Proto>, Box<ChunkSkyLightSources>, LightBlocks),
     Abandoned(Vec<(ChunkPos, Returned)>, Option<Box<dyn Any + Send>>),
 }
 
@@ -58,23 +58,53 @@ pub struct Generated {
 
 pub enum Work {
     Parse(Read),
-    Generate(Job),
+    Generate(u8, Job),
 }
 
 impl Work {
     fn area(&self) -> Area {
         match self {
             Work::Parse(_) => Area::SavedWorld,
-            Work::Generate(_) => Area::NewTerrain,
+            Work::Generate(_, _) => Area::NewTerrain,
         }
     }
 }
 
+const GEN_BUCKETS: usize = 12;
+
 #[derive(Default)]
 struct Queues {
     running: [usize; 2],
-    waiting: [VecDeque<Work>; 2],
+    waiting_parse: VecDeque<Work>,
+    waiting_gen: [VecDeque<Work>; GEN_BUCKETS],
     live: usize,
+}
+
+impl Queues {
+    fn push_waiting(&mut self, work: Work) {
+        match work {
+            Work::Parse(_) => self.waiting_parse.push_back(work),
+            Work::Generate(priority, _) => {
+                let bucket = usize::from(priority).min(GEN_BUCKETS - 1);
+                self.waiting_gen[bucket].push_back(work);
+            }
+        }
+    }
+
+    fn pop_waiting(&mut self, area: Area) -> Option<Work> {
+        match area {
+            Area::SavedWorld => self.waiting_parse.pop_front(),
+            Area::NewTerrain => {
+                for bucket in self.waiting_gen.iter_mut().rev() {
+                    if let Some(work) = bucket.pop_front() {
+                        return Some(work);
+                    }
+                }
+                None
+            }
+            _ => None,
+        }
+    }
 }
 
 fn slot(area: Area) -> usize {
@@ -111,7 +141,7 @@ impl Dispatch {
             let _ = dispatcher.work.send(work);
             self.staff(&mut queues);
         } else {
-            queues.waiting[slot(area)].push_back(work);
+            queues.push_waiting(work);
         }
     }
 
@@ -120,7 +150,7 @@ impl Dispatch {
         let mut queues = dispatcher.queues();
         queues.running[slot(area)] -= 1;
         while queues.running[slot(area)] < dispatcher.limit(area) {
-            let Some(next) = queues.waiting[slot(area)].pop_front() else {
+            let Some(next) = queues.pop_waiting(area) else {
                 break;
             };
             queues.running[slot(area)] += 1;
@@ -166,7 +196,7 @@ impl Dispatcher {
     }
 
     fn limit(&self, area: Area) -> usize {
-        performance::limit(self.threads, self.performance.share(area))
+        performance::limit(self.threads, self.performance.share(area)).min(self.threads)
     }
 }
 
@@ -314,7 +344,7 @@ fn work_loop(dispatch: &Dispatch) {
                 let source = &crew.dimensions[read.request.level];
                 Some(Background::Loaded(finish(read, source, crew.seed)))
             }
-            Work::Generate(job) => match catch_unwind(AssertUnwindSafe(job)) {
+            Work::Generate(_, job) => match catch_unwind(AssertUnwindSafe(job)) {
                 Ok(mut generated) => {
                     crash = generated.output.take_crash();
                     Some(Background::Generated(generated))

@@ -24,7 +24,7 @@ const VICTIMS: [&str; 16] = [
     "squid",
     "creeper",
 ];
-const SETUP: &[&str] = &["difficulty normal", "tp @s 16.5 -60 -1.5 0 0", "tick freeze", "gamerule send_command_feedback false"];
+const SETUP: &[&str] = &["difficulty normal", "gamemode creative", "tp @s 16.5 -60 -1.5 0 0", "tick freeze", "gamerule send_command_feedback false"];
 const SWORD: &str = r#"item replace entity @s weapon.mainhand with diamond_sword[enchantments={"minecraft:looting":3}]"#;
 const BARE: &str = "item replace entity @s weapon.mainhand with air";
 const LOOKS: &[&str] = &[

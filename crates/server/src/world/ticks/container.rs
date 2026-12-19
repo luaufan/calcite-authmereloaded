@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
-use std::collections::HashSet;
 
 use calcite_java::PriorityQueue;
+use calcite_world::pos_hash::PosSet;
 
 pub type Pos = [i32; 3];
 
@@ -42,12 +42,12 @@ pub struct SavedTick {
 pub struct ChunkTicks {
     queue: PriorityQueue<ScheduledTick>,
     saved: Option<Vec<SavedTick>>,
-    present: HashSet<(u32, Pos)>,
+    present: PosSet<(u32, Pos)>,
 }
 
 impl Default for ChunkTicks {
     fn default() -> Self {
-        ChunkTicks { queue: PriorityQueue::new(ScheduledTick::queue_order), saved: None, present: HashSet::new() }
+        ChunkTicks { queue: PriorityQueue::new(ScheduledTick::queue_order), saved: None, present: PosSet::default() }
     }
 }
 

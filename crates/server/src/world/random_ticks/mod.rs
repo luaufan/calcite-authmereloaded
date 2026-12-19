@@ -60,10 +60,14 @@ struct SectionWalk {
 impl SectionWalk {
     fn next_ticking(&mut self, chunk: &calcite_world::Chunk, rand_value: &mut i32, speed: i32) -> Option<(BlockState, Pos)> {
         while self.index < self.sections {
+            let Some(section) = chunk.sections.get(self.index) else {
+                self.index += 1;
+                continue;
+            };
             let remaining = match &mut self.remaining {
                 Some(remaining) => remaining,
                 None => {
-                    if !chunk.sections.get(self.index).is_some_and(|section| section.is_randomly_ticking()) {
+                    if !section.is_randomly_ticking() {
                         self.index += 1;
                         continue;
                     }
@@ -74,7 +78,7 @@ impl SectionWalk {
             while *remaining > 0 {
                 *remaining -= 1;
                 let [dx, dy, dz] = advance(rand_value);
-                let state = chunk.block(dx as usize, y + dy, dz as usize);
+                let state = BlockState::from_id(section.blocks.get(((dy as usize) << 8) | ((dz as usize) << 4) | (dx as usize)) as u16).unwrap_or(BlockState::AIR);
                 if state.is_randomly_ticking() {
                     return Some((state, [self.min_x + dx, y + dy, self.min_z + dz]));
                 }

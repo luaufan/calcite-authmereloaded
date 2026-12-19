@@ -23,6 +23,7 @@ const WHISTLE_COMMANDS: &[&str] = &[
 ];
 
 const SPARING_COMMANDS: &[&str] = &[
+    "gamerule random_tick_speed 0",
     "clear @s",
     "gamemode survival",
     "tp @s 0.5 -60 0.5 0 0",

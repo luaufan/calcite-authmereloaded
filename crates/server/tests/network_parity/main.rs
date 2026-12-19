@@ -474,6 +474,7 @@ mod mob_insides;
 mod hive_fires;
 mod steps;
 mod stopwatch;
+mod stored_edges;
 mod summon;
 mod swing;
 mod tag;
@@ -1495,6 +1496,15 @@ const GROUPS: &[Group] = &[
         },
     },
     Group {
+        name: stored_edges::GROUP,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            stored_edges::compare(vanilla, ours)
+        },
+    },
+    Group {
         name: cloud_uses::GROUP,
         mode: Mode::Offline,
         whitelisted: &[players::OPERATOR],
@@ -2367,6 +2377,15 @@ const GROUPS: &[Group] = &[
         run: |pair| {
             let (vanilla, ours) = pair.addresses();
             donkeys::compare(vanilla, ours)
+        },
+    },
+    Group {
+        name: undead_horses::GAZE,
+        mode: Mode::Offline,
+        whitelisted: &[players::OPERATOR],
+        run: |pair| {
+            let (vanilla, ours) = pair.addresses();
+            undead_horses::compare_gaze(vanilla, ours)
         },
     },
     Group {

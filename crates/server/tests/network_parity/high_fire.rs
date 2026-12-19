@@ -17,6 +17,7 @@ const DISPENSE_TICKS: u64 = 6;
 const SETUP: &[&str] = &[
     "tick freeze",
     "gamemode survival",
+    "attribute @s minecraft:gravity base set 0",
     "tp @s 0.5 320 1.5 180 60",
     "setblock 0 319 0 netherrack",
     r#"setblock 2 319 0 dispenser[facing=up]{Items:[{Slot:0b,id:"minecraft:flint_and_steel",count:1}]}"#,

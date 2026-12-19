@@ -1,4 +1,8 @@
+use std::sync::{Arc, LazyLock};
+
 use calcite_nbt::{Compound, Tag};
+
+static EMPTY_DATA: LazyLock<Arc<Vec<u64>>> = LazyLock::new(|| Arc::new(Vec::new()));
 
 #[derive(Clone, Copy)]
 pub enum Kind {
@@ -66,7 +70,7 @@ pub enum Palette {
 pub struct Container {
     pub palette: Palette,
     pub bits: u8,
-    pub data: Vec<u64>,
+    pub data: Arc<Vec<u64>>,
 }
 
 impl Container {
@@ -74,18 +78,18 @@ impl Container {
         Container {
             palette: Palette::Single(value),
             bits: 0,
-            data: Vec::new(),
+            data: Arc::clone(&EMPTY_DATA),
         }
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn get(&self, index: usize) -> u32 {
         match &self.palette {
             Palette::Single(value) => *value,
-            Palette::Indirect(entries) => entries
-                .get(read(&self.data, self.bits, index) as usize)
-                .copied()
-                .unwrap_or(0),
+            Palette::Indirect(entries) => {
+                let id = read(&self.data, self.bits, index) as usize;
+                entries.get(id).copied().unwrap_or(0)
+            }
             Palette::Global => read(&self.data, self.bits, index),
         }
     }
@@ -101,15 +105,40 @@ impl Container {
     pub fn unpack_into(&self, out: &mut [u32]) {
         let entries = match &self.palette {
             Palette::Single(value) => return out.fill(*value),
-            Palette::Indirect(entries) => Some(entries),
+            Palette::Indirect(entries) => Some(entries.as_slice()),
             Palette::Global => None,
         };
         let bits = usize::from(self.bits);
         let mask = (1u64 << bits) - 1;
-        for (values, &long) in out.chunks_mut(64 / bits).zip(&self.data) {
-            for (slot, value) in values.iter_mut().enumerate() {
-                let id = ((long >> (slot * bits)) & mask) as u32;
-                *value = entries.map_or(id, |entries| entries.get(id as usize).copied().unwrap_or(0));
+        let per_long = 64 / bits;
+        match entries {
+            Some(entries) if bits == 4 && entries.len() >= 16 => {
+                for (values, &long) in out.chunks_mut(16).zip(self.data.iter()) {
+                    let mut word = long;
+                    for value in values {
+                        *value = entries[(word & 0xF) as usize];
+                        word >>= 4;
+                    }
+                }
+            }
+            Some(entries) => {
+                for (values, &long) in out.chunks_mut(per_long).zip(self.data.iter()) {
+                    let mut word = long;
+                    for value in values {
+                        let id = (word & mask) as usize;
+                        *value = entries.get(id).copied().unwrap_or(0);
+                        word >>= bits;
+                    }
+                }
+            }
+            None => {
+                for (values, &long) in out.chunks_mut(per_long).zip(self.data.iter()) {
+                    let mut word = long;
+                    for value in values {
+                        *value = (word & mask) as u32;
+                        word >>= bits;
+                    }
+                }
             }
         }
     }
@@ -140,7 +169,7 @@ impl Container {
             return Ok(Container {
                 palette: Palette::Indirect(palette),
                 bits,
-                data: longs,
+                data: Arc::new(longs),
             });
         }
         let mut repacked = vec![0u64; long_count(bits, entries)];
@@ -152,19 +181,32 @@ impl Container {
         Ok(Container {
             palette: Palette::Global,
             bits,
-            data: repacked,
+            data: Arc::new(repacked),
         })
     }
 
     pub fn from_ids(kind: Kind, palette: Palette, bits: u8, id: impl Fn(usize) -> u32) -> Container {
         if bits == 0 {
-            return Container { palette, bits, data: Vec::new() };
+            return Container { palette, bits, data: Arc::clone(&EMPTY_DATA) };
         }
-        let mut data = vec![0; long_count(bits, kind.entry_count())];
-        for index in 0..kind.entry_count() {
-            write(&mut data, bits, index, id(index));
+        let entries = kind.entry_count();
+        let width = usize::from(bits);
+        let per_long = 64 / width;
+        let longs = entries.div_ceil(per_long);
+        let mut data = Vec::with_capacity(longs);
+        let mut index = 0;
+        for _ in 0..longs {
+            let count = per_long.min(entries - index);
+            let mut word = 0u64;
+            let mut shift = 0;
+            for _ in 0..count {
+                word |= u64::from(id(index)) << shift;
+                shift += width;
+                index += 1;
+            }
+            data.push(word);
         }
-        Container { palette, bits, data }
+        Container { palette, bits, data: Arc::new(data) }
     }
 
     pub fn unpack_ids_into(&self, out: &mut [u8]) {
@@ -174,7 +216,7 @@ impl Container {
         }
         let bits = usize::from(self.bits);
         let mask = (1u64 << bits) - 1;
-        for (values, &long) in out.chunks_mut(64 / bits).zip(&self.data) {
+        for (values, &long) in out.chunks_mut(64 / bits).zip(self.data.iter()) {
             for (slot, value) in values.iter_mut().enumerate() {
                 *value = ((long >> (slot * bits)) & mask) as u8;
             }
@@ -191,7 +233,7 @@ impl Container {
             0
         } else {
             let old = read(&self.data, self.bits, index);
-            write(&mut self.data, self.bits, index, id);
+            write(Arc::make_mut(&mut self.data).as_mut_slice(), self.bits, index, id);
             old
         };
         self.value_for(old)
@@ -202,8 +244,9 @@ impl Container {
         if self.bits == 0 {
             return;
         }
+        let data = Arc::make_mut(&mut self.data);
         for index in indices {
-            write(&mut self.data, self.bits, index, id);
+            write(data, self.bits, index, id);
         }
     }
 
@@ -239,13 +282,14 @@ impl Container {
         let mut resized = Container {
             palette: if global { Palette::Global } else { Palette::Indirect(Vec::new()) },
             bits: memory_bits,
-            data: vec![0; long_count(memory_bits, kind.entry_count())],
+            data: Arc::new(vec![0; long_count(memory_bits, kind.entry_count())]),
         };
         match &self.palette {
             Palette::Single(value) => {
                 let id = resized.id_for(kind, global_bits, *value);
+                let data = Arc::make_mut(&mut resized.data);
                 for index in 0..kind.entry_count() {
-                    write(&mut resized.data, memory_bits, index, id);
+                    write(data, memory_bits, index, id);
                 }
             }
             _ => {
@@ -257,7 +301,7 @@ impl Container {
                         new_id = resized.id_for(kind, global_bits, self.value_for(old));
                         last_old = Some(old);
                     }
-                    write(&mut resized.data, memory_bits, index, new_id);
+                    write(Arc::make_mut(&mut resized.data).as_mut_slice(), memory_bits, index, new_id);
                 }
             }
         }
@@ -268,52 +312,82 @@ impl Container {
 
     pub fn pack(&self, kind: Kind) -> (Vec<u32>, Option<Vec<i64>>) {
         let entries = kind.entry_count();
-        let mut palette: Vec<u32> = Vec::new();
-        let mut written_for = |value: u32| match palette.iter().position(|&known| known == value) {
-            Some(id) => id as u32,
-            None => {
-                palette.push(value);
-                (palette.len() - 1) as u32
-            }
-        };
-        let contents: Vec<u32> = match &self.palette {
-            Palette::Single(value) => vec![written_for(*value); entries],
+        match &self.palette {
+            Palette::Single(value) => (vec![*value], None),
             Palette::Indirect(known) => {
-                let mut remap = vec![u32::MAX; 1 << self.bits];
-                (0..entries)
-                    .map(|index| {
-                        let id = read(&self.data, self.bits, index) as usize;
-                        if remap[id] == u32::MAX {
-                            remap[id] = written_for(known.get(id).copied().unwrap_or(0));
-                        }
-                        remap[id]
-                    })
-                    .collect()
+                let src_bits = usize::from(self.bits);
+                let src_mask = (1u64 << src_bits) - 1;
+                let src_per_long = 64 / src_bits;
+                let mut palette: Vec<u32> = Vec::with_capacity(known.len());
+                let mut remap = [u32::MAX; 256];
+                let mut contents = [0u16; 4096];
+                let mut out_index = 0;
+                for &long in self.data.iter() {
+                    let count = src_per_long.min(entries - out_index);
+                    let mut word = long;
+                    for _ in 0..count {
+                        let id = (word & src_mask) as usize;
+                        word >>= src_bits;
+                        let mapped = if remap[id] != u32::MAX {
+                            remap[id]
+                        } else {
+                            let value = known.get(id).copied().unwrap_or(0);
+                            let slot = match palette.iter().position(|&p| p == value) {
+                                Some(slot) => slot as u32,
+                                None => {
+                                    palette.push(value);
+                                    (palette.len() - 1) as u32
+                                }
+                            };
+                            remap[id] = slot;
+                            slot
+                        };
+                        contents[out_index] = mapped as u16;
+                        out_index += 1;
+                    }
+                }
+                let bits = kind.disk_bits(palette.len());
+                if bits == 0 {
+                    return (palette, None);
+                }
+                (palette, Some(pack_u16_to_i64(&contents[..entries], bits)))
             }
             Palette::Global => {
-                let mut last = None;
-                let mut written = 0;
-                (0..entries)
-                    .map(|index| {
-                        let value = read(&self.data, self.bits, index);
-                        if last != Some(value) {
-                            last = Some(value);
-                            written = written_for(value);
+                let src_bits = usize::from(self.bits);
+                let src_mask = (1u64 << src_bits) - 1;
+                let src_per_long = 64 / src_bits;
+                let mut palette: Vec<u32> = Vec::new();
+                let mut contents = [0u16; 4096];
+                let mut last = u32::MAX;
+                let mut written = 0u16;
+                let mut out_index = 0;
+                for &long in self.data.iter() {
+                    let count = src_per_long.min(entries - out_index);
+                    let mut word = long;
+                    for _ in 0..count {
+                        let value = (word & src_mask) as u32;
+                        word >>= src_bits;
+                        if value != last {
+                            last = value;
+                            written = match palette.iter().position(|&p| p == value) {
+                                Some(slot) => slot as u16,
+                                None => {
+                                    palette.push(value);
+                                    (palette.len() - 1) as u16
+                                }
+                            };
                         }
-                        written
-                    })
-                    .collect()
+                        contents[out_index] = written;
+                        out_index += 1;
+                    }
+                }
+                let bits = kind.disk_bits(palette.len());
+                if bits == 0 {
+                    return (palette, None);
+                }
+                (palette, Some(pack_u16_to_i64(&contents[..entries], bits)))
             }
-        };
-        let bits = kind.disk_bits(palette.len());
-        if bits == 0 {
-            return (palette, None);
         }
-        let mut data = vec![0u64; long_count(bits, entries)];
-        for (index, &id) in contents.iter().enumerate() {
-            write(&mut data, bits, index, id);
-        }
-        (palette, Some(data.into_iter().map(|long| long as i64).collect()))
     }
 
     pub fn counts<const N: usize>(&self, mut weigh: impl FnMut(u32) -> [u16; N]) -> [u16; N] {
@@ -326,19 +400,40 @@ impl Container {
         match &self.palette {
             Palette::Single(value) => add(weigh(*value), 4096),
             Palette::Indirect(entries) => {
-                let mut occurrences = vec![0u16; entries.len().max(1 << self.bits)];
-                for index in 0..4096 {
-                    occurrences[read(&self.data, self.bits, index) as usize] += 1;
+                let bits = usize::from(self.bits);
+                let mask = (1u64 << bits) - 1;
+                let per_long = 64 / bits;
+                let mut occurrences = [0u16; 256];
+                let mut remaining = 4096usize;
+                for &long in self.data.iter() {
+                    let count = per_long.min(remaining);
+                    remaining -= count;
+                    let mut word = long;
+                    for _ in 0..count {
+                        occurrences[(word & mask) as usize] += 1;
+                        word >>= bits;
+                    }
                 }
-                for (slot, &count) in occurrences.iter().enumerate() {
+                let limit = entries.len().max(1 << bits).min(256);
+                for (slot, &count) in occurrences[..limit].iter().enumerate() {
                     if count > 0 {
                         add(weigh(entries.get(slot).copied().unwrap_or(0)), count);
                     }
                 }
             }
             Palette::Global => {
-                for index in 0..4096 {
-                    add(weigh(read(&self.data, self.bits, index)), 1);
+                let bits = usize::from(self.bits);
+                let mask = (1u64 << bits) - 1;
+                let per_long = 64 / bits;
+                let mut remaining = 4096usize;
+                for &long in self.data.iter() {
+                    let count = per_long.min(remaining);
+                    remaining -= count;
+                    let mut word = long;
+                    for _ in 0..count {
+                        add(weigh((word & mask) as u32), 1);
+                        word >>= bits;
+                    }
                 }
             }
         }
@@ -370,15 +465,37 @@ const fn reciprocals() -> [u64; 65] {
     table
 }
 
-#[inline]
+#[inline(always)]
 fn locate(bits: u8, index: usize) -> (usize, usize) {
     let width = usize::from(bits);
     let long = ((index as u64 * RECIPROCALS[width]) >> RECIPROCAL_SHIFT) as usize;
     (long, (index - long * PER_LONG[width]) * width)
 }
 
-#[inline]
+fn pack_u16_to_i64(contents: &[u16], bits: u8) -> Vec<i64> {
+    let width = usize::from(bits);
+    let per_long = 64 / width;
+    let mut data = Vec::with_capacity(contents.len().div_ceil(per_long));
+    for chunk in contents.chunks(per_long) {
+        let mut word = 0u64;
+        let mut shift = 0;
+        for &id in chunk {
+            word |= u64::from(id) << shift;
+            shift += width;
+        }
+        data.push(word as i64);
+    }
+    data
+}
+
+#[inline(always)]
 fn read(data: &[u64], bits: u8, index: usize) -> u32 {
+    if bits == 4 {
+        return ((data[index >> 4] >> ((index & 15) << 2)) & 0xF) as u32;
+    }
+    if bits == 8 {
+        return ((data[index >> 3] >> ((index & 7) << 3)) & 0xFF) as u32;
+    }
     let (long, shift) = locate(bits, index);
     ((data[long] >> shift) & ((1u64 << bits) - 1)) as u32
 }

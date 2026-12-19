@@ -199,6 +199,10 @@ impl Game {
                     crate::game::entities::report_problems(DATA_LOGGER, &problems);
                     entity.uuid = uuid;
                     entity.refresh_uuid_key();
+                    let team_packets = entity
+                        .pending_team
+                        .take()
+                        .map(|team| crate::game::entities::join_loaded_team(&mut self.scoreboard, uuid, &team));
                     let cure = crate::game::entities::mob::zombie_villager::resumed_cure_event(entity);
                     let scoreboard = &self.scoreboard;
                     crate::game::entities::mob::refresh_boss_name(entity, |uuid| scoreboard.team_of(&calcite_java::uuid::uuid_to_string(uuid)));
@@ -207,6 +211,9 @@ impl Game {
                     crate::game::entities::mob::after_merge(entity, marks, &mut effects);
                     let position = entity.body.position;
                     refit(entity, &self.shared.world.levels[*level], old);
+                    if let Some(packets) = team_packets {
+                        self.scoreboard_packets(packets);
+                    }
                     self.entities[*level].relocate(*id);
                     self.reprice_villager(*level, *id, None);
                     self.apply_entity_effects(*level, *id, position, effects);

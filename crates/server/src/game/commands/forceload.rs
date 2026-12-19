@@ -78,8 +78,9 @@ fn change(game: &mut Game, context: &Ctx, area: bool, add: bool) -> Result<i32, 
             }
         }
     }
-    if add {
+    if add && !changed.is_empty() {
         game.add_worldgen_entities(level);
+        game.run_chunk_reports();
     }
     let (single, multiple, none) = if add {
         ("commands.forceload.added.single", "commands.forceload.added.multiple", "commands.forceload.added.failure")

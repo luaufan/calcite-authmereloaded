@@ -17,6 +17,7 @@ use crate::game::Game;
 use crate::game::mounting::Mount;
 use crate::log;
 use crate::world::World;
+use crate::world::explorer_maps::Exploring;
 
 const THROW_PITCH: f32 = 0.4;
 const THROW_PITCH_SPREAD: f32 = 0.4;
@@ -42,24 +43,24 @@ impl Game {
                 Effect::Reprice(reprice) => self.reprice_for_trader(level, id, *reprice),
                 Effect::Witnessed(witnessed) => self.tell_witnesses(level, &witnessed),
                 Effect::CatchUpDemand(missed) => {
-                    if let Some(villager) = self.entities[level].get_mut(id).and_then(mob::villager_of_mut) {
+                    if let Some(villager) = self.entities[level].unmoved_mut(id).and_then(mob::villager_of_mut) {
                         villager.catch_up_demand(missed);
                     }
                 }
                 Effect::VillagerFood(villager, food) => {
-                    if let Some(other) = self.entities[level].get_mut(villager).and_then(mob::villager_of_mut) {
+                    if let Some(other) = self.entities[level].unmoved_mut(villager).and_then(mob::villager_of_mut) {
                         other.food_level = food as i8;
                     }
                 }
                 Effect::VillagerItemsEaten(villager, slot, count) => {
-                    if let Some(other) = self.entities[level].get_mut(villager).and_then(mob::villager_of_mut) {
+                    if let Some(other) = self.entities[level].unmoved_mut(villager).and_then(mob::villager_of_mut) {
                         other.inventory.remove(slot, count);
                     }
                 }
                 Effect::Gossip(other, time, learned) => self.villager_gossip(level, id, other, time, learned),
                 Effect::VillagerBirth(birth) => self.villager_birth(level, id, &birth),
                 Effect::DropChance(slot, chance) => {
-                    if let Some(Behavior::Mob(held)) = self.entities[level].get_mut(id).map(|entity| &mut entity.behavior) {
+                    if let Some(Behavior::Mob(held)) = self.entities[level].unmoved_mut(id).map(|entity| &mut entity.behavior) {
                         held.equipment.set_drop_chance(slot, chance);
                     }
                 }
@@ -122,7 +123,7 @@ impl Game {
                     }
                 }
                 Effect::Dying => {
-                    if let Some(entity) = self.entities[level].get_mut(id) {
+                    if let Some(entity) = self.entities[level].unmoved_mut(id) {
                         entity.data.set_dying();
                     }
                 }
@@ -134,7 +135,7 @@ impl Game {
                 Effect::Experience(at, amount) => self.award_experience(level, at, amount),
                 Effect::TeleportOwner(to) => self.teleport_pearl_owner(level, id, to),
                 Effect::Splash(splash, struck) => self.splash_potion(level, id, &splash, struck),
-                Effect::Linger => self.linger(level, id),
+                Effect::Linger(radius) => self.linger(level, id, radius),
                 Effect::Breath(breath) => self.spawn_breath(level, &breath),
                 Effect::Kill(mut kill) => {
                     self.complete_own_facts(level, id, &mut kill.facts);
@@ -261,7 +262,7 @@ impl Game {
                 Effect::ChargeCrossbow(slot, percent, position) => self.mob_charge_crossbow(level, id, slot, (percent, position)),
                 Effect::ShootCrossbow => self.mob_shoot_crossbow(level, id),
                 Effect::PatrolTarget(companion, target) => {
-                    if let Some(entity) = self.entities[level].get_mut(companion) {
+                    if let Some(entity) = self.entities[level].unmoved_mut(companion) {
                         mob::set_patrol_target(entity, target);
                     }
                 }
@@ -341,7 +342,7 @@ impl Game {
                 }
                 Effect::Unleashed(unleashed) => self.unleashed(level, id, unleashed),
                 Effect::NotifyLeashHolder(holder) => {
-                    if let Some(holder) = self.entities[level].get_mut(holder) {
+                    if let Some(holder) = self.entities[level].unmoved_mut(holder) {
                         mob::happy_ghast_notify_leash_holder(holder);
                     }
                 }
@@ -627,13 +628,51 @@ impl Game {
         let params = &*resolved;
         let world = &mut self.shared.world;
         if seed != 0 {
-            let loot_params = entity_loot_params(world, level, origin, tool, params);
-            let drops = roll(table, &loot_params, &mut LegacyRandom::new(seed));
+            let drops = {
+                let exploring = Exploring::new(&mut world.levels[level]);
+                let loot_params = LootParams {
+                    state: None,
+                    origin,
+                    tool,
+                    breaker: false,
+                    block_entity: None,
+                    explosion_radius: None,
+                    entity: Some(params),
+                    level: &exploring,
+                    dynamic: &[],
+                    container: None,
+                    additional_cost: false,
+                    enchantment: None,
+                };
+                roll(table, &loot_params, &mut LegacyRandom::new(seed))
+            };
             self.apply_cargo_unpacks(level);
             return drops;
         }
+        let world_seed = world.seed;
+        let sequences = world.random_sequences.clone();
         let mut random = world.levels[level].random.clone();
-        let drops = roll_entity_loot(world, level, table, (origin, tool, params), &mut random);
+        let drops = {
+            let exploring = Exploring::new(&mut world.levels[level]);
+            let loot_params = LootParams {
+                state: None,
+                origin,
+                tool,
+                breaker: false,
+                block_entity: None,
+                explosion_radius: None,
+                entity: Some(params),
+                level: &exploring,
+                dynamic: &[],
+                container: None,
+                additional_cost: false,
+                enchantment: None,
+            };
+            match &table.random_sequence {
+                Some(sequence) => roll(table, &loot_params, &mut sequences.lock().get(sequence, world_seed)),
+                None => roll(table, &loot_params, &mut random),
+            }
+        };
         if table.random_sequence.is_none() {
             world.levels[level].random = random;
         }

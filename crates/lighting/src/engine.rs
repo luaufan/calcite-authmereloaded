@@ -1,8 +1,14 @@
-use crate::chunk::{ChunkCache, LightChunkGetter};
+use calcite_data::BlockState;
+
+use crate::affected::edge_mask;
+use crate::chunk::{ChunkBlocks, ChunkCache, LightChunkGetter};
 use crate::data_layer::DataLayer;
 use crate::node_set::NodeSet;
+use crate::occlusion::{opacity, shape_occludes};
 use crate::pos::{Direction, Node, block_node, column_node, index_neighbor, section_node, section_x, section_y, section_z};
-use crate::queue::{Queue, from_level, is_increase_from_emission};
+use crate::queue::{
+    Queue, from_level, increase_skip_one_direction, is_from_empty_shape, is_increase_from_emission, propagates,
+};
 use crate::storage::{LayerStorage, SectionStorage};
 
 const CHECK_CAPACITY: usize = 512;
@@ -28,8 +34,18 @@ pub(crate) trait LayerKind: LayerStorage {
 
 pub(crate) struct Source {
     pub(crate) node: Node,
-    slot: Option<u32>,
-    index: usize,
+    pub(crate) slot: Option<u32>,
+    pub(crate) index: usize,
+}
+
+impl Source {
+    #[inline(always)]
+    pub(crate) fn is_interior(&self) -> bool {
+        let lx = self.index & 15;
+        let lz = (self.index >> 4) & 15;
+        let ly = self.index >> 8;
+        lx.wrapping_sub(1) < 14 && lz.wrapping_sub(1) < 14 && ly.wrapping_sub(1) < 14
+    }
 }
 
 pub(crate) struct LightEngine<K> {
@@ -55,19 +71,23 @@ impl<K: LayerKind> LightEngine<K> {
         self.to_check.insert(block_node(x, y, z));
     }
 
+    #[inline(always)]
     pub(crate) fn enqueue_decrease(&mut self, node: i64, entry: u16) {
         self.decreases.push(node, entry);
     }
 
+    #[inline(always)]
     pub(crate) fn enqueue_increase(&mut self, node: i64, entry: u16) {
         self.increases.push(node, entry);
     }
 
+    #[inline(always)]
     fn source(&mut self, packed: i64) -> Source {
         let node = Node::unpack(packed);
         Source { node, slot: self.storage.slot(node.section()), index: node.index() }
     }
 
+    #[inline(always)]
     pub(crate) fn neighbor(&mut self, from: &Source, direction: Direction) -> (Node, Option<(u32, usize)>) {
         let to = from.node.step(direction);
         let at = match index_neighbor(from.index, direction) {
@@ -75,6 +95,132 @@ impl<K: LayerKind> LightEngine<K> {
             None => self.storage.slot(to.section()).map(|slot| (slot, to.index())),
         };
         (to, at)
+    }
+
+    #[inline(always)]
+    pub(crate) fn propagate_increase_interior<G: LightChunkGetter>(
+        &mut self,
+        chunks: &mut ChunkCache<G>,
+        from: &Source,
+        entry: u16,
+        level: u8,
+    ) {
+        let empty_from = is_from_empty_shape(entry);
+        if empty_from && chunks.section_has_only_air(from.node) {
+            self.propagate_increase_interior_air(from, entry, level);
+            return;
+        }
+        let Some(slot) = from.slot else {
+            return;
+        };
+        let (chunk, bedrock) = chunks.chunk_at(from.node.x >> 4, from.node.z >> 4);
+        let base_idx = from.index;
+        let fx = from.node.x & 15;
+        let fy = from.node.y;
+        let fz = from.node.z & 15;
+        let mut from_state = None;
+        let mut affected = 0u32;
+        let dirs = [
+            (Direction::Down, base_idx - 256, fx, fy - 1, fz),
+            (Direction::Up, base_idx + 256, fx, fy + 1, fz),
+            (Direction::North, base_idx - 16, fx, fy, fz - 1),
+            (Direction::South, base_idx + 16, fx, fy, fz + 1),
+            (Direction::West, base_idx - 1, fx - 1, fy, fz),
+            (Direction::East, base_idx + 1, fx + 1, fy, fz),
+        ];
+        for (direction, to_index, tx, ty, tz) in dirs {
+            if !propagates(entry, direction) {
+                continue;
+            }
+            let to_level = self.storage.level(slot, to_index);
+            if level <= to_level + 1 {
+                continue;
+            }
+            let to_block = match chunk {
+                Some(c) => c.block_state(tx, ty, tz),
+                None => bedrock,
+            };
+            if to_block.is_air() && empty_from {
+                let new_level = level - 1;
+                self.storage.set_level_raw(slot, to_index, new_level);
+                affected |= edge_mask(to_index);
+                if new_level > 1 {
+                    self.enqueue_increase(
+                        from.node.step(direction).pack(),
+                        increase_skip_one_direction(new_level, true, direction.opposite()),
+                    );
+                }
+                continue;
+            }
+            let to_state = to_block.light();
+            let new_level = i32::from(level) - i32::from(opacity(to_state));
+            if new_level <= i32::from(to_level) {
+                continue;
+            }
+            let from_light = *from_state.get_or_insert_with(|| {
+                if empty_from {
+                    BlockState::AIR.light()
+                } else {
+                    match chunk {
+                        Some(c) => c.block_state(fx, fy, fz).light(),
+                        None => bedrock.light(),
+                    }
+                }
+            });
+            if shape_occludes(from_light, to_state, direction) {
+                continue;
+            }
+            let new_level = new_level as u8;
+            self.storage.set_level_raw(slot, to_index, new_level);
+            affected |= edge_mask(to_index);
+            if new_level > 1 {
+                self.enqueue_increase(
+                    from.node.step(direction).pack(),
+                    increase_skip_one_direction(new_level, to_state.is_empty_shape(), direction.opposite()),
+                );
+            }
+        }
+        if affected != 0 {
+            self.storage.mark_affected(slot, affected);
+        }
+    }
+
+    #[inline(always)]
+    fn propagate_increase_interior_air(&mut self, from: &Source, entry: u16, level: u8) {
+        let Some(slot) = from.slot else {
+            return;
+        };
+        let new_level = level - 1;
+        let base_idx = from.index;
+        let mut affected = 0u32;
+        let dirs = [
+            (Direction::Down, base_idx - 256),
+            (Direction::Up, base_idx + 256),
+            (Direction::North, base_idx - 16),
+            (Direction::South, base_idx + 16),
+            (Direction::West, base_idx - 1),
+            (Direction::East, base_idx + 1),
+        ];
+        for (direction, to_index) in dirs {
+            if !propagates(entry, direction) {
+                continue;
+            }
+            let to_level = self.storage.level(slot, to_index);
+            if level <= to_level + 1 {
+                continue;
+            }
+            self.storage.set_level_raw(slot, to_index, new_level);
+            affected |= edge_mask(to_index);
+            if new_level > 1 {
+                self.enqueue_increase(
+                    from.node.step(direction).pack(),
+                    increase_skip_one_direction(new_level, true, direction.opposite()),
+                );
+            }
+        }
+        if affected != 0 {
+            self.storage.mark_affected(slot, affected);
+        }
     }
 
     pub(crate) fn has_light_work(&self) -> bool {

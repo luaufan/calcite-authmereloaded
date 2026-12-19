@@ -63,6 +63,7 @@ impl<K> SectionStorage<K> {
         }
     }
 
+    #[inline(always)]
     pub(crate) fn slot(&mut self, section: i64) -> Option<u32> {
         if let Some(cached) = self.cache.get(section) {
             return cached;
@@ -72,29 +73,46 @@ impl<K> SectionStorage<K> {
         slot
     }
 
+    #[inline(always)]
     pub(crate) fn storing(&mut self, section: i64) -> bool {
         self.slot(section).is_some()
     }
 
+    #[inline]
     pub(crate) fn layer(&self, section: i64) -> Option<&DataLayer> {
         self.index.get(&section).map(|&slot| &self.slots[slot as usize].layer)
     }
 
+    pub(crate) fn shared_layer(&mut self, section: i64) -> Option<DataLayer> {
+        let layer = self.layer_mut(section)?;
+        layer.share_uniform();
+        Some(layer.clone())
+    }
+
+    #[inline]
     pub(crate) fn layer_mut(&mut self, section: i64) -> Option<&mut DataLayer> {
         let slot = self.slot(section)?;
         Some(&mut self.slots[slot as usize].layer)
     }
 
+    #[inline(always)]
     pub(crate) fn level(&self, slot: u32, index: usize) -> u8 {
         self.slots[slot as usize].layer.get_index(index)
     }
 
+    #[inline(always)]
     pub(crate) fn set_level(&mut self, slot: u32, index: usize, level: u8) {
         self.slots[slot as usize].layer.set_index(index, level);
         self.mark_affected(slot, edge_mask(index));
     }
 
-    fn mark_affected(&mut self, slot: u32, mask: u32) {
+    #[inline(always)]
+    pub(crate) fn set_level_raw(&mut self, slot: u32, index: usize, level: u8) {
+        self.slots[slot as usize].layer.set_index(index, level);
+    }
+
+    #[inline(always)]
+    pub(crate) fn mark_affected(&mut self, slot: u32, mask: u32) {
         let entry = &mut self.slots[slot as usize];
         if entry.affected == 0 {
             self.dirty.push(slot);
@@ -135,8 +153,14 @@ impl<K> SectionStorage<K> {
     pub(crate) fn remove_layer(&mut self, section: i64) -> Option<DataLayer> {
         let slot = self.index.remove(&section)?;
         self.cache.invalidate();
+        let entry = &mut self.slots[slot as usize];
+        let mask = std::mem::take(&mut entry.affected);
+        if mask != 0 {
+            self.affected.mark(entry.key, mask);
+        }
+        let layer = std::mem::take(&mut entry.layer);
         self.free.push(slot);
-        Some(std::mem::take(&mut self.slots[slot as usize].layer))
+        Some(layer)
     }
 
     pub(crate) fn clear_cache(&mut self) {
@@ -176,6 +200,13 @@ impl<K> SectionStorage<K> {
         }
     }
 
+    pub(crate) fn queued_layer(&self, section: i64) -> Option<&DataLayer> {
+        match self.queued.get(&section) {
+            Some(Queued::Own(layer)) => Some(layer),
+            Some(Queued::Shared) | None => None,
+        }
+    }
+
     pub(crate) fn data_layer_data(&self, section: i64) -> Option<&DataLayer> {
         match self.queued.get(&section) {
             Some(Queued::Own(layer)) => Some(layer),
@@ -191,8 +222,11 @@ impl<K> SectionStorage<K> {
     pub(crate) fn collect_affected(&mut self) {
         for slot in self.dirty.drain(..) {
             let entry = &mut self.slots[slot as usize];
-            entry.layer.share_uniform();
             let mask = std::mem::take(&mut entry.affected);
+            if mask == 0 {
+                continue;
+            }
+            entry.layer.share_uniform();
             self.affected.mark(entry.key, mask);
         }
     }

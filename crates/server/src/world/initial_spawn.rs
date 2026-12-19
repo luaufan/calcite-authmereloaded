@@ -1,6 +1,7 @@
 use calcite_world::{HeightmapKind, Spawn};
 
 use super::chunk_map::ChunkStatus;
+use crate::embedded::Stage;
 use super::load_progress::LoadProgress;
 use super::spawn::respawn_height;
 use super::World;
@@ -23,6 +24,8 @@ impl World {
             None => ((0, 0), DEFAULT_HEIGHT),
         };
         progress.start_global_spawn();
+        self.report_load_start(Stage::PrepareGlobalSpawn, 0);
+        self.report_load_focus(OVERWORLD, origin);
         let height = if height < self.levels[OVERWORLD].min_y() { self.surface_at_center(origin) } else { height };
         self.set_spawn((origin.0 * 16 + CHUNK_CENTER, height, origin.1 * 16 + CHUNK_CENTER));
         if let Some(found) = self.search_spawn_spiral(origin) {
@@ -33,6 +36,7 @@ impl World {
             let position = [spawn.x, spawn.y, spawn.z];
             self.levels[OVERWORLD].place_bonus_chest(position);
         }
+        self.report_load_finish(Stage::PrepareGlobalSpawn);
     }
 
     fn set_spawn(&mut self, (x, y, z): (i32, i32, i32)) {

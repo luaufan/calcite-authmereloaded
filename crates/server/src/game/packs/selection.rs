@@ -122,7 +122,7 @@ impl Packs {
         (self.features != Features::defaults()).then(|| hash_set_order(&self.features.names()))
     }
 
-    pub fn level_save<'a>(&'a self, brand: Option<&'a str>, (game_type, difficulty): (u8, u8), default_packs: bool) -> LevelSave<'a> {
+    pub fn level_save<'a>(&'a self, brand: Option<&'a str>, (game_type, difficulty): (u8, u8), (default_packs, singleplayer): (bool, Option<u128>)) -> LevelSave<'a> {
         LevelSave {
             brand,
             game_type,
@@ -132,6 +132,7 @@ impl Packs {
             default_packs,
             enabled_features: self.saved_features(),
             last_played: SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis() as i64),
+            singleplayer,
         }
     }
 

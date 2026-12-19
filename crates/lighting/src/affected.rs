@@ -7,6 +7,7 @@ const GROUP_MASK: i32 = (1 << GROUP_BITS) - 1;
 pub(crate) const ALL_NEIGHBORS: u32 = (1 << NEIGHBORHOOD) - 1;
 static EDGE_MASKS: [u32; NEIGHBORHOOD] = edge_masks();
 
+#[inline(always)]
 pub(crate) fn edge_mask(index: usize) -> u32 {
     EDGE_MASKS[edge_case(index) * 9 + edge_case(index >> 8) * 3 + edge_case(index >> 4)]
 }
@@ -55,6 +56,7 @@ impl AffectedSections {
     }
 }
 
+#[inline(always)]
 fn edge_case(coordinate: usize) -> usize {
     match coordinate & 15 {
         0 => 1,

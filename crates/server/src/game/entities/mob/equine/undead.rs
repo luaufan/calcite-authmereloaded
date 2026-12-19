@@ -40,7 +40,7 @@ impl Trap {
 }
 
 pub struct TrapSpring {
-    pub pushes: [[f64; 2]; HORSEMEN],
+    pub pushes: Option<[[f64; 2]; HORSEMEN]>,
 }
 
 pub fn load_trap(mob: &mut MobState, tag: &Compound) {
@@ -168,11 +168,10 @@ impl TrapView for MobCtx<'_> {
             horse.trap.armed = false;
             horse.flags |= TAME;
         }
-        let mut pushes = [[0.0; 2]; HORSEMEN];
-        for push in &mut pushes {
-            let x = self.random.triangle(0.0, PUSH_SPREAD);
-            *push = [x, self.random.triangle(0.0, PUSH_SPREAD)];
-        }
+        let skeleton = calcite_data::entity_type_id("minecraft:skeleton").expect("vanilla has skeletons");
+        let pushes = crate::game::spawn_eggs::can_spawn(skeleton, self.me.world.difficulty).then(|| {
+            std::array::from_fn(|_| [self.random.triangle(0.0, PUSH_SPREAD), self.random.triangle(0.0, PUSH_SPREAD)])
+        });
         self.effects.push(Effect::SpringTrap(Box::new(TrapSpring { pushes })));
     }
 }

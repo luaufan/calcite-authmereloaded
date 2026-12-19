@@ -18,7 +18,8 @@ const SETUP: &[&str] = &["tp @s 0.5 -60 0.5 -90 0", "clear", "item replace entit
 const FARMER: &str = r#"summon villager 2.5 -60 0.5 {NoAI:1b,Silent:1b,Rotation:[90f,0f],VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:1},Offers:{Recipes:[{buy:{id:"minecraft:emerald",count:3},sell:{id:"minecraft:bread",count:6},maxUses:2,xp:12,rewardExp:0b,priceMultiplier:0.05f}]}}"#;
 const WANDERER: &str = r#"summon wandering_trader 1.5 -60 2.5 {NoAI:1b,Silent:1b,Rotation:[90f,0f],Offers:{Recipes:[{buy:{id:"minecraft:emerald",count:1},sell:{id:"minecraft:stick",count:1},maxUses:3,rewardExp:0b}]}}"#;
 const LOOKS: &[&str] = &["data get entity @e[type=villager,limit=1] Xp", "data get entity @e[type=villager,limit=1] VillagerData"];
-const CLEARED: &[&str] = &["advancement revoke @s everything", "kill @e[type=!player]", "clear"];
+const KILLED: &[&str] = &["advancement revoke @s everything", "kill @e[type=!player]"];
+const CLEARED: &[&str] = &["clear"];
 
 pub fn compare(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {
     compare_scenarios((vanilla, None), (ours, None), GROUP, &[(OPERATOR, trade)])
@@ -33,6 +34,8 @@ fn trade(session: &mut Session) {
     run(session, LOOKS);
     let wanderer = summon(session, WANDERER, "minecraft:wandering_trader");
     buy(session, "buys a stick from a wandering trader", wanderer);
+    run(session, KILLED);
+    session.step("lets the bodies vanish", &[play::client_tick_end()], SETTLE);
     run(session, CLEARED);
 }
 

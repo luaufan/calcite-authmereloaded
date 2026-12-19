@@ -14,6 +14,7 @@ use super::Entities;
 use super::mob;
 use super::tick::Effect;
 use crate::game::inside::{Insider, Outcome, Surroundings, apply_block_effects, inside_block, survey};
+use crate::game::play::equipment::ARMOR_SLOTS;
 use crate::game::play::DamageSource;
 use crate::world::game_events::Source;
 use crate::game::play::body::{Body, Collider, Place};
@@ -32,7 +33,15 @@ const PROJECTILE_DRAG: f64 = -0.03;
 const PROJECTILE_PUSH_ABOVE: f64 = 0.1;
 const PROJECTILE_PUSH_INSIDE: f64 = 0.06;
 const BEE_POISON_TICKS: i32 = 25;
-const ARMOR: [EquipmentSlot; 4] = [EquipmentSlot::Feet, EquipmentSlot::Legs, EquipmentSlot::Chest, EquipmentSlot::Head];
+
+#[test]
+fn leather_horse_armor_prevents_freezing() {
+    let mut horse = mob::create_mob(calcite_data::entity_type_id("minecraft:horse").unwrap(), 1).unwrap();
+    assert!(!horse.wearing_freeze_immune_wearables());
+    let armor = mob::stack_of("minecraft:leather_horse_armor");
+    mob::mob_mut(&mut horse.behavior).equipment.set(EquipmentSlot::Body, Some(armor));
+    assert!(horse.wearing_freeze_immune_wearables());
+}
 
 pub struct EntityInsider<'a> {
     pub entity: &'a mut Entity,
@@ -183,7 +192,7 @@ impl Entity {
         };
         let tags = tags();
         let wearables = tags.get(ITEM_TAGS, FREEZE_IMMUNE_WEARABLES);
-        ARMOR.iter().any(|slot| {
+        ARMOR_SLOTS.iter().any(|slot| {
             mob.equipment.get(*slot).is_some_and(|stack| wearables.is_some_and(|items| items.contains(&stack.item)))
         })
     }
@@ -289,6 +298,11 @@ impl Insider for EntityInsider<'_> {
 
     fn set_fire_ticks(&mut self, ticks: i32) {
         self.entity.fire_ticks = ticks;
+    }
+
+    fn burning_time(&self) -> f64 {
+        mob::state(self.entity)
+            .map_or(1.0, |mob| mob.living.attributes.value(calcite_data::attribute_ids::BURNING_TIME))
     }
 
     fn fire_immune(&self) -> bool {

@@ -33,13 +33,13 @@ impl PlayListener {
 
     pub fn pushee(&self, shared: &Shared, board: &Scoreboard, store: &Entities) -> Pushee {
         let id = self.entity_id();
-        Pushee {
+        let mut pushee = Pushee {
             id,
             kind: entity_type_id(PLAYER).expect("vanilla has players"),
             position: self.position(),
             area: self.bounding_box(shared),
             width: self.dimensions(shared).width,
-            root: self.vehicle().map_or(id, |vehicle| store.root_vehicle(vehicle)),
+            root: id,
             no_physics: self.is_spectator(),
             vehicle: false,
             passenger: self.vehicle().is_some(),
@@ -47,8 +47,15 @@ impl PlayListener {
             spectator: self.is_spectator(),
             living: true,
             receiver: Receiver::Living { sleeping: self.is_sleeping() },
-            team: team_name(board, || self.profile_name().to_owned()),
-        }
+            team: None,
+        };
+        self.link_pushee(board, store, &mut pushee);
+        pushee
+    }
+
+    pub fn link_pushee(&self, board: &Scoreboard, store: &Entities, pushee: &mut Pushee) {
+        pushee.root = self.vehicle().map_or(pushee.id, |vehicle| store.root_vehicle(vehicle));
+        pushee.team = team_name(board, || self.profile_name().to_owned());
     }
 
     pub(super) fn push_entities(&mut self, arena: &mut Arena, reach: &mut Reach) {

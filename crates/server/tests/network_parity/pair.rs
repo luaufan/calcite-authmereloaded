@@ -19,7 +19,7 @@ use super::services::{MockServices, MojangKey};
 use super::network_threads::record_probes;
 use super::tape::Tape;
 use super::{
-    MANIFEST_DIR, broken_stats, chunks, configuration_tasks, connection_ids, console, datapacks, demo, ender_eyes, hardcore, entity_files, explorer_maps, far_structures, intention, locate, light, maps, nether_anchor, noise, portal_rules, players, regions, returning, saved,
+    MANIFEST_DIR, broken_stats, chunks, configuration_tasks, connection_ids, console, custom_trials, datapacks, demo, ender_eyes, hardcore, entity_files, explorer_maps, far_structures, intention, locate, light, maps, nether_anchor, noise, portal_rules, players, regions, returning, saved, trial_spawners,
     crossing, portal_entities, portal_spawns, portals, registry_tags, reloading, send_frames, server_settings, services, speed, startup_properties, text_filter, tick_kick, travel,
     status_request, upgraded_world, wild_mobs, world, worldgen_pack,
 };
@@ -192,7 +192,7 @@ pub fn settings(group: &str) -> String {
     format!("{}|{:?}|{managed}|{filtered}", view_distance(group), group_setting(group).map(|(_, properties, files)| (properties, files)))
 }
 type GroupSetting = (&'static str, &'static str, &'static [(&'static str, &'static str)]);
-const GROUP_SETTINGS: [GroupSetting; 14] = [
+const GROUP_SETTINGS: [GroupSetting; 17] = [
     (wild_mobs::PROTECTOR_GROUP, wild_mobs::FAR_SPAWNING_PROPERTIES, &[]),
     (wild_mobs::TRADER_GROUP, wild_mobs::FAR_SPAWNING_PROPERTIES, &[]),
     (wild_mobs::SIEGE_GROUP, wild_mobs::FAR_SPAWNING_PROPERTIES, &[]),
@@ -207,6 +207,9 @@ const GROUP_SETTINGS: [GroupSetting; 14] = [
     (tick_kick::GROUP, tick_kick::PROPERTIES, &[]),
     (connection_ids::LISTED_GROUP, connection_ids::LISTED_PROPERTIES, &[]),
     (connection_ids::SEPARATORS_GROUP, connection_ids::SEPARATORS_PROPERTIES, &[]),
+    (wild_mobs::GIFT_GROUP, wild_mobs::GIFT_PROPERTIES, &[]),
+    (custom_trials::GROUP, custom_trials::PROPERTIES, &[]),
+    (trial_spawners::GROUP, trial_spawners::PROPERTIES, &[]),
 ];
 
 const MANAGED_GROUPS: [&str; 1] = [server_settings::GROUP];

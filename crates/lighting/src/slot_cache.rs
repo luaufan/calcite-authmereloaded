@@ -20,15 +20,18 @@ impl SlotCache {
         SlotCache { entries: Box::new([EMPTY; ENTRIES]), generation: 1 }
     }
 
+    #[inline(always)]
     fn position(section: i64) -> usize {
         ((section >> 42 & 7) << 7 | (section >> 20 & 7) << 4 | section & 15) as usize
     }
 
+    #[inline(always)]
     pub(crate) fn get(&self, section: i64) -> Option<Option<u32>> {
         let entry = &self.entries[Self::position(section)];
         (entry.generation == self.generation && entry.section == section).then_some((entry.slot != MISSING).then_some(entry.slot))
     }
 
+    #[inline(always)]
     pub(crate) fn put(&mut self, section: i64, slot: Option<u32>) {
         self.entries[Self::position(section)] =
             Entry { section, slot: slot.unwrap_or(MISSING), generation: self.generation };

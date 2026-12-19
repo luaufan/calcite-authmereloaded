@@ -87,8 +87,28 @@ pub fn sheared_by(entity: &Entity, player: &Interactor) -> Effect {
     Effect::OwnerGameEvent(GameEvent::named(SHEAR), entity.body.position, Some(player.uuid))
 }
 
+#[test]
+fn dispenser_tools_skip_dying_mobs() {
+    let dying = |name| {
+        let mut entity = super::create_mob(calcite_data::entity_type_id(name).unwrap(), 1).unwrap();
+        let living = &super::mob_mut(&mut entity.behavior).living;
+        super::living::set_health(&mut entity.data, living, 0.0);
+        entity
+    };
+    let shears = stack_of("minecraft:shears");
+    for name in ["minecraft:bogged", "minecraft:snow_golem", "minecraft:copper_golem"] {
+        assert!(sheared_by_dispenser(&mut dying(name), &shears).is_none());
+    }
+    let mut effects = Vec::new();
+    assert!(!super::brush_by_dispenser(&dying("minecraft:armadillo"), &stack_of("minecraft:brush"), &mut effects));
+    assert!(effects.is_empty());
+}
+
 pub fn sheared_by_dispenser(entity: &mut Entity, tool: &ItemStack) -> Option<Vec<Effect>> {
     let mob = super::state(entity)?;
+    if entity.removed || super::hurt::dead_or_dying(entity) {
+        return None;
+    }
     if let MobKind::Hostile(_) = &mob.kind {
         return super::hostile::sheared_by_dispenser(entity, tool);
     }
@@ -98,7 +118,7 @@ pub fn sheared_by_dispenser(entity: &mut Entity, tool: &ItemStack) -> Option<Vec
     if let MobKind::Golem(_) = &mob.kind {
         return super::golem::ready_for_shearing(entity).then(|| super::golem::shear_effects(entity, SOUND_SOURCE_BLOCKS, tool));
     }
-    if entity.removed || super::hurt::dead_or_dying(entity) || mob.baby() {
+    if mob.baby() {
         return None;
     }
     match &mob.kind {

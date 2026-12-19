@@ -20,8 +20,11 @@ impl Game {
         };
         mob::equine::disarm(horse);
         let position = horse.body.position;
-        let spawn = self.trap_circumstances(level, position);
         self.flash_trap(level, position);
+        let Some(pushes) = spring.pushes else {
+            return;
+        };
+        let spawn = self.trap_circumstances(level, position);
         let Some(mut rider) = self.trap_skeleton(level, &spawn, position) else {
             return;
         };
@@ -29,7 +32,7 @@ impl Game {
             riding::mount(&mut rider, horse);
         }
         self.spawn_entity(level, rider);
-        for push in spring.pushes {
+        for push in pushes {
             let Some(mut mount) = self.trap_horse(level, &spawn, position) else {
                 continue;
             };

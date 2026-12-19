@@ -60,7 +60,7 @@ pub enum Followup {
     LockDifficulty(bool),
     BlockEntityTagQuery { transaction: i32, pos: [i32; 3] },
     EntityTagQuery { transaction: i32, entity: i32 },
-    SetGameRules(Vec<(String, String)>),
+    SetGameRules(Vec<(usize, String)>),
     EditBook { slot: usize, pages: Vec<FilteredText>, title: Option<FilteredText> },
     Chained,
     InitializeChat(ChatSession),

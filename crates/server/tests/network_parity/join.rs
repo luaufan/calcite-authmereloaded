@@ -56,6 +56,7 @@ pub struct Transcript {
     defer_confirmation: bool,
     pub teleport: Option<(i32, Position)>,
     pub confirm_teleports: bool,
+    pub confirm_on_chunk: Option<(i32, i32)>,
     pub mask_player_heads: bool,
     pub mask_mob_heads: bool,
     pub mask_hatched: bool,

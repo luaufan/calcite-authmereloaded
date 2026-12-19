@@ -137,6 +137,7 @@ mod waxing;
 mod wear;
 
 pub use advancements::{Broadcast, Hooked, Hurt, KillingBlow, PendingReward, PlayerAdvancements, advancement_name};
+pub(in crate::game) use damage::player_pulse;
 pub use breaking::{BlockDrop, item_name};
 pub use transforming::{InteractDrop, chest_partner, optional_state, particle_event};
 pub use advancing::Granting;
@@ -241,7 +242,7 @@ const SURVIVAL: u8 = 0;
 const CREATIVE: u8 = 1;
 const ADVENTURE: u8 = 2;
 pub const SPECTATOR: u8 = 3;
-const GAME_MASTER_LEVEL: u8 = 2;
+pub(in crate::game) const GAME_MASTER_LEVEL: u8 = 2;
 const HIDDEN_CHAT: i32 = 2;
 const MILLIS_PER_MINUTE: u64 = 60_000;
 const LANDED_DRIFT: f32 = 1.0e-5;
@@ -445,7 +446,7 @@ impl PlayListener {
                 self.chunks.acknowledged(rate, &shared.settings.play);
                 Ok(Moved::Stayed)
             }
-            Serverbound::KeepAlive(id) => match self.keep_alive.answered(id, now) {
+            Serverbound::KeepAlive(id) => match self.keep_alive.answered(id, now, shared.players.is_owner(self.profile.id)) {
                 Some(reason) => Err(reason),
                 None => Ok(Moved::Stayed),
             },
@@ -773,14 +774,14 @@ impl PlayListener {
             .set_sprinting(sprinting, settings.sprint_speed_bonus);
     }
 
-    pub fn update_chunks(&mut self, commands: &Outbox, shared: &mut Shared) {
+    pub fn update_chunks(&mut self, commands: &Outbox, shared: &mut Shared) -> bool {
         if self.combat.removed {
-            return;
+            return false;
         }
         let distance = view_distance(self.information.view_distance, shared.properties.view_distance);
         let center = chunk_of(self.movement.body.position);
         let alive = self.is_alive();
-        self.chunks.update(&shared.world, self.level, (center, distance), alive, commands);
+        self.chunks.update(&shared.world, self.level, (center, distance), alive, commands)
     }
 
     pub fn chunk_map_entry(&self, shared: &Shared) -> ((i32, i32), bool) {

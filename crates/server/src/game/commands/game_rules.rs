@@ -78,17 +78,13 @@ fn deserialize(kind: &GameRuleKind, text: &str) -> Option<RuleValue> {
 }
 
 impl Game {
-    pub(in crate::game) fn request_game_rules(&mut self, id: ConnectionId, entries: &[(String, String)]) {
+    pub(in crate::game) fn request_game_rules(&mut self, id: ConnectionId, entries: &[(usize, String)]) {
         if !self.is_game_master(id) {
             let name = self.player(id).map(|player| player.profile.name.clone()).unwrap_or_default();
             log::warn(&format!("Player {name} tried to set game rule values without required permissions"));
             return;
         }
-        for (key, text) in entries {
-            let Some(rule) = key.strip_prefix(NAMESPACE_PREFIX).and_then(|name| game_rules().iter().position(|rule| rule.name == name)) else {
-                log::warn(&format!("Received request to set unknown game rule: ResourceKey[minecraft:game_rule / {key}]"));
-                continue;
-            };
+        for &(rule, ref text) in entries {
             let definition = &game_rules()[rule];
             let Some(value) = deserialize(&definition.kind, text) else {
                 continue;
@@ -96,7 +92,7 @@ impl Game {
             if definition.enabled {
                 self.set_game_rule(rule, value);
             } else {
-                log::warn(&format!("Tried to set invalid game rule '{key}' to value '{}'", value.serialize()));
+                log::warn(&format!("Tried to set invalid game rule '{NAMESPACE_PREFIX}{}' to value '{}'", definition.name, value.serialize()));
             }
             let message = Text::translatable("commands.gamerule.set", vec![string(definition.name), string(&value.serialize())]).into_tag();
             let operators: Vec<ConnectionId> = self

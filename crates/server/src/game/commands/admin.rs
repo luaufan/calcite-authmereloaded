@@ -28,7 +28,7 @@ fn stop(game: &mut Game, context: &Ctx) -> Result<i32, CommandError> {
 
 fn save_all(game: &mut Game, context: &Ctx, mode: ChunkSave) -> Result<i32, CommandError> {
     game.send_success(&context.source, || message("commands.save.saving", Vec::new()), false);
-    game.save_everything(mode, true);
+    game.save_everything(mode, true, true);
     game.send_success(&context.source, || message("commands.save.success", Vec::new()), true);
     Ok(1)
 }

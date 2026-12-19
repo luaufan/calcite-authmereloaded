@@ -23,7 +23,8 @@ const WEAPONS: [&str; 3] = [
     "iron_sword",
 ];
 const LOOKS: &[&str] = &["data get entity @e[type=pig,limit=1] Health", "data get entity @e[type=pig,limit=1] HurtTime"];
-const DONE: &[&str] = &["gamerule mob_drops false", "kill @e[type=pig]", "gamerule mob_drops true", "clear", "gamemode creative"];
+const KILLED: &[&str] = &["gamerule mob_drops false", "kill @e[type=pig]", "gamerule mob_drops true"];
+const DONE: &[&str] = &["clear", "gamemode creative"];
 
 pub fn compare(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {
     compare_scenarios((vanilla, None), (ours, None), GROUP, &[(OPERATOR, swing)])
@@ -39,5 +40,7 @@ fn swing(session: &mut Session) {
         session.step("hits twice in one tick", &[play::attack(pig), play::attack(pig)], RECHARGE);
         run(session, LOOKS);
     }
+    run(session, KILLED);
+    session.step("lets the pig vanish", &[play::client_tick_end()], RECHARGE);
     run(session, DONE);
 }

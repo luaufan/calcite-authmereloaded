@@ -64,7 +64,7 @@ impl PlayListener {
             first_tick: self.in_first_tick(),
             may_fly: self.abilities.may_fly(),
             allow_flight: shared.properties.allow_flight,
-            movement_check: shared.world.rules.boolean(PLAYER_MOVEMENT_CHECK),
+            movement_check: !shared.players.is_owner(self.profile.id) && shared.world.rules.boolean(PLAYER_MOVEMENT_CHECK),
             elytra_movement_check: shared.world.rules.boolean(ELYTRA_MOVEMENT_CHECK),
             runs_normally: shared.tick_rate.runs_normally(),
             passenger: self.vehicle.is_some(),

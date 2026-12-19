@@ -197,6 +197,7 @@ impl Game {
                     if let Some(sound) = player.equip_with_dispenser(equip) {
                         self.send_sound(&sound, None);
                     }
+                    self.flush_signals(connection);
                     return Outcome::Success;
                 }
                 Member::Entity(id) => {

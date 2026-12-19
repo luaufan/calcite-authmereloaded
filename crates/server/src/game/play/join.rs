@@ -120,12 +120,7 @@ pub fn place_new_player(
                 0
             }
         });
-    let default_game_mode = shared.settings.default_game_mode;
-    let game_mode = if properties.force_game_mode {
-        default_game_mode
-    } else {
-        saved_game_type.unwrap_or(default_game_mode)
-    };
+    let game_mode = shared.game_mode_for_new_player(profile.id, saved_game_type);
     let previous_game_mode = spawn
         .saved
         .as_ref()

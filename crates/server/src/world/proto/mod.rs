@@ -1,3 +1,4 @@
+mod block_entity_order;
 mod draft;
 mod heightmaps;
 mod retrogen;
@@ -28,6 +29,7 @@ pub struct Proto {
     post_processing: Option<Tag>,
     generated: Option<Box<draft::Generated>>,
     entities: Vec<Compound>,
+    created_block_entities: Vec<[i32; 3]>,
 }
 
 impl Proto {
@@ -45,11 +47,13 @@ impl Proto {
             post_processing: None,
             generated: None,
             entities: Vec::new(),
+            created_block_entities: Vec::new(),
         }
     }
 
     pub fn from_full(chunk: Chunk) -> Proto {
         let worldgen = [chunk.heightmaps[0].clone(), chunk.heightmaps[1].clone()];
+        let created_block_entities = chunk.block_entities.iter().map(block_entity_order::position).collect();
         Proto {
             chunk,
             status: ChunkStatus::Full,
@@ -61,6 +65,7 @@ impl Proto {
             post_processing: None,
             generated: None,
             entities: Vec::new(),
+            created_block_entities,
         }
     }
 
@@ -198,6 +203,7 @@ impl Proto {
                 self.prime(kind);
             }
         }
+        self.chunk.block_entities = block_entity_order::full_order(&self.chunk.block_entities, &self.created_block_entities);
         for entity in &mut self.chunk.block_entities {
             if entity.string("id") == Some(PENDING) {
                 entity.insert(KEEP_PACKED.to_owned(), Tag::Byte(1));

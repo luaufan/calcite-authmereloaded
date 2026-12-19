@@ -5,7 +5,6 @@ mod mob_waypoints;
 mod signals;
 mod waypoints;
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use calcite_java::OpenHashMap;
@@ -28,7 +27,6 @@ pub use entity::{Riding, Subject};
 
 const BLOCKS_PER_CHUNK: i32 = 16;
 const SECTION_SHIFT: i32 = 4;
-const PERCENT: i32 = 100;
 const ENTITY_TYPES: &str = "minecraft:entity_type";
 
 pub struct Sightlines {
@@ -332,8 +330,8 @@ impl Game {
     }
 
     pub(super) fn player_moved(&mut self, id: ConnectionId, delta: [f64; 3], others: &mut Vec<Vec<u8>>) {
-        self.flush_signals(id);
-        self.move_in_chunk_map(id);
+        let waypoint_at = self.flush_signals_moved(id);
+        self.move_in_chunk_map_after(id, waypoint_at);
         let obstacles = self.disk_obstacles(id);
         let colliders = self.teleport_facts(id);
         if let Some(Peer {
@@ -371,6 +369,10 @@ impl Game {
     }
 
     pub(super) fn move_in_chunk_map(&mut self, id: ConnectionId) {
+        self.move_in_chunk_map_after(id, None);
+    }
+
+    fn move_in_chunk_map_after(&mut self, id: ConnectionId, waypoint_at: Option<[f64; 3]>) {
         let Some(player) = self.player(id).filter(|player| !player.is_removed()) else {
             return;
         };
@@ -385,21 +387,21 @@ impl Game {
         }
         self.update_viewer(level, id);
         self.move_chunk_tickets(id);
+        let mut view_changed = false;
         if let Some(Peer {
             listener: Listener::Play(player),
             commands,
             ..
         }) = self.peers.get_mut(&id)
         {
-            player.update_chunks(commands, &mut self.shared);
+            view_changed = player.update_chunks(commands, &mut self.shared);
         }
-        if self.player(id).is_some_and(|player| player.receive_range() > 0.0) {
+        if (view_changed || waypoint_at != Some(position)) && self.player(id).is_some_and(|player| player.receive_range() > 0.0) {
             self.with_waypoints(level, Lens::Current, |waypoints, lookout| waypoints.update_player(lookout, id));
         }
     }
 
     fn update_player(&mut self, level: usize, entity: i32, viewer: ConnectionId) {
-        let percentage = self.shared.properties.entity_broadcast_range_percentage;
         let Game { sights, peers, shared, entities, .. } = self;
         let Sightlines { entities: tracked_entities, seeing, .. } = &mut sights[level];
         let Some(tracked) = tracked_entities.get_mut(&entity) else {
@@ -408,17 +410,16 @@ impl Game {
         let Some(Peer { listener: Listener::Play(watching), commands, .. }) = peers.get(&viewer) else {
             return;
         };
-        let sight = Sight { viewer, watching, watcher: watching.watcher(shared.properties.view_distance), commands, percentage };
+        let sight = Sight { viewer, watching, watcher: watching.watcher(shared.properties.view_distance), commands, shared };
         refresh_sight(&sight, (level, entity, tracked), seeing.entry(viewer).or_default(), peers, entities);
     }
 
     fn update_viewer(&mut self, level: usize, viewer: ConnectionId) {
-        let percentage = self.shared.properties.entity_broadcast_range_percentage;
         let Game { sights, peers, shared, entities, .. } = self;
         let Some(Peer { listener: Listener::Play(watching), commands, .. }) = peers.get(&viewer) else {
             return;
         };
-        let sight = Sight { viewer, watching, watcher: watching.watcher(shared.properties.view_distance), commands, percentage };
+        let sight = Sight { viewer, watching, watcher: watching.watcher(shared.properties.view_distance), commands, shared };
         let Sightlines { entities: tracked_entities, seeing, .. } = &mut sights[level];
         let seen = seeing.entry(viewer).or_default();
         for (&entity, tracked) in tracked_entities.iter_mut() {
@@ -505,14 +506,14 @@ pub(in crate::game) fn entity_pairing(entity: &Entity, shot_owner: Option<i32>) 
     Synced::new(&live, entity.data.pairing(entity.id)).pairing(&live, entity, (entity.kind as i32, data), &unridden)
 }
 
-fn riding_of(entities: &Entities, peers: &BTreeMap<ConnectionId, Peer>, owner: Owner, entity: i32) -> Riding {
+fn riding_of(entities: &Entities, peers: &PosMap<ConnectionId, Peer>, owner: Owner, entity: i32) -> Riding {
     match owner {
         Owner::Player(owner) => player_riding(entities, peers, owner),
         Owner::Entity => entities.riding(entity),
     }
 }
 
-fn player_riding(entities: &Entities, peers: &BTreeMap<ConnectionId, Peer>, owner: ConnectionId) -> Riding {
+fn player_riding(entities: &Entities, peers: &PosMap<ConnectionId, Peer>, owner: ConnectionId) -> Riding {
     Riding {
         passengers: Vec::new(),
         vehicle: player_of(peers, owner).and_then(PlayListener::vehicle).and_then(|vehicle| entities.carrier(vehicle)),
@@ -525,10 +526,10 @@ struct Sight<'a> {
     watching: &'a PlayListener,
     watcher: Watcher,
     commands: &'a crate::outbox::Outbox,
-    percentage: i32,
+    shared: &'a super::shared::Shared,
 }
 
-fn refresh_sight(sight: &Sight, (level, entity, tracked): (usize, i32, &mut Tracked), seen_here: &mut PosSet<i32>, peers: &BTreeMap<ConnectionId, Peer>, entities: &[Entities]) {
+fn refresh_sight(sight: &Sight, (level, entity, tracked): (usize, i32, &mut Tracked), seen_here: &mut PosSet<i32>, peers: &PosMap<ConnectionId, Peer>, entities: &[Entities]) {
     let viewer = sight.viewer;
     if tracked.owner == Owner::Player(viewer) {
         return;
@@ -549,12 +550,18 @@ fn refresh_sight(sight: &Sight, (level, entity, tracked): (usize, i32, &mut Trac
     };
     let watcher = &sight.watcher;
     let effective_range = if carrying { tracked.range.max(entities[level].widest_passenger_range(entity) * BLOCKS_PER_CHUNK) } else { tracked.range };
-    let range = sight.percentage * effective_range / PERCENT;
+    let range = sight.shared.scaled_tracking_range(effective_range);
     let visible_range = f64::from(range.min(watcher.view_distance * BLOCKS_PER_CHUNK));
     let dx = watcher.position[0] - position[0];
     let dz = watcher.position[2] - position[2];
     let near = dx * dx + dz * dz <= visible_range * visible_range;
-    let seen = seen_here.contains(&entity);
+    let seen = if tracked.seen_by.is_empty() {
+        false
+    } else if tracked.seen_by.len() <= 4 {
+        tracked.seen_by.contains(&viewer)
+    } else {
+        seen_here.contains(&entity)
+    };
     if !near && !seen {
         return;
     }
@@ -607,14 +614,14 @@ fn shown_to(live: &Live, watcher: &Watcher) -> bool {
     !watcher.removed && if watcher.spectator { !live.spectating } else { !live.spectator }
 }
 
-fn player_of(peers: &BTreeMap<ConnectionId, Peer>, id: ConnectionId) -> Option<&PlayListener> {
+fn player_of(peers: &PosMap<ConnectionId, Peer>, id: ConnectionId) -> Option<&PlayListener> {
     match &peers.get(&id)?.listener {
         Listener::Play(player) => Some(player),
         _ => None,
     }
 }
 
-fn send_shared(peers: &BTreeMap<ConnectionId, Peer>, id: ConnectionId, packet: &Arc<crate::messages::SharedPacket>) {
+fn send_shared(peers: &PosMap<ConnectionId, Peer>, id: ConnectionId, packet: &Arc<crate::messages::SharedPacket>) {
     if let Some(peer) = peers.get(&id) {
         let _ = peer.commands.send(Command::SendShared(Arc::clone(packet)));
     }

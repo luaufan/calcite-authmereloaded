@@ -1,5 +1,6 @@
 use std::net::SocketAddr;
 
+use calcite_data::game_rules;
 use calcite_data::packets::play::serverbound;
 
 use super::commands::{ASKER, run};
@@ -23,6 +24,7 @@ const CHEST: [i32; 3] = [0, 100, 0];
 const ABOVE_CHEST: [i32; 3] = [0, 101, 0];
 const EDITED_JIGSAW: [i32; 3] = [10, 100, 0];
 const TEST_BLOCK: [i32; 3] = [12, 100, 0];
+const UNKNOWN_GAME_RULE: [u8; 2] = [0xFF, 0x01];
 
 pub fn compare(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {
     compare_scenarios((vanilla, None), (ours, None), "client requests", &[(OPERATOR, operator), (ASKER, refused)])
@@ -72,8 +74,9 @@ fn string(text: &str) -> Vec<u8> {
 
 fn set_game_rules(entries: &[(&str, &str)]) -> Vec<u8> {
     let mut body = vec![entries.len() as u8];
-    for (key, value) in entries {
-        body.extend(identifier(key));
+    for (name, value) in entries {
+        let rule = game_rules().iter().position(|rule| rule.name == *name).unwrap_or_else(|| panic!("no game rule {name}"));
+        body.push(u8::try_from(rule).expect("game rule ids fit one varint byte"));
         body.extend(string(value));
     }
     packet(serverbound::SET_GAME_RULE, &body)
@@ -147,11 +150,10 @@ fn operator(session: &mut Session) {
     session.step(
         "set game rules",
         &[set_game_rules(&[
-            ("minecraft:keep_inventory", "true"),
-            ("minecraft:random_tick_speed", "fast"),
-            ("minecraft:nothing", "1"),
-            ("minecraft:random_tick_speed", "5"),
-            ("minecraft:random_tick_speed", "5 "),
+            ("keep_inventory", "true"),
+            ("random_tick_speed", "fast"),
+            ("random_tick_speed", "5"),
+            ("random_tick_speed", "5 "),
         ])],
         STEP,
     );
@@ -175,6 +177,7 @@ fn operator(session: &mut Session) {
     session.step("edit a test block", &[set_test_block(TEST_BLOCK, 3, "hello")], STEP);
     session.step("edit a test block with an unknown mode", &[set_test_block(TEST_BLOCK, 9, "again")], STEP);
     session.step("generate from a missing jigsaw", &[generate_jigsaw(ABOVE_CHEST, 2, false)], STEP);
+    session.step("set an unknown game rule", &[packet(serverbound::SET_GAME_RULE, &[[1].as_slice(), &UNKNOWN_GAME_RULE, &string("1")].concat())], STEP);
 }
 
 fn refused(session: &mut Session) {
@@ -182,7 +185,7 @@ fn refused(session: &mut Session) {
     session.step("change difficulty without permission", &[change_difficulty(EASY)], STEP);
     session.step("lock without permission", &[lock_difficulty(true)], STEP);
     session.step("query without permission", &[block_entity_query(3, CHEST)], STEP);
-    session.step("set a game rule without permission", &[set_game_rules(&[("minecraft:keep_inventory", "false")])], STEP);
+    session.step("set a game rule without permission", &[set_game_rules(&[("keep_inventory", "false")])], STEP);
     session.step("answer a ping that was never sent", &[packet(serverbound::PONG, &[0, 0, 0, 7])], STEP);
     session.step("send a brand while playing", &[packet(serverbound::CUSTOM_PAYLOAD, &[identifier("minecraft:brand"), string("other")].concat())], STEP);
     session.step("send an unknown payload", &[packet(serverbound::CUSTOM_PAYLOAD, &[identifier("calcite:note"), vec![1, 2, 3]].concat())], STEP);

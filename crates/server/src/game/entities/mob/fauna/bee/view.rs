@@ -56,11 +56,25 @@ pub fn attracts_bees(state: BlockState) -> bool {
     state.block().name() != SUNFLOWER || property_is(state, HALF, UPPER)
 }
 
+#[test]
+fn bee_finishes_torchflower_crop() {
+    let crop = calcite_data::Block::from_name("minecraft:torchflower_crop").unwrap().default_state();
+    let (bud, _) = grown(crop).unwrap();
+    assert!(property_is(bud, AGE, "1"));
+    let (flower, flags) = grown(bud).unwrap();
+    assert_eq!(flower.block().name(), "minecraft:torchflower");
+    assert_eq!(flags, UPDATE_ALL);
+    assert!(grown(flower).is_none());
+}
+
 fn grown(state: BlockState) -> Option<(BlockState, u32)> {
     if !state.is_in_tag(BEE_GROWABLES) {
         return None;
     }
     let name = state.block().name();
+    if name == "minecraft:torchflower_crop" && property_is(state, AGE, "1") {
+        return Some((calcite_data::Block::from_name("minecraft:torchflower")?.default_state(), UPDATE_ALL));
+    }
     if CROP_BLOCKS.contains(&name) {
         return aged(state, None).map(|grown| (grown, UPDATE_ALL));
     }

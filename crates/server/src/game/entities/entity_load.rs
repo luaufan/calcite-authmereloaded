@@ -98,7 +98,7 @@ impl Entity {
             }
             self.tags = super::tag_set::TagSet::new(tags);
         }
-        input.string("Team");
+        self.pending_team = input.string("Team").map(Box::from);
     }
 
     fn load_behavior(&mut self, input: &mut Input, untouched: Untouched) {

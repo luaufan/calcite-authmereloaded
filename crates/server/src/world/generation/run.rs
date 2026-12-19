@@ -10,7 +10,7 @@ use super::noise_source::NoiseSource;
 use super::{Generator, OriginalMobs, WorldgenEntities, flat};
 use super::worldgen::Worldgen;
 use crate::world::chunk_map::{ChunkPos, ChunkStatus, Step};
-use crate::world::light::light_edits;
+use crate::world::light::{LightBlocks, light_edits, sky_light_sources};
 use crate::world::proto::{Draft, Proto};
 use crate::world::workers::{Generated, Job, Output, Returned};
 use crate::world::{Level, Slot};
@@ -116,9 +116,10 @@ impl Level {
                     self.queue_poi_change(pos, old, new);
                 }
             }
-            Output::Proto(proto) => {
+            Output::Proto(proto, sources, blocks) => {
                 self.lent_noise.returned(step.pos);
                 self.protos.insert(step.pos, *proto);
+                self.light_precomputed(step.pos, *sources, blocks);
             }
             Output::Abandoned(chunks, _) => {
                 self.take_returned(chunks);
@@ -137,10 +138,10 @@ impl Level {
                     draft.proto.unsaved = true;
                     self.drafts.insert(pos, *draft);
                 }
-                Returned::Settled(mut proto, edits) => {
+                Returned::Settled(mut proto, edits, sources, blocks) => {
                     proto.unsaved = true;
                     self.protos.insert(pos, *proto);
-                    self.light_returned(pos, edits);
+                    self.light_returned(pos, edits, *sources, blocks);
                 }
             }
         }
@@ -173,16 +174,18 @@ impl Level {
             }
             ChunkStatus::NoiseBiomes => {
                 let blender = self.blender(pos);
-                let mut draft = self.take_draft(pos)?;
+                let source = self.take_source(pos)?;
                 Some(Box::new(move || {
+                    let mut draft = source.into_draft();
                     noise.create_noise_biomes(level, &mut draft.raw, blender.as_deref());
                     Generated { level, step, output: Output::Chunks(vec![(pos, Returned::Draft(Box::new(draft)))]) }
                 }))
             }
             ChunkStatus::Biomes => {
                 let grid = self.noise_grid(pos);
-                let mut draft = self.take_draft(pos)?;
+                let source = self.take_source(pos)?;
                 Some(Box::new(move || {
+                    let mut draft = source.into_draft();
                     let cached = CachedBiomes::new(grid, noise.zoom_seed());
                     draft.raw.fill_biomes(|min, _| cached.fill_section(min));
                     draft.raw.set_status(calcite_worldgen::ChunkStatus::Biomes);
@@ -191,10 +194,11 @@ impl Level {
             }
             ChunkStatus::Terrain => {
                 let blender = self.blender(pos);
-                let mut draft = self.take_draft(pos)?;
+                let source = self.take_source(pos)?;
                 let starts = self.structures.referenced(pos);
                 let references = self.structures.references(pos).cloned().unwrap_or_default();
                 Some(Box::new(move || {
+                    let mut draft = source.into_draft();
                     let beardifier = starts.beardifier(pos, &references);
                     noise.build_terrain(level, (&beardifier, blender.as_deref()), &mut draft.raw);
                     Generated { level, step, output: Output::Chunks(vec![(pos, Returned::Draft(Box::new(draft)))]) }
@@ -216,7 +220,6 @@ impl Level {
                         match (source, kept) {
                             (_, false) => {}
                             (Source::Proto(proto), true) => {
-                                self.unlend_light(other);
                                 self.protos.insert(other, *proto);
                             }
                             (Source::Draft(draft), true) => {
@@ -262,7 +265,12 @@ impl Level {
             }
             ChunkStatus::InitializeLight => {
                 let draft = self.drafts.remove(&pos)?;
-                Some(Box::new(move || Generated { level, step, output: Output::Proto(Box::new(draft.into_proto())) }))
+                Some(Box::new(move || {
+                    let proto = draft.into_proto();
+                    let sources = sky_light_sources(&proto.chunk);
+                    let blocks = LightBlocks::from_chunk(&proto.chunk);
+                    Generated { level, step, output: Output::Proto(Box::new(proto), Box::new(sources), blocks) }
+                }))
             }
             _ => None,
         }
@@ -311,13 +319,14 @@ impl Level {
         self.drafts.get(&pos).map(|draft| draft.proto.status).or_else(|| self.protos.get(&pos).map(|proto| proto.status))
     }
 
-    fn take_draft(&mut self, pos: ChunkPos) -> Option<Draft> {
-        let draft = match self.drafts.remove(&pos) {
-            Some(draft) => draft,
-            None => Draft::new(self.protos.remove(&pos)?),
-        };
-        self.lent_noise.lend_draft(pos, &draft, self.min_y(), self.dimension_type.section_count());
-        Some(draft)
+    fn take_source(&mut self, pos: ChunkPos) -> Option<Source> {
+        if let Some(draft) = self.drafts.remove(&pos) {
+            self.lent_noise.lend_draft(pos, &draft, self.min_y(), self.dimension_type.section_count());
+            return Some(Source::Draft(Box::new(draft)));
+        }
+        let proto = self.protos.remove(&pos)?;
+        self.lent_noise.lend_proto(pos, &proto, self.min_y(), self.dimension_type.section_count());
+        Some(Source::Proto(Box::new(proto)))
     }
 
     fn region_source(&mut self, pos: ChunkPos) -> Option<(Source, bool)> {
@@ -327,7 +336,6 @@ impl Level {
         }
         if let Some(proto) = self.protos.remove(&pos) {
             self.lent_noise.lend_proto(pos, &proto, self.min_y(), self.dimension_type.section_count());
-            self.lend_light(pos, &proto.chunk);
             return Some((Source::Proto(Box::new(proto)), true));
         }
         let Some(Slot::Loaded { chunk, .. }) = self.chunks.get(&pos) else {
@@ -381,7 +389,9 @@ fn returned(draft: Draft) -> Returned {
         .collect();
     let proto = draft.into_proto();
     let edits = light_edits(&before, &proto.chunk);
-    Returned::Settled(Box::new(proto), edits)
+    let sources = sky_light_sources(&proto.chunk);
+    let blocks = LightBlocks::from_chunk(&proto.chunk);
+    Returned::Settled(Box::new(proto), edits, Box::new(sources), blocks)
 }
 
 fn kept_chunks(meta: Vec<(ChunkPos, Proto, bool)>, raws: Vec<ProtoChunk>) -> Vec<(ChunkPos, Returned)> {

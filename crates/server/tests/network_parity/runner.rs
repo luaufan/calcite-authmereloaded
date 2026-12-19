@@ -30,6 +30,7 @@ const GROUPS_PER_CORE: usize = 2;
 const HEAVY_LOAD: usize = 3;
 const ADMISSION_RETRY: Duration = Duration::from_millis(100);
 const WATCH_INTERVAL: Duration = Duration::from_millis(250);
+const SOLO: &str = include_str!("solo.txt");
 
 struct Permits {
     free: Mutex<usize>,
@@ -94,6 +95,13 @@ pub fn group_world(group: &str) -> World {
     } else {
         World::Flat
     }
+}
+
+fn solo_groups(known: &[&str]) -> Vec<&'static str> {
+    SOLO.lines()
+        .filter(|line| !line.is_empty())
+        .inspect(|name| assert!(known.contains(name), "solo.txt names unknown group {name:?}"))
+        .collect()
 }
 
 fn load(group: &str) -> usize {
@@ -334,8 +342,10 @@ pub fn run_all(groups: &[&Group], known: &[&str], saved_players: &[returning::Sa
     let most = if headroom.is_some() { MOST_LOAD } else { count(JOBS_VARIABLE, fixed) };
     let jobs = most.min(groups.len()).max(1);
     let kinds: Vec<(&str, Kind)> = groups.iter().map(|group| (group.name, Kind::of(Tape::ready(group.name)))).collect();
+    let solo = solo_groups(known);
+    let alone: Vec<usize> = (0..groups.len()).filter(|&index| solo.contains(&groups[index].name)).collect();
     let (taped, live): (VecDeque<usize>, VecDeque<usize>) =
-        remembered.longest_first(&kinds).into_iter().partition(|&index| kinds[index].1 == Kind::Replayed);
+        remembered.longest_first(&kinds).into_iter().filter(|index| !alone.contains(index)).partition(|&index| kinds[index].1 == Kind::Replayed);
     let floor = Floor { groups, queues: Mutex::new(Queues { taped, live }), headroom };
     let results: Mutex<Vec<Option<Vec<String>>>> = Mutex::new(vec![None; groups.len()]);
     let finished = AtomicBool::new(false);
@@ -355,6 +365,11 @@ pub fn run_all(groups: &[&Group], known: &[&str], saved_players: &[returning::Sa
                 workers.spawn(|| floor.work(&inputs, &results));
             }
         });
+        for &index in &alone {
+            eprintln!("{} runs alone, because it fails under load", groups[index].name);
+            let failures = run_group(groups[index], &inputs);
+            results.lock().expect("no group panicked while reporting")[index] = Some(failures);
+        }
     });
     let timed = timed.into_inner().expect("no group panicked while timing");
     schedule::remember(&timed, known);

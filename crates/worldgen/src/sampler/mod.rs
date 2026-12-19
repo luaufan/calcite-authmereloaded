@@ -1,6 +1,7 @@
 mod combine;
 mod corners;
 mod islands;
+mod nonpositive;
 mod ops;
 mod point;
 mod slice;
@@ -174,7 +175,7 @@ pub struct SplineProgram {
 #[derive(Debug, Default)]
 pub struct Program {
     pub(crate) nodes: Vec<Node>,
-    pure: Vec<bool>,
+    has_cache: Vec<bool>,
     maskable: Vec<bool>,
     context: Vec<u8>,
     pub(crate) noises: Vec<NoiseStack>,
@@ -185,11 +186,11 @@ pub struct Program {
 impl Program {
     pub(crate) fn push(&mut self, node: Node) -> NodeId {
         let id = NodeId::try_from(self.nodes.len()).expect("fewer than 2^32 samplers");
-        let pure = self.is_pure(&node);
+        let has_cache = self.node_has_cache(&node);
         let maskable = self.is_maskable(&node);
         let context = self.context_of(&node);
         self.nodes.push(node);
-        self.pure.push(pure);
+        self.has_cache.push(has_cache);
         self.maskable.push(maskable);
         self.context.push(context);
         id
@@ -242,65 +243,14 @@ impl Program {
         self.maskable[id as usize]
     }
 
-    fn is_pure(&self, node: &Node) -> bool {
-        let pure = |id: &NodeId| self.pure[*id as usize];
-        match node {
-            Node::Constant(_)
-            | Node::Noise { .. }
-            | Node::ShiftB(_)
-            | Node::EndIslands
-            | Node::Distance(..)
-            | Node::Gradient(_) => true,
-            Node::ShiftedXz { shift_x, shift_z, .. } => pure(shift_x) && pure(shift_z),
-            Node::ShiftedXyz { shift, .. } => shift.iter().all(pure),
-            Node::Abs(input)
-            | Node::Square(input)
-            | Node::Cube(input)
-            | Node::LeakyRelu(input, _)
-            | Node::Negate(input)
-            | Node::Squeeze(input)
-            | Node::Map(input, _)
-            | Node::ConstAdd(input, _)
-            | Node::ConstSub(_, input)
-            | Node::ConstMul(input, _)
-            | Node::ConstDiv(_, input)
-            | Node::ConstMin(input, _)
-            | Node::ConstMax(input, _)
-            | Node::Clamp(input, _, _)
-            | Node::RangeChoiceConst { input, .. } => pure(input),
-            Node::Add(left, right)
-            | Node::Zip(left, right, _)
-            | Node::Sub(left, right)
-            | Node::Mul(left, right)
-            | Node::Div(left, right)
-            | Node::Min(left, right, _)
-            | Node::Max(left, right, _)
-            | Node::LerpConstFirst(left, _, right)
-            | Node::LerpConstSecond(left, right, _) => pure(left) && pure(right),
-            Node::Lerp(alpha, first, second) => pure(alpha) && pure(first) && pure(second),
-            Node::RangeChoice {
-                input,
-                in_range,
-                out_of_range,
-                ..
-            } => pure(input) && pure(in_range) && pure(out_of_range),
-            Node::IntervalSelect { input, functions, .. } => pure(input) && functions.iter().all(pure),
-            Node::IntervalSelectSingle { input, below, above, .. } => pure(input) && pure(below) && pure(above),
-            Node::External(..)
-            | Node::Cache { .. }
-            | Node::BlendDensity(_)
-            | Node::Upscale { .. }
-            | Node::UpscaleNearest { .. }
-            | Node::WarpConst { .. }
-            | Node::WarpXz { .. }
-            | Node::Warp { .. }
-            | Node::SliceX(..)
-            | Node::SliceY(..)
-            | Node::SliceZ(..)
-            | Node::SliceXz(..)
-            | Node::FindTopSurface { .. }
-            | Node::Spline(_) => false,
-        }
+    #[inline(always)]
+    pub(crate) fn skippable(&self, ctx: &SamplerContext, id: NodeId) -> bool {
+        ctx.may_skip_cache() || !self.has_cache[id as usize]
+    }
+
+    fn node_has_cache(&self, node: &Node) -> bool {
+        matches!(node, Node::Cache { .. })
+            || self.inputs(node).into_iter().any(|input| self.has_cache[input as usize])
     }
 
     pub(crate) fn reads_context(&self, ctx: &SamplerContext, id: NodeId, volume: &Volume) -> bool {
@@ -390,10 +340,6 @@ impl Program {
         let first = (low..=high).find(inside);
         let last = (low..=high).rev().find(inside);
         Some(YGate { inside: first.zip(last).map(|(first, last)| [first, last]), outside })
-    }
-
-    pub(crate) fn pure(&self, id: NodeId) -> bool {
-        self.pure[id as usize]
     }
 
     pub(crate) fn push_noise(&mut self, noise: NoiseStack) -> u32 {

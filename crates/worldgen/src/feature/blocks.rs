@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::sync::{LazyLock, Mutex, OnceLock};
 
 use calcite_data::{Block, BlockState, Direction, NameMap};
@@ -9,17 +9,32 @@ pub use calcite_random::shuffle;
 
 pub const HORIZONTAL: [Direction; 4] = [Direction::North, Direction::East, Direction::South, Direction::West];
 
+#[inline]
 pub fn tag(name: &'static str) -> &'static BlockTag {
     static TAGS: LazyLock<Mutex<NameMap<&'static BlockTag>>> = LazyLock::new(Default::default);
     thread_local! {
+        static LAST: Cell<(*const u8, usize, Option<&'static BlockTag>)> = const { Cell::new((std::ptr::null(), 0, None)) };
         static LOCAL: RefCell<NameMap<&'static BlockTag>> = RefCell::default();
     }
-    LOCAL.with_borrow_mut(|local| {
-        *local.entry(name).or_insert_with(|| {
-            let mut tags = TAGS.lock().expect("the tag cache is never poisoned");
-            tags.entry(name).or_insert_with(|| Box::leak(Box::new(BlockTag::load(name))))
-        })
-    })
+    let (ptr, len, cached) = LAST.get();
+    if let Some(tag) = cached
+        && ptr == name.as_ptr()
+        && len == name.len()
+    {
+        return tag;
+    }
+    let found = LOCAL.with_borrow(|local| local.get(name).copied());
+    let resolved = match found {
+        Some(tag) => tag,
+        None => LOCAL.with_borrow_mut(|local| {
+            *local.entry(name).or_insert_with(|| {
+                let mut tags = TAGS.lock().expect("the tag cache is never poisoned");
+                tags.entry(name).or_insert_with(|| Box::leak(Box::new(BlockTag::load(name))))
+            })
+        }),
+    };
+    LAST.set((name.as_ptr(), name.len(), Some(resolved)));
+    resolved
 }
 
 pub fn block(name: &str) -> Block {

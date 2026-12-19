@@ -11,6 +11,7 @@ use crate::game::entities::{Behavior, create_entity, mob};
 use crate::game::play::EffectInstance;
 use crate::messages::ConnectionId;
 use crate::world::block_entities::TrialSpawnerConfig;
+use crate::world::explorer_maps::Exploring;
 use crate::world::interaction::block_center;
 use crate::world::blocks::sound_event;
 use crate::world::spawner::weighted_pick;
@@ -143,7 +144,8 @@ impl Game {
         let Some(table) = loot_table(config.ominous_drops()) else {
             return Vec::new();
         };
-        let world = &self.shared.world;
+        let seed = self.shared.world.seed;
+        let exploring = Exploring::new(&mut self.shared.world.levels[level]);
         let params = LootParams {
             state: None,
             origin: block_center(pos),
@@ -152,14 +154,15 @@ impl Game {
             block_entity: None,
             explosion_radius: None,
             entity: None,
-            level: &world.levels[level],
+            level: &exploring,
             dynamic: &[],
             container: None,
             additional_cost: false,
             enchantment: None,
         };
-        let mut random = LegacyRandom::new(low_resolution_seed(world.seed, pos));
+        let mut random = LegacyRandom::new(low_resolution_seed(seed, pos));
         let drops = crate::uncaught::uncaught(roll(&table, &params, &mut random));
+        drop(exploring);
         if drops.is_empty() {
             return Vec::new();
         }

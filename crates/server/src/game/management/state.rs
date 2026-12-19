@@ -66,7 +66,7 @@ impl Game {
     fn rpc_save(&mut self, call: &Call) -> Answer {
         let flush = call.param(calcite_codec::json::boolean)?;
         call.log(&format!("Save everything. SuppressLogs: true, flush: {flush}, force: true"));
-        self.save_everything(if flush { ChunkSave::Flush } else { ChunkSave::Autosave }, true);
+        self.save_everything(if flush { ChunkSave::Flush } else { ChunkSave::Autosave }, true, true);
         boolean(true)
     }
 

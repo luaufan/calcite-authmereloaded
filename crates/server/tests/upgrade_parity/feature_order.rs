@@ -12,6 +12,7 @@ pub fn mask(dir: &Path) {
     rewrite(dir, |chunk| {
         mask_sections(chunk);
         mask_post_processing(chunk);
+        sort_post_processing(chunk);
         mask_ticks(chunk);
     });
 }
@@ -25,17 +26,20 @@ pub fn mask_light_races(dir: &Path) {
                 }
             }
         }
-        if let Some(Tag::List(lists)) = chunk.get_mut("PostProcessing") {
-            for list in lists.iter_mut() {
-                if let Tag::List(marks) = list {
-                    marks.sort_by_key(|mark| match mark {
-                        Tag::Short(packed) => *packed,
-                        _ => 0,
-                    });
-                }
-            }
-        }
+        sort_post_processing(chunk);
     });
+}
+
+fn sort_post_processing(chunk: &mut Compound) {
+    let Some(Tag::List(lists)) = chunk.get_mut("PostProcessing") else { return };
+    for list in lists.iter_mut() {
+        if let Tag::List(marks) = list {
+            marks.sort_by_key(|mark| match mark {
+                Tag::Short(packed) => *packed,
+                _ => 0,
+            });
+        }
+    }
 }
 
 fn rewrite(dir: &Path, mask: impl Fn(&mut Compound)) {

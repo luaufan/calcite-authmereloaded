@@ -58,8 +58,10 @@ const RECORDS: &[&str] = &[
 const LOOT: &[&str] = &["loot give @s kill @e[tag=plain,limit=1]", "clear @s"];
 const SLAIN: &[&str] = &[
     "gamerule mob_drops true",
+    "tick freeze",
     "damage @e[tag=plain,limit=1] 100 minecraft:generic",
     "damage @e[tag=baby,limit=1] 100 minecraft:player_attack by @s",
+    "tick unfreeze",
 ];
 const CLEAR: &[&str] = &["gamerule mob_drops false", "kill @e[type=piglin]", "kill @e[type=item]", "kill @e[type=experience_orb]"];
 

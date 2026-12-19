@@ -1,3 +1,4 @@
+use calcite_data::game_rules;
 use calcite_data::packets::play::clientbound;
 use calcite_nbt::Tag;
 
@@ -11,6 +12,8 @@ const RECIPE_BOOK_TYPES: i32 = 4;
 const OPENED_TAB: i32 = 0;
 const CLOSED_SCREEN: i32 = 1;
 const NO_TAG: u8 = 0;
+const GAME_RULE_ENTRIES: usize = 256;
+const GAME_RULE_VALUE_CHARS: usize = 64;
 
 pub(super) fn read_change_difficulty(reader: &mut Reader) -> Result<Serverbound, DecodeError> {
     Ok(Serverbound::ChangeDifficulty(reader.varint()?.rem_euclid(DIFFICULTIES) as u8))
@@ -42,10 +45,14 @@ pub(super) fn read_entity_tag_query(reader: &mut Reader) -> Result<Serverbound, 
 }
 
 pub(super) fn read_set_game_rule(reader: &mut Reader) -> Result<Serverbound, DecodeError> {
-    let count = reader.length(i32::MAX as usize)?;
-    let mut entries = Vec::new();
+    let count = reader.length(GAME_RULE_ENTRIES)?;
+    let mut entries = Vec::with_capacity(count);
     for _ in 0..count {
-        entries.push((reader.identifier()?, reader.utf(MAX_STRING)?));
+        let rule = usize::try_from(reader.varint()?)
+            .ok()
+            .filter(|&rule| rule < game_rules().len())
+            .ok_or(DecodeError::BadEnum)?;
+        entries.push((rule, reader.utf(GAME_RULE_VALUE_CHARS)?));
     }
     Ok(Serverbound::SetGameRule(entries))
 }

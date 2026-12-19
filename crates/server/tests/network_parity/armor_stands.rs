@@ -159,6 +159,10 @@ fn variants(session: &mut Session) {
     run(session, r#"summon minecraft:armor_stand 3.5 -60 6.5 {Small:1b,NoBasePlate:1b,Invisible:1b,Pose:{Head:[10f,370f,-20f],LeftArm:[-10f,0f,-10f]}}"#);
     show_saved(session, NEAREST);
     let small = last_stand(session);
+    run(session, "effect give @e[type=armor_stand] glowing infinite 0 true");
+    step_ticks_at_once(session, 2);
+    run(session, "effect clear @e[type=armor_stand] glowing");
+    step_ticks_at_once(session, 2);
     session.step("can't break an invisible stand", &[play::attack(small), punch()], SETTLE);
     run(session, "kill @e[type=armor_stand]");
     run(session, r#"summon minecraft:armor_stand 3.5 -60 6.5 {Marker:1b,NoGravity:1b}"#);

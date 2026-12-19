@@ -1,4 +1,4 @@
-use calcite_java::uuid::uuid_from_string;
+use calcite_java::uuid::{uuid_from_string, uuid_to_string};
 use calcite_nbt::{Compound, Tag};
 
 use super::create_entity;
@@ -6,6 +6,7 @@ use super::entity::Entity;
 use super::load_codecs::entity_kind;
 use super::riding::mount;
 use super::untouched::Untouched;
+use crate::game::scoreboard::{Packets, Scoreboard};
 use crate::game::value_input::Input;
 use crate::game::Problems;
 use crate::log;
@@ -13,6 +14,18 @@ use crate::log;
 pub const ENTITY_TYPE_LOGGER: &str = "net.minecraft.world.entity.EntityType";
 const OWNER: &str = "Owner";
 const MAX_OLD_OWNER_NAME: usize = 16;
+
+pub fn join_loaded_team(scoreboard: &mut Scoreboard, uuid: u128, team: &str) -> Packets {
+    let mut packets = Vec::new();
+    let added = scoreboard.team(team).is_some()
+        && scoreboard.add_to_team(&uuid_to_string(uuid), team, &mut packets);
+    if !added {
+        log::warn(&format!(
+            "Unable to add entity to team \"{team}\" (that team probably doesn't exist)"
+        ));
+    }
+    packets
+}
 
 pub trait LoadHost {
     fn next_id(&mut self) -> i32;
@@ -77,9 +90,9 @@ pub fn ids_taken(tag: &Compound) -> usize {
     1 + tag.string("id").and_then(calcite_data::entity_type_id).map_or(0, super::mob::dragon::part_count)
 }
 
-pub fn load_tree(kind: usize, tag: &Compound, at: Option<[f64; 3]>, host: &mut dyn LoadHost) -> Option<Vec<Entity>> {
+pub fn load_tree(kind: usize, tag: &Compound, at: Option<[f64; 3]>, host: &mut dyn LoadHost, difficulty: u8) -> Option<Vec<Entity>> {
     let mut problems = Problems::new("");
-    let tree = load_tree_reporting(kind, tag, (at, host), &mut problems);
+    let tree = load_tree_reporting(kind, tag, (at, host), &mut problems, Some(difficulty));
     report_problems(ENTITY_TYPE_LOGGER, &problems);
     tree
 }
@@ -89,7 +102,12 @@ pub fn load_tree_reporting(
     tag: &Compound,
     (at, host): (Option<[f64; 3]>, &mut dyn LoadHost),
     problems: &mut Problems,
+    difficulty: Option<u8>,
 ) -> Option<Vec<Entity>> {
+    if difficulty.is_some_and(|difficulty| !crate::game::spawn_eggs::can_spawn(kind, difficulty)) {
+        log::warn(&format!("Skipping Entity with id {}", tag.string("id").unwrap_or("[invalid]")));
+        return None;
+    }
     let mut root = create_entity(kind, host.next_id())?;
     for _ in 0..super::mob::dragon::part_count(kind) {
         host.next_id();
@@ -107,7 +125,7 @@ pub fn load_tree_reporting(
         let Some(kind) = read_kind(input) else {
             return;
         };
-        if let Some(mut riders) = load_tree_reporting(kind, input.tag, (at, &mut *host), input.problems) {
+        if let Some(mut riders) = load_tree_reporting(kind, input.tag, (at, &mut *host), input.problems, difficulty) {
             mount(&mut riders[0], &mut root);
             tree.append(&mut riders);
         }

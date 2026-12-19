@@ -19,7 +19,14 @@ const PEACEFUL: u8 = 0;
 const GENERIC_SWIM: &str = "minecraft:entity.generic.swim";
 const SWIM_PITCH_SPREAD: f32 = 0.4;
 
-type Sighting = Option<(Onlookers, u32)>;
+#[derive(Default)]
+struct Sighting {
+    onlookers: Onlookers,
+    pulse: u64,
+    joined_len: usize,
+    valid: bool,
+    dirty_players: Vec<crate::messages::ConnectionId>,
+}
 
 struct Ticked {
     discarded: Vec<i32>,
@@ -38,13 +45,22 @@ impl Game {
         self.entities[level].prune_departed();
         self.refresh_chest_vehicles(level);
         let order = self.entities[level].tick_order();
-        let mut sighted: Sighting = None;
+        let mut sighted = Sighting::default();
         for id in order {
             if let Some(connection) = self.entities[level].player_connection(id) {
                 self.profiler.push("checkDespawn");
                 self.profiler.pop();
+                let pulse_before = crate::game::play::player_pulse();
+                let joined_before = self.joined.len();
                 self.tick_listed_player(level, connection);
-                sighted = None;
+                if sighted.valid {
+                    let stirred = crate::game::play::player_pulse() != pulse_before || self.joined.len() != joined_before;
+                    if stirred || !self.player(connection).is_some_and(|player| player.level_index() == level) {
+                        sighted.valid = false;
+                    } else if !sighted.dirty_players.contains(&connection) {
+                        sighted.dirty_players.push(connection);
+                    }
+                }
                 continue;
             }
             if !runs && self.entities[level].player_passengers(id) == 0 {
@@ -118,14 +134,102 @@ impl Game {
     }
 
     fn sight<'s>(&mut self, level: usize, sighting: &'s mut Sighting) -> &'s Onlookers {
-        if sighting.as_ref().is_some_and(|(_, pulse)| *pulse != self.players_pulse()) {
-            *sighting = None;
-        }
-        if sighting.is_none() {
+        let pulse = crate::game::play::player_pulse();
+        if !sighting.valid || sighting.pulse != pulse || sighting.joined_len != self.joined.len() {
             self.place_players();
+            self.fill_onlookers(level, &mut sighting.onlookers);
+            sighting.pulse = crate::game::play::player_pulse();
+            sighting.joined_len = self.joined.len();
+            sighting.dirty_players.clear();
+            sighting.valid = true;
+        } else if !sighting.dirty_players.is_empty() {
+            let dirty = std::mem::take(&mut sighting.dirty_players);
+            for connection in dirty {
+                self.place_player(connection);
+                if !self.refresh_onlooker(level, connection, &mut sighting.onlookers) {
+                    self.place_players();
+                    self.fill_onlookers(level, &mut sighting.onlookers);
+                    break;
+                }
+            }
+            sighting.pulse = crate::game::play::player_pulse();
+            sighting.joined_len = self.joined.len();
         }
-        let pulse = self.players_pulse();
-        &sighting.get_or_insert_with(|| (Onlookers { presences: self.presences(), glimpses: self.player_glimpses(level), pushees: self.player_pushees(level), keepers: self.player_keepers(level), strays: self.player_strays(level), veils: self.player_veils(level) }, pulse)).0
+        &sighting.onlookers
+    }
+
+    fn fill_onlookers(&self, level: usize, onlookers: &mut Onlookers) {
+        onlookers.presences.clear();
+        onlookers.glimpses.clear();
+        onlookers.pushees.clear();
+        onlookers.keepers.clear();
+        onlookers.strays.clear();
+        onlookers.veils.clear();
+        let store = &self.entities[level];
+        self.shared.world.levels[level].chunk_reads.muted(|| {
+            for (id, player) in self.in_game() {
+                let player_level = player.level_index();
+                onlookers.presences.push(Presence {
+                    id,
+                    life: player.life(),
+                    level: player_level,
+                    position: player.position(),
+                    eye_height: player.eye_height(&self.shared) as f32,
+                    spectator: player.is_spectator(),
+                    alive: player.is_alive(),
+                });
+                if player_level == level {
+                    onlookers.glimpses.push(self.player_glimpse(player));
+                    onlookers.pushees.push(player.pushee(&self.shared, &self.scoreboard, store));
+                    onlookers.keepers.push(player.keeper());
+                    if let Some(veil) = player.veil() {
+                        onlookers.veils.push(veil);
+                    }
+                } else {
+                    onlookers.strays.push(self.player_glimpse(player));
+                }
+            }
+        });
+    }
+
+    fn refresh_onlooker(&self, level: usize, connection: crate::messages::ConnectionId, onlookers: &mut Onlookers) -> bool {
+        let Some(player) = self.player(connection) else {
+            return false;
+        };
+        if player.level_index() != level {
+            return false;
+        }
+        let Some(presence) = onlookers.presences.iter_mut().find(|presence| presence.id == connection) else {
+            return false;
+        };
+        *presence = Presence {
+            id: connection,
+            life: player.life(),
+            level,
+            position: player.position(),
+            eye_height: player.eye_height(&self.shared) as f32,
+            spectator: player.is_spectator(),
+            alive: player.is_alive(),
+        };
+        let entity_id = player.entity_id();
+        let Some(index) = onlookers.glimpses.iter().position(|glimpse| glimpse.glimpse.id == entity_id) else {
+            return false;
+        };
+        onlookers.glimpses[index] = self.player_glimpse(player);
+        let store = &self.entities[level];
+        onlookers.pushees[index] = self.shared.world.levels[level].chunk_reads.muted(|| player.pushee(&self.shared, &self.scoreboard, store));
+        onlookers.keepers[index] = player.keeper();
+        if !onlookers.veils.is_empty() || player.veil().is_some() {
+            onlookers.veils.clear();
+            for (_, other) in self.in_game() {
+                if other.level_index() == level
+                    && let Some(veil) = other.veil()
+                {
+                    onlookers.veils.push(veil);
+                }
+            }
+        }
+        true
     }
 
     fn tick_passengers(&mut self, level: usize, vehicle: i32, sighting: &mut Sighting) {
@@ -133,6 +237,7 @@ impl Game {
         for id in passengers {
             if let Some(connection) = self.entities[level].player_connection(id) {
                 self.tick_riding_player(level, vehicle, connection);
+                sighting.valid = false;
                 continue;
             }
             let rides = self.entities[level]
@@ -151,7 +256,7 @@ impl Game {
             let game_time = self.shared.world.levels[level].game_time();
             let seat = self.entities[level].get(id).map(|entity| entity.body.position);
             self.entities[level].position_rider(vehicle, id, game_time);
-            if let Some(rider) = self.entities[level].get_mut(id)
+            if let Some(rider) = self.entities[level].unmoved_mut(id)
                 && matches!(rider.behavior, Behavior::Mob(_))
             {
                 rider.body.reset_fall();
@@ -242,7 +347,7 @@ impl Game {
             };
             (discarded, removed, paused) = finished;
         }
-        if let Some(villager) = self.entities[level].get_mut(id).and_then(mob::villager_of_mut) {
+        if let Some(villager) = self.entities[level].unmoved_mut(id).and_then(mob::villager_of_mut) {
             villager.trade_facts = None;
         }
         if removed && !discarded {
@@ -293,16 +398,8 @@ impl Game {
         self.in_game().filter(|(_, player)| player.level_index() == level).map(|(_, player)| player.keeper()).collect()
     }
 
-    fn players_pulse(&self) -> u32 {
-        self.in_game().fold(0, |pulse, (_, player)| pulse.wrapping_add(player.pulse()))
-    }
-
     pub(in crate::game) fn player_glimpses(&self, level: usize) -> Vec<PlayerGlimpse> {
         self.in_game().filter(|(_, player)| player.level_index() == level).map(|(_, player)| self.player_glimpse(player)).collect()
-    }
-
-    fn player_veils(&self, level: usize) -> Vec<mob::Veil> {
-        self.in_game().filter(|(_, player)| player.level_index() == level).filter_map(|(_, player)| player.veil()).collect()
     }
 
     pub(super) fn player_strays(&self, level: usize) -> Vec<PlayerGlimpse> {
@@ -383,20 +480,6 @@ impl Game {
         };
         let player = self.player_by_uuid(owner).and_then(|connection| self.player(connection))?;
         Some(super::shooting::Shooter { team: self.mark_team(player) })
-    }
-
-    fn presences(&self) -> Vec<Presence> {
-        self.in_game()
-            .map(|(id, player)| Presence {
-                id,
-                life: player.life(),
-                level: player.level_index(),
-                position: player.position(),
-                eye_height: player.eye_height(&self.shared) as f32,
-                spectator: player.is_spectator(),
-                alive: player.is_alive(),
-            })
-            .collect()
     }
 }
 
@@ -577,7 +660,10 @@ pub fn motion_effects(entity: &mut Entity) -> Vec<Effect> {
     }
     let muffled = matches!(entity.behavior, Behavior::Item(_) | Behavior::Tnt(_));
     let silent = entity.silent();
-    let motions: Vec<Motion> = entity.body.take_motions().collect();
+    let motions = entity.body.take_motions_vec();
+    if motions.is_empty() {
+        return Vec::new();
+    }
     let mut effects = Vec::new();
     for motion in motions {
         match motion {

@@ -90,6 +90,10 @@ impl ZipArchive {
         Ok(ZipArchive { bytes, entries })
     }
 
+    pub fn into_bytes(self) -> Vec<u8> {
+        self.bytes
+    }
+
     pub fn entries(&self) -> &[ZipEntry] {
         &self.entries
     }

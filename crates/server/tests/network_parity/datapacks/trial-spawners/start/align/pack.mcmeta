@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "Freezes the game on a game time divisible by 20",
+    "min_format": 121,
+    "max_format": 121
+  }
+}

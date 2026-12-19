@@ -32,10 +32,44 @@ struct Node {
     kind: Kind,
 }
 
+const COMPACT_BOUND: i64 = 100_000;
+const LEAF_FLAG: u32 = 1 << 31;
+
+#[derive(Clone, Copy)]
+struct CompactSpace {
+    lo: [i32; 6],
+    hi_m1: [i32; 6],
+    offset_sq: i64,
+    child_meta: u32,
+}
+
+impl CompactSpace {
+    fn try_from(space: &Space, child: u32, is_leaf: bool) -> Option<CompactSpace> {
+        if child >= LEAF_FLAG {
+            return None;
+        }
+        let mut lo = [0i32; 6];
+        let mut hi_m1 = [0i32; 6];
+        for i in 0..6 {
+            let a = space[i][0];
+            let b = space[i][1];
+            if a > b || a.unsigned_abs() > COMPACT_BOUND as u64 || b.unsigned_abs() > COMPACT_BOUND as u64 {
+                return None;
+            }
+            lo[i] = a as i32;
+            hi_m1[i] = (b - 1) as i32;
+        }
+        let d6 = parameter_distance(&space[6], 0);
+        let child_meta = if is_leaf { child | LEAF_FLAG } else { child };
+        Some(CompactSpace { lo, hi_m1, offset_sq: d6.wrapping_mul(d6), child_meta })
+    }
+}
+
 pub struct ParameterList {
     nodes: Vec<Node>,
     children: Vec<u32>,
     child_spaces: Vec<Space>,
+    compact_spaces: Option<Vec<CompactSpace>>,
     root: u32,
     possible: Vec<Biome>,
 }
@@ -55,6 +89,7 @@ impl ParameterList {
             nodes: Vec::new(),
             children: Vec::new(),
             child_spaces: Vec::new(),
+            compact_spaces: None,
             root: 0,
             possible: Vec::new(),
         };
@@ -68,6 +103,12 @@ impl ParameterList {
         list.nodes.shrink_to_fit();
         list.children.shrink_to_fit();
         list.child_spaces.shrink_to_fit();
+        list.compact_spaces = list
+            .child_spaces
+            .iter()
+            .zip(&list.children)
+            .map(|(space, &child)| CompactSpace::try_from(space, child, matches!(list.nodes[child as usize].kind, Kind::Leaf(_))))
+            .collect();
         list
     }
 
@@ -76,9 +117,43 @@ impl ParameterList {
     }
 
     pub fn find(&self, target: &Target, last: &mut LastResult) -> Biome {
-        let leaf = self
-            .search(self.root, target, last.0)
-            .expect("the search tree always has a closest leaf");
+        let use_compact = self.compact_spaces.is_some()
+            && target[6] == 0
+            && target[0..6].iter().all(|&t| t.unsigned_abs() <= COMPACT_BOUND as u64);
+        let min_possible = if use_compact {
+            distance(self.space(self.root), target)
+        } else {
+            0
+        };
+        let (candidate, min_distance) = match last.0 {
+            Some(leaf) => {
+                let d = distance(self.space(leaf), target);
+                if d <= min_possible {
+                    return match self.nodes[leaf as usize].kind {
+                        Kind::Leaf(biome) => biome,
+                        Kind::SubTree { .. } => unreachable!("searches end on leaves"),
+                    };
+                }
+                (Some(leaf), d)
+            }
+            None => (None, i64::MAX),
+        };
+        let (leaf, _) = if let Some(compact) = &self.compact_spaces
+            && use_compact
+        {
+            let target6 = [
+                target[0] as i32,
+                target[1] as i32,
+                target[2] as i32,
+                target[3] as i32,
+                target[4] as i32,
+                target[5] as i32,
+            ];
+            self.search_compact(self.root, target6, compact, candidate, min_distance, min_possible)
+        } else {
+            self.search(self.root, target, candidate, min_distance)
+        };
+        let leaf = leaf.expect("the search tree always has a closest leaf");
         last.0 = Some(leaf);
         match self.nodes[leaf as usize].kind {
             Kind::Leaf(biome) => biome,
@@ -158,34 +233,86 @@ impl ParameterList {
         bounds
     }
 
-    fn search(&self, node: u32, target: &Target, candidate: Option<u32>) -> Option<u32> {
+    fn search(&self, node: u32, target: &Target, mut closest: Option<u32>, mut min_distance: i64) -> (Option<u32>, i64) {
         let Kind::SubTree { start, len } = self.nodes[node as usize].kind else {
-            return Some(node);
+            return (Some(node), distance(self.space(node), target));
         };
-        let mut min_distance = candidate.map_or(i64::MAX, |leaf| distance(self.space(leaf), target));
-        let mut closest = candidate;
         let range = start as usize..(start + len) as usize;
-        let mut distances = [0i64; CHILDREN_PER_NODE];
-        for (child_distance, space) in distances.iter_mut().zip(&self.child_spaces[range.clone()]) {
-            *child_distance = distance(space, target);
-        }
-        for (&child, &child_distance) in self.children[range].iter().zip(&distances) {
-            if min_distance > child_distance {
-                let leaf = self
-                    .search(child, target, closest)
-                    .expect("a subtree closer than the best leaf has a leaf");
-                let leaf_distance = if leaf == child {
-                    child_distance
-                } else {
-                    distance(self.space(leaf), target)
-                };
-                if min_distance > leaf_distance {
-                    min_distance = leaf_distance;
-                    closest = Some(leaf);
+        let children = &self.children[range.clone()];
+        let spaces = &self.child_spaces[range];
+        for (&child, space) in children.iter().zip(spaces) {
+            let Some(child_distance) = distance_below(space, target, min_distance) else {
+                continue;
+            };
+            match self.nodes[child as usize].kind {
+                Kind::Leaf(_) => {
+                    min_distance = child_distance;
+                    closest = Some(child);
+                    if min_distance == 0 {
+                        return (closest, 0);
+                    }
+                }
+                Kind::SubTree { .. } => {
+                    let (leaf, leaf_distance) = self.search(child, target, closest, min_distance);
+                    if leaf_distance < min_distance {
+                        min_distance = leaf_distance;
+                        closest = leaf;
+                        if min_distance == 0 {
+                            return (closest, 0);
+                        }
+                    }
                 }
             }
         }
-        closest
+        (closest, min_distance)
+    }
+
+    fn search_compact(
+        &self,
+        node: u32,
+        target: [i32; 6],
+        compact: &[CompactSpace],
+        mut closest: Option<u32>,
+        mut min_distance: i64,
+        min_possible: i64,
+    ) -> (Option<u32>, i64) {
+        let Kind::SubTree { start, len } = self.nodes[node as usize].kind else {
+            let full_target = [
+                i64::from(target[0]),
+                i64::from(target[1]),
+                i64::from(target[2]),
+                i64::from(target[3]),
+                i64::from(target[4]),
+                i64::from(target[5]),
+                0,
+            ];
+            return (Some(node), distance(self.space(node), &full_target));
+        };
+        let spaces = &compact[start as usize..(start + len) as usize];
+        for space in spaces {
+            let Some(child_distance) = distance_below_compact(space, target, min_distance) else {
+                continue;
+            };
+            let meta = space.child_meta;
+            let child = meta & !LEAF_FLAG;
+            if meta & LEAF_FLAG != 0 {
+                min_distance = child_distance;
+                closest = Some(child);
+                if min_distance <= min_possible {
+                    return (closest, min_distance);
+                }
+            } else {
+                let (leaf, leaf_distance) = self.search_compact(child, target, compact, closest, min_distance, min_possible);
+                if leaf_distance < min_distance {
+                    min_distance = leaf_distance;
+                    closest = leaf;
+                    if min_distance <= min_possible {
+                        return (closest, min_distance);
+                    }
+                }
+            }
+        }
+        (closest, min_distance)
     }
 }
 
@@ -231,15 +358,49 @@ fn cost(space: &Space) -> i64 {
     })
 }
 
+#[inline(always)]
 pub(crate) fn parameter_distance(parameter: &[i64; 2], target: i64) -> i64 {
     let above = target.wrapping_sub(parameter[1]).wrapping_add(1);
     let below = parameter[0].wrapping_sub(target);
     if above > 0 { above } else { below.max(0) }
 }
 
+#[inline(always)]
 fn distance(space: &Space, target: &Target) -> i64 {
-    space.iter().zip(target).fold(0i64, |total, (parameter, &value)| {
-        let distance = parameter_distance(parameter, value);
-        total.wrapping_add(distance.wrapping_mul(distance))
-    })
+    let mut total = 0i64;
+    for i in 0..DIMENSIONS {
+        let d = parameter_distance(&space[i], target[i]);
+        total = total.wrapping_add(d.wrapping_mul(d));
+    }
+    total
+}
+
+#[inline(always)]
+fn distance_below(space: &Space, target: &Target, limit: i64) -> Option<i64> {
+    let mut total = 0i64;
+    for i in 0..DIMENSIONS {
+        let d = parameter_distance(&space[i], target[i]);
+        total = total.wrapping_add(d.wrapping_mul(d));
+        if total >= limit {
+            return None;
+        }
+    }
+    Some(total)
+}
+
+#[inline(always)]
+fn distance_below_compact(space: &CompactSpace, target: [i32; 6], limit: i64) -> Option<i64> {
+    let mut d = [0i32; 6];
+    for i in 0..6 {
+        let t = target[i];
+        let above = t - space.hi_m1[i];
+        let below = space.lo[i] - t;
+        d[i] = above.max(below).max(0);
+    }
+    let mut total = space.offset_sq;
+    for i in 0..6 {
+        let v = i64::from(d[i]);
+        total += v * v;
+    }
+    (total < limit).then_some(total)
 }

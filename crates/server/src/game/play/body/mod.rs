@@ -256,8 +256,13 @@ impl Body {
         !self.motions.is_empty()
     }
 
-    pub fn take_motions(&mut self) -> std::vec::Drain<'_, Motion> {
-        self.motions.drain(..)
+    #[inline]
+    pub fn take_motions_vec(&mut self) -> Vec<Motion> {
+        if self.motions.is_empty() {
+            Vec::new()
+        } else {
+            std::mem::take(&mut self.motions)
+        }
     }
 
     pub fn face(&mut self, [y_rot, x_rot]: [f32; 2]) {

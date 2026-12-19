@@ -119,18 +119,22 @@ impl BlockState {
         STATE_TO_BLOCK.len()
     }
 
+    #[inline]
     pub fn from_id(id: u16) -> Option<BlockState> {
         (usize::from(id) < STATE_TO_BLOCK.len()).then_some(BlockState(id))
     }
 
+    #[inline]
     pub fn id(self) -> u16 {
         self.0
     }
 
+    #[inline]
     pub fn block(self) -> Block {
         Block(STATE_TO_BLOCK[usize::from(self.0)])
     }
 
+    #[inline]
     pub fn value(self, property: Property) -> Option<usize> {
         let block = self.block();
         let stride = block.stride(property)?;
@@ -138,6 +142,7 @@ impl BlockState {
         Some(usize::from(offset / stride) % property.values().len())
     }
 
+    #[inline]
     pub fn with(self, property: Property, value: usize) -> Option<BlockState> {
         let current = self.value(property)?;
         if value >= property.values().len() {

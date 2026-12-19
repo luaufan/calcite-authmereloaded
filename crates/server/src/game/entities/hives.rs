@@ -133,8 +133,9 @@ impl Game {
         if !tags().get(ENTITY_TYPES, INHABITORS).is_some_and(|types| types.contains(&(kind as u32))) {
             return None;
         }
+        let difficulty = self.shared.difficulty();
         let shared = &mut self.shared;
-        let mut tree = load_tree(kind, &tag, None, &mut *shared)?;
+        let mut tree = load_tree(kind, &tag, None, &mut *shared, difficulty)?;
         let mut entity = tree.swap_remove(0);
         let leaving = mob::fauna::Leaving { hive: hive.pos, ticks_in_hive: bee.ticks_in_hive, flower: hive.flower, honey_delivered: bee.honey_delivered };
         mob::fauna::leave_hive(&mut entity, &leaving, &mut self.shared.world.levels[level].random);

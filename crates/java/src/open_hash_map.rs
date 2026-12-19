@@ -183,6 +183,14 @@ impl<K: JavaHash, V> OpenHashMap<K, V> {
         self.slots[pos].as_mut().map(|(_, value, _)| value)
     }
 
+    pub fn get_slot<Q: JavaHash + ?Sized>(&self, key: &Q) -> Option<(usize, &V)>
+    where
+        K: Borrow<Q>,
+    {
+        let pos = self.find(key).ok()?;
+        self.slots[pos].as_ref().map(|(_, value, _)| (pos, value))
+    }
+
     pub fn contains_key<Q: JavaHash + ?Sized>(&self, key: &Q) -> bool
     where
         K: Borrow<Q>,

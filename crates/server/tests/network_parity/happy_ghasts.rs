@@ -115,7 +115,7 @@ const DISPENSER: &[&str] = &[
 ];
 const DISPENSED: &[&str] = &["data get entity @e[tag=dispensed,limit=1] equipment", "data get block 9 -60 0 Items"];
 const CURE: &[&str] = &[
-    r#"summon happy_ghast 0.5 -60 -22.5 {NoAI:1b,UUID:[I;7,16,1,7],Tags:["carrier"],Passengers:[{id:"minecraft:zombie_villager",NoAI:1b,Silent:1b,ConversionTime:3,UUID:[I;7,16,4,1],VillagerData:{profession:"minecraft:farmer",level:1,type:"minecraft:plains"}}]}"#,
+    r#"summon happy_ghast 0.5 -60 -22.5 {NoAI:1b,UUID:[I;7,16,1,7],Tags:["carrier"],Passengers:[{id:"minecraft:zombie_villager",NoAI:1b,Silent:1b,ConversionTime:3,UUID:[I;7,16,4,1],VillagerData:{profession:"minecraft:farmer",level:1,type:"minecraft:desert"}}]}"#,
 ];
 const CURED: &[&str] = &[
     "data get entity @e[tag=carrier,limit=1] still_timeout",

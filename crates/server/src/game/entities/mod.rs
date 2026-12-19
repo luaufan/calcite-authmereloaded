@@ -185,7 +185,7 @@ pub use cloud::{owner as cloud_owner, resize as resize_cloud};
 use data::SynchedData;
 pub use item::ItemState;
 pub use knot::{knot_kind, knot_pos, place as place_knot, position as knot_position, push as push_knot, size as knot_size, tied as knot_tied, untied as knot_untied};
-pub use loading::{ENTITY_TYPE_LOGGER, LoadHost, ids_taken, load_merged, load_tree, load_tree_reporting, read_kind, report_problems};
+pub use loading::{ENTITY_TYPE_LOGGER, LoadHost, ids_taken, join_loaded_team, load_merged, load_tree, load_tree_reporting, read_kind, report_problems};
 pub use worldgen::{NO_INHABITED_TIME, create_structure_entity, finalize_placed, finalize_structure_entity, placed_circumstances};
 pub use members::{Member, player_kind};
 pub use dragon_parts::DragonPart;
@@ -609,7 +609,16 @@ impl Game {
         self.confirm_admitted(level, id, name).then_some(id)
     }
 
+    pub(in crate::game) fn apply_loaded_team(&mut self, entity: &mut Entity) {
+        let Some(team) = entity.pending_team.take() else {
+            return;
+        };
+        let packets = join_loaded_team(&mut self.scoreboard, entity.uuid, &team);
+        self.scoreboard_packets(packets);
+    }
+
     pub(super) fn settle_admitted(&mut self, level: usize, entity: &mut Entity) {
+        self.apply_loaded_team(entity);
         mob::enter_level(entity, &self.shared.world, level);
         arrow::settle_loyalty(entity, &self.shared.world.levels[level]);
         self.settle_loaded_anger(level, entity);

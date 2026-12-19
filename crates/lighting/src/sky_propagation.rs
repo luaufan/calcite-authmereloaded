@@ -22,6 +22,10 @@ impl LayerKind for SkyLayer {
         entry: u16,
         level: u8,
     ) {
+        if from.is_interior() {
+            engine.propagate_increase_interior(chunks, from, entry, level);
+            return;
+        }
         let mut from_state = None;
         let empty_below = engine.empty_sections_below_if_at_border(from.node);
         for direction in Direction::ALL {
@@ -35,7 +39,20 @@ impl LayerKind for SkyLayer {
             if level <= to_level + 1 {
                 continue;
             }
-            let to_state = chunks.state(to).light();
+            let to_block = chunks.state(to);
+            if to_block.is_air() && is_from_empty_shape(entry) {
+                let new_level = level - 1;
+                engine.storage.set_level(slot, to_index, new_level);
+                if new_level > 1 {
+                    engine.enqueue_increase(
+                        to.pack(),
+                        increase_skip_one_direction(new_level, true, direction.opposite()),
+                    );
+                }
+                engine.propagate_from_empty_sections(to, direction, new_level, true, empty_below);
+                continue;
+            }
+            let to_state = to_block.light();
             let new_level = i32::from(level) - i32::from(opacity(to_state));
             if new_level <= i32::from(to_level) {
                 continue;

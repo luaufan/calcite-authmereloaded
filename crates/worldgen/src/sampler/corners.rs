@@ -5,7 +5,7 @@ use crate::context::SamplerContext;
 use crate::sampler::{NodeId, Program};
 use crate::volume::Volume;
 
-const KEPT_COLUMNS: usize = 1 << 15;
+const KEPT_COLUMNS: usize = 1 << 16;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct ColumnKey {

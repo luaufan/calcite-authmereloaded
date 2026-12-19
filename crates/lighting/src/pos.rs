@@ -33,6 +33,7 @@ impl Direction {
         self as usize
     }
 
+    #[inline(always)]
     pub fn step(self) -> [i32; 3] {
         match self {
             Direction::Down => [0, -1, 0],
@@ -44,6 +45,7 @@ impl Direction {
         }
     }
 
+    #[inline(always)]
     pub fn opposite(self) -> Direction {
         match self {
             Direction::Down => Direction::Up,
@@ -72,44 +74,54 @@ pub struct Node {
 }
 
 impl Node {
+    #[inline(always)]
     pub fn unpack(node: i64) -> Node {
         Node { x: node_x(node), y: node_y(node), z: node_z(node) }
     }
 
+    #[inline(always)]
     pub fn pack(self) -> i64 {
         block_node(self.x, self.y, self.z)
     }
 
+    #[inline(always)]
     pub fn step(self, direction: Direction) -> Node {
         let [dx, dy, dz] = direction.step();
         Node { x: self.x + dx, y: self.y + dy, z: self.z + dz }
     }
 
+    #[inline(always)]
     pub fn section(self) -> i64 {
         section_node(self.x >> 4, self.y >> 4, self.z >> 4)
     }
 
+    #[inline(always)]
     pub fn index(self) -> usize {
         ((self.y & 15) << 8 | (self.z & 15) << 4 | self.x & 15) as usize
     }
 }
 
+#[inline(always)]
 pub fn block_node(x: i32, y: i32, z: i32) -> i64 {
     (i64::from(x) & HORIZONTAL_MASK) << X_OFFSET | i64::from(y) & Y_MASK | (i64::from(z) & HORIZONTAL_MASK) << Z_OFFSET
 }
 
+#[inline(always)]
 pub fn node_x(node: i64) -> i32 {
     (node >> X_OFFSET) as i32
 }
 
+#[inline(always)]
 pub fn node_y(node: i64) -> i32 {
     (node << (64 - Y_BITS) >> (64 - Y_BITS)) as i32
 }
 
+#[inline(always)]
 pub fn node_z(node: i64) -> i32 {
     (node << (64 - Z_OFFSET - HORIZONTAL_BITS) >> (64 - HORIZONTAL_BITS)) as i32
 }
 
+#[inline(always)]
 pub fn index_neighbor(index: usize, direction: Direction) -> Option<usize> {
     match direction {
         Direction::Down => (index >> 8 != 0).then(|| index - 256),

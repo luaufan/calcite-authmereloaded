@@ -122,7 +122,7 @@ impl Game {
             return;
         };
         let profile = player.profile.id;
-        if player.spam_exceeded(spam, threshold) && !self.shared.players.is_op(profile) {
+        if player.spam_exceeded(spam, threshold) && !self.shared.players.is_op(profile) && !self.shared.players.is_owner(profile) {
             self.disconnect(id, translatable("disconnect.spam"));
         }
     }

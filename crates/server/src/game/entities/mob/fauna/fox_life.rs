@@ -3,6 +3,7 @@ use calcite_items::{EquipmentSlot, ItemStack};
 use calcite_protocol::play;
 use calcite_random::RandomSource;
 
+use super::super::hurt::Place;
 use super::super::living::no_ai;
 use super::super::spawn::{Circumstances, SpawnGroup, finalize_mob};
 use super::super::wearing::set_item_slot;
@@ -72,7 +73,7 @@ fn consumable_food(stack: &ItemStack) -> bool {
     stack.food().is_some() && stack.consumable().is_some()
 }
 
-pub fn ai_step_start(entity: &mut Entity, targeting: bool, alive: bool, effects: &mut Vec<Effect>) {
+pub fn ai_step_start(entity: &mut Entity, targeting: bool, alive: bool, place: &Place, effects: &mut Vec<Effect>) {
     if !is_fox(entity) {
         return;
     }
@@ -84,7 +85,7 @@ pub fn ai_step_start(entity: &mut Entity, targeting: bool, alive: bool, effects:
         let edible = mouth(entity).is_some_and(consumable_food);
         if edible && !targeting && entity.body.on_ground && !fox::has(&entity.data, FOX_SLEEPING) {
             if ticks > EAT_AFTER {
-                eat(entity, effects);
+                eat(entity, place, effects);
                 if let Some(fox) = fox_mut(entity) {
                     fox.ticks_since_eaten = 0;
                 }
@@ -107,11 +108,11 @@ pub fn ai_step_start(entity: &mut Entity, targeting: bool, alive: bool, effects:
     }
 }
 
-fn eat(entity: &mut Entity, effects: &mut Vec<Effect>) {
+fn eat(entity: &mut Entity, place: &Place, effects: &mut Vec<Effect>) {
     let Some(mut stack) = mouth(entity).cloned() else {
         return;
     };
-    let left = super::super::consuming::finish_using(entity, &mut stack, effects);
+    let left = super::super::consuming::finish_using(entity, &mut stack, place, effects);
     if left.is_empty() {
         mob_mut(&mut entity.behavior).equipment.set(EquipmentSlot::MainHand, Some(left));
         return;

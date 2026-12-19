@@ -215,6 +215,13 @@ impl Upscaler {
     }
 
     fn upscale_volume(&self, [x, y, z]: &[AxisPlan; 3], out: &mut [f32], volume: &Volume, cells: &[f32], cell_volume: &Volume) {
+        if self.axes[0].mode == UpscaleMode::InterpolateLinear
+            && self.axes[1].mode == UpscaleMode::InterpolateLinear
+            && self.axes[2].mode == UpscaleMode::InterpolateLinear
+        {
+            self.upscale_volume_trilinear([x, y, z], out, volume, cells, cell_volume);
+            return;
+        }
         let counts = self.counts.map(|count| count as i32);
         let (stride_x, stride_z) = (self.stride_x(), self.stride_z());
         let mut scratch = Scratch {
@@ -258,18 +265,173 @@ impl Upscaler {
         }
     }
 
+    fn upscale_volume_trilinear(&self, [px, py, pz]: [&AxisPlan; 3], out: &mut [f32], volume: &Volume, cells: &[f32], cell_volume: &Volume) {
+        const OFFSETS_8: [f32; 8] = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+        const OFFSETS_4: [f32; 4] = [0.0, 1.0, 2.0, 3.0];
+        let [cell_x_size, cell_y_size, cell_z_size] = self.axes.map(|axis| axis.cell_size);
+        let max_cx = cell_volume.size_x - 1;
+        let max_cy = cell_volume.size_y - 1;
+        let max_cz = cell_volume.size_z - 1;
+        let stride_x = volume.stride_x();
+        let stride_z = volume.stride_z();
+        let inv_y = self.inverse_y;
+        let first = |cell: i32, output: i32| if cell == 1 { 0 } else { 0.max(-output) };
+        let last = |cell: i32, output: i32, size: i32| if cell == 1 { 0 } else { cell.min(size - output) - 1 };
+        for cell_x in 0..px.cell_output_count {
+            let output_x = px.min_cell_output + cell_x * cell_x_size;
+            let x0 = first(cell_x_size, output_x);
+            let x1 = last(cell_x_size, output_x, volume.size_x);
+            let table_x = &self.tables[0][x0 as usize..=x1 as usize];
+            let sx0 = cell_x.min(max_cx);
+            let sx1 = (cell_x + 1).min(max_cx);
+            for cell_z in 0..pz.cell_output_count {
+                let output_z = pz.min_cell_output + cell_z * cell_z_size;
+                let z0 = first(cell_z_size, output_z);
+                let z1 = last(cell_z_size, output_z, volume.size_z);
+                let table_z = &self.tables[2][z0 as usize..=z1 as usize];
+                let sz0 = cell_z.min(max_cz);
+                let sz1 = (cell_z + 1).min(max_cz);
+                let base00 = cell_volume.index(sx0, 0, sz0);
+                let base01 = cell_volume.index(sx0, 0, sz1);
+                let base10 = cell_volume.index(sx1, 0, sz0);
+                let base11 = cell_volume.index(sx1, 0, sz1);
+                let mut s000 = cells[base00];
+                let mut s010 = cells[base01];
+                let mut s100 = cells[base10];
+                let mut s110 = cells[base11];
+                for cell_y in 0..py.cell_output_count {
+                    let sy1 = (cell_y + 1).min(max_cy) as usize;
+                    let s001 = cells[base00 + sy1];
+                    let s011 = cells[base01 + sy1];
+                    let s101 = cells[base10 + sy1];
+                    let s111 = cells[base11 + sy1];
+                    let output_y = py.min_cell_output + cell_y * cell_y_size;
+                    let y0 = first(cell_y_size, output_y);
+                    let y1 = last(cell_y_size, output_y, volume.size_y);
+                    let y_len = (y1 - y0 + 1) as usize;
+                    let mut index = volume.index(output_x + x0, output_y + y0, output_z + z0);
+                    for cx in table_x {
+                        let [cx0, cx1, _, _] = cx.values;
+                        let x00 = cx0 * s000 + cx1 * s100;
+                        let x01 = cx0 * s001 + cx1 * s101;
+                        let x10 = cx0 * s010 + cx1 * s110;
+                        let x11 = cx0 * s011 + cx1 * s111;
+                        let mut z_index = index;
+                        for cz in table_z {
+                            let [cz0, cz1, _, _] = cz.values;
+                            let v0 = cz0 * x00 + cz1 * x10;
+                            let v1 = cz0 * x01 + cz1 * x11;
+                            let step = (v1 - v0) * inv_y;
+                            let column = &mut out[z_index..z_index + y_len];
+                            if y0 == 0 && y_len == 8 {
+                                let col: &mut [f32; 8] = column.try_into().expect("len is 8");
+                                for k in 0..8 {
+                                    col[k] = v0 + step * OFFSETS_8[k];
+                                }
+                            } else if y0 == 0 && y_len == 4 {
+                                let col: &mut [f32; 4] = column.try_into().expect("len is 4");
+                                for k in 0..4 {
+                                    col[k] = v0 + step * OFFSETS_4[k];
+                                }
+                            } else {
+                                for (value, y) in column.iter_mut().zip(y0..) {
+                                    *value = v0 + step * y as f32;
+                                }
+                            }
+                            z_index = z_index.wrapping_add(stride_z);
+                        }
+                        index = index.wrapping_add(stride_x);
+                    }
+                    s000 = s001;
+                    s010 = s011;
+                    s100 = s101;
+                    s110 = s111;
+                }
+            }
+        }
+    }
+
     fn fill_cell(&self, out: &mut [f32], volume: &Volume, [output_x, output_y, output_z]: [i32; 3], scratch: &mut Scratch) {
         let [cell_x, cell_y, cell_z] = self.axes.map(|axis| axis.cell_size);
         let first = |cell: i32, output: i32| if cell == 1 { 0 } else { 0.max(-output) };
         let last = |cell: i32, output: i32, size: i32| if cell == 1 { 0 } else { cell.min(size - output) - 1 };
         let [x0, y0, z0] = [first(cell_x, output_x), first(cell_y, output_y), first(cell_z, output_z)];
         let x1 = last(cell_x, output_x, volume.size_x);
+        let y1 = last(cell_y, output_y, volume.size_y);
+        let z1 = last(cell_z, output_z, volume.size_z);
+        let mut index = volume.index(output_x + x0, output_y + y0, output_z + z0);
+        if self.axes[0].mode == UpscaleMode::InterpolateLinear
+            && self.axes[1].mode == UpscaleMode::InterpolateLinear
+            && self.axes[2].mode == UpscaleMode::InterpolateLinear
+        {
+            let s000 = scratch.samples[0];
+            let s001 = scratch.samples[1];
+            let s010 = scratch.samples[2];
+            let s011 = scratch.samples[3];
+            let s100 = scratch.samples[4];
+            let s101 = scratch.samples[5];
+            let s110 = scratch.samples[6];
+            let s111 = scratch.samples[7];
+            let stride_x = volume.stride_x();
+            let stride_z = volume.stride_z();
+            let y_len = (y1 - y0 + 1) as usize;
+            let inv_y = self.inverse_y;
+            let table_x = &self.tables[0][x0 as usize..=x1 as usize];
+            let table_z = &self.tables[2][z0 as usize..=z1 as usize];
+            for cx in table_x {
+                let [cx0, cx1, _, _] = cx.values;
+                let x00 = cx0 * s000 + cx1 * s100;
+                let x01 = cx0 * s001 + cx1 * s101;
+                let x10 = cx0 * s010 + cx1 * s110;
+                let x11 = cx0 * s011 + cx1 * s111;
+                let mut z_index = index;
+                for cz in table_z {
+                    let [cz0, cz1, _, _] = cz.values;
+                    let v0 = cz0 * x00 + cz1 * x10;
+                    let v1 = cz0 * x01 + cz1 * x11;
+                    let step = (v1 - v0) * inv_y;
+                    let column = &mut out[z_index..z_index + y_len];
+                    for (value, y) in column.iter_mut().zip(y0..) {
+                        *value = v0 + step * y as f32;
+                    }
+                    z_index = z_index.wrapping_add(stride_z);
+                }
+                index = index.wrapping_add(stride_x);
+            }
+            return;
+        }
+        if self.axes[0].mode == UpscaleMode::InterpolateLinear
+            && self.axes[1].mode == UpscaleMode::NearestNeighbor
+            && self.axes[2].mode == UpscaleMode::InterpolateLinear
+        {
+            let s00 = scratch.samples[0];
+            let s01 = scratch.samples[1];
+            let s10 = scratch.samples[2];
+            let s11 = scratch.samples[3];
+            let stride_x = volume.stride_x();
+            let stride_z = volume.stride_z();
+            let y_len = (y1 - y0 + 1) as usize;
+            let inv_z = self.inverse_z;
+            let table_x = &self.tables[0][x0 as usize..=x1 as usize];
+            for cx in table_x {
+                let [cx0, cx1, _, _] = cx.values;
+                let v0 = cx0 * s00 + cx1 * s10;
+                let v1 = cx0 * s01 + cx1 * s11;
+                let step = (v1 - v0) * inv_z;
+                let mut z_index = index;
+                for z in z0..=z1 {
+                    out[z_index..z_index + y_len].fill(v0 + step * z as f32);
+                    z_index = z_index.wrapping_add(stride_z);
+                }
+                index = index.wrapping_add(stride_x);
+            }
+            return;
+        }
         let ranges = Ranges {
-            y: [y0, last(cell_y, output_y, volume.size_y)],
-            z: [z0, last(cell_z, output_z, volume.size_z)],
+            y: [y0, y1],
+            z: [z0, z1],
         };
         let stride_x = self.stride_x();
-        let mut index = volume.index(output_x + x0, output_y + y0, output_z + z0);
         for x in x0..=x1 {
             let coefficients = &self.tables[0][x as usize];
             for sample in 0..stride_x {
@@ -343,6 +505,58 @@ impl Program {
         let value = upscaler.upscale_value(in_cell, &cells);
         ctx.give(cells);
         value
+    }
+
+    pub(crate) fn upscaled_or_all_nonpositive(
+        &self,
+        ctx: &mut SamplerContext,
+        input: NodeId,
+        upscaler: &Upscaler,
+        out: &mut [f32],
+        volume: &Volume,
+    ) -> bool {
+        let convex = upscaler.axes.iter().all(|axis| {
+            matches!(
+                axis.mode,
+                UpscaleMode::NearestNeighbor | UpscaleMode::InterpolateLinear | UpscaleMode::InterpolateCosine
+            )
+        });
+        if !convex {
+            self.upscaled_volume(ctx, input, upscaler, out, volume);
+            return !out.is_empty() && out[0] <= 0.0 && out.iter().all(|&v| v <= 0.0);
+        }
+        let [x, y, z] = upscaler.axes;
+        let plans = [
+            plan_upsample(x, volume.min_x, volume.size_x, volume.step_x),
+            plan_upsample(y, volume.min_y, volume.size_y, volume.step_y),
+            plan_upsample(z, volume.min_z, volume.size_z, volume.step_z),
+        ];
+        let [Some(px), Some(py), Some(pz)] = plans else {
+            self.upscaled_volume(ctx, input, upscaler, out, volume);
+            return !out.is_empty() && out[0] <= 0.0 && out.iter().all(|&v| v <= 0.0);
+        };
+        let plans = [px, py, pz];
+        if plans.iter().all(|plan| plan.exactly_aligned) {
+            return self.sample_or_all_nonpositive(ctx, input, out, volume);
+        }
+        let cell_volume = Volume::stepped(
+            plans.map(|plan| plan.cell_sample_count),
+            plans.map(|plan| plan.cell_sample_min_block),
+            plans.map(|plan| plan.cell_sample_step),
+        );
+        let mut cells = ctx.take(cell_volume.len());
+        if self.sample_or_all_nonpositive(ctx, input, &mut cells, &cell_volume) {
+            ctx.give(cells);
+            return true;
+        }
+        let wanted = plans.map(|plan| UpscaleAxis { mode: plan.mode, cell_size: plan.cell_size });
+        if wanted == upscaler.axes {
+            upscaler.upscale_volume(&plans, out, volume, &cells, &cell_volume);
+        } else {
+            Upscaler::new(wanted).upscale_volume(&plans, out, volume, &cells, &cell_volume);
+        }
+        ctx.give(cells);
+        false
     }
 
     pub(crate) fn upscaled_volume(&self, ctx: &mut SamplerContext, input: NodeId, upscaler: &Upscaler, out: &mut [f32], volume: &Volume) {

@@ -21,6 +21,16 @@ impl Hasher for PosHasher {
         let mixed = (u64::from(value as u32) ^ self.0).wrapping_mul(MULTIPLIER);
         self.0 = mixed ^ mixed >> 32;
     }
+
+    fn write_u32(&mut self, value: u32) {
+        let mixed = (u64::from(value) ^ self.0).wrapping_mul(MULTIPLIER);
+        self.0 = mixed ^ mixed >> 32;
+    }
+
+    fn write_i64(&mut self, value: i64) {
+        let mixed = ((value as u64) ^ self.0).wrapping_mul(MULTIPLIER);
+        self.0 = mixed ^ mixed >> 32;
+    }
 }
 
 pub type PosMap<K, V> = HashMap<K, V, BuildHasherDefault<PosHasher>>;

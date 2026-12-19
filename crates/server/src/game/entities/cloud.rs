@@ -207,13 +207,13 @@ pub fn resize(entity: &mut Entity, by: f32) {
     set_radius(&mut entity.data, resized);
 }
 
-pub fn shrink(entity: &mut Entity, by: f32) -> bool {
-    let radius = radius(&entity.data) + by;
+pub fn resized(entity: &mut Entity, from: f32, by: f32) -> Option<f32> {
+    let radius = from + by;
     if radius < MINIMAL_RADIUS {
-        return false;
+        return None;
     }
     set_radius(&mut entity.data, radius);
-    true
+    Some(radius)
 }
 
 pub fn tick(entity: &mut Entity, effects: &mut Vec<Effect>) {
@@ -231,11 +231,15 @@ pub fn tick(entity: &mut Entity, effects: &mut Vec<Effect>) {
     if should_wait {
         return;
     }
-    if per_tick != 0.0 && !shrink(entity, per_tick) {
-        effects.push(Effect::Discard);
-        return;
+    let mut radius = radius(&entity.data);
+    if per_tick != 0.0 {
+        let Some(grown) = resized(entity, radius, per_tick) else {
+            effects.push(Effect::Discard);
+            return;
+        };
+        radius = grown;
     }
     if tick_count % APPLICATION_PERIOD == 0 {
-        effects.push(Effect::Linger);
+        effects.push(Effect::Linger(radius));
     }
 }

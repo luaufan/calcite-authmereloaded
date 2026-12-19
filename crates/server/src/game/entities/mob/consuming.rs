@@ -1,6 +1,7 @@
 use calcite_items::{ConsumeListener, EquipmentSlot, ItemStack, SoundRef};
 use calcite_random::RandomSource;
 
+use super::hurt::Place;
 use super::using::{flags, is_using, set_flags, stop_using, used_hand};
 use super::{MobKind, add_effect, mob_mut, set_item_slot};
 use crate::game::entities::data::SILENT;
@@ -8,7 +9,8 @@ use crate::game::entities::entity::Entity;
 use crate::game::entities::game_event;
 use crate::game::entities::projectile::brew;
 use crate::game::entities::tick::Effect;
-use crate::game::play::EffectInstance;
+use crate::game::play::{DamageSource, EffectInstance};
+use calcite_data::damage_type_ids::MAGIC;
 use crate::game::play::body::Footstep;
 use crate::game::play::vibrations::ITEM_INTERACT_FINISH;
 use calcite_data::effect_ids::BAD_OMEN;
@@ -36,7 +38,7 @@ fn registered(sound: SoundRef<'_>) -> Option<u32> {
     }
 }
 
-fn apply_consume_listeners(entity: &mut Entity, used: &ItemStack, sound: Option<SoundRef<'_>>, effects: &mut Vec<Effect>) {
+fn apply_consume_listeners(entity: &mut Entity, used: &ItemStack, sound: Option<SoundRef<'_>>, place: &Place, effects: &mut Vec<Effect>) {
     for listener in used.consume_listeners() {
         match listener {
             ConsumeListener::Food => {
@@ -50,8 +52,14 @@ fn apply_consume_listeners(entity: &mut Entity, used: &ItemStack, sound: Option<
                 }
             }
             ConsumeListener::Potion => {
+                let scale = used.potion_duration_scale();
                 for instance in brew(used.potion_contents()).effects {
-                    add_effect(entity, instance, effects);
+                    if calcite_data::mob_effects()[instance.effect].instantaneous {
+                        let source = DamageSource::of(MAGIC.get());
+                        super::apply_instant_effect(entity, instance.effect, (instance.amplifier, 1.0), &source, place, effects);
+                    } else {
+                        add_effect(entity, instance.with_scaled_duration(scale), effects);
+                    }
                 }
             }
             ConsumeListener::Stew => {
@@ -90,13 +98,13 @@ fn emit_consume_effects(entity: &mut Entity, stack: &ItemStack, particles: i32, 
     effects.push(Effect::Sound(Footstep { sound: sound.into(), volume, pitch, position: entity.body.position }, mob.sound_source()));
 }
 
-pub(super) fn finish_using(entity: &mut Entity, stack: &mut ItemStack, effects: &mut Vec<Effect>) -> ItemStack {
+pub(super) fn finish_using(entity: &mut Entity, stack: &mut ItemStack, place: &Place, effects: &mut Vec<Effect>) -> ItemStack {
     let before = stack.clone();
     let Some(consumable) = before.consumable() else {
         return stack.clone();
     };
     emit_consume_effects(entity, &before, FINISH_PARTICLES, effects);
-    apply_consume_listeners(entity, &before, consumable.sound, effects);
+    apply_consume_listeners(entity, &before, consumable.sound, place, effects);
     for effect in consumable.consume_effects() {
         super::totem::apply_consume_effect(entity, effect, effects);
     }
@@ -109,7 +117,7 @@ pub(super) fn finish_using(entity: &mut Entity, stack: &mut ItemStack, effects: 
     }
 }
 
-pub fn tick_item_use(entity: &mut Entity, effects: &mut Vec<Effect>) -> Option<KineticTick> {
+pub fn tick_item_use(entity: &mut Entity, place: &Place, effects: &mut Vec<Effect>) -> Option<KineticTick> {
     let current = flags(&entity.data);
     if !is_using(current) {
         return None;
@@ -139,13 +147,13 @@ pub fn tick_item_use(entity: &mut Entity, effects: &mut Vec<Effect>) -> Option<K
     if use_of.remaining != 0 || uses_on_release(&held) {
         return charge;
     }
-    complete_using(entity, slot, held, effects);
+    complete_using(entity, slot, held, place, effects);
     charge
 }
 
-fn complete_using(entity: &mut Entity, slot: EquipmentSlot, held: ItemStack, effects: &mut Vec<Effect>) {
+fn complete_using(entity: &mut Entity, slot: EquipmentSlot, held: ItemStack, place: &Place, effects: &mut Vec<Effect>) {
     let mut used = held.clone();
-    let result = finish_using(entity, &mut used, effects);
+    let result = finish_using(entity, &mut used, place, effects);
     match used.is_empty() && !result.is_empty() {
         true => set_item_slot(entity, slot, Some(result), effects),
         false => {

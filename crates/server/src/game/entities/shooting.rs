@@ -23,7 +23,7 @@ use crate::game::enchanted::{DAMAGE, KNOCKBACK, weapon_reads_loot};
 use crate::game::enchanted_hits::Weapon;
 use calcite_items::ItemStack;
 use crate::game::explosion::Source;
-use crate::game::play::{Culprit, DamageSource, EffectInstance, INFINITE, PlayListener, effect_id};
+use crate::game::play::{Culprit, DamageSource, EffectInstance, PlayListener, effect_id};
 use crate::game::send;
 use crate::world::World;
 use crate::world::loot_world::damage_allowed;
@@ -127,13 +127,6 @@ fn arrow_damage(entity: &Entity, base: f64) -> i32 {
     calcite_java::mth::ceil_double((speed * base).java_clamp(0.0, MAX_DAMAGE))
 }
 
-fn scaled(mut effect: EffectInstance, scale: f32) -> EffectInstance {
-    if effect.duration != INFINITE && effect.duration != 0 {
-        effect.duration = ((effect.duration as f32 * scale).floor() as i32).max(1);
-    }
-    effect
-}
-
 fn hurt_effects(entity: &Entity) -> Vec<EffectInstance> {
     let state = arrow::state_of(entity);
     match state.kind {
@@ -143,7 +136,7 @@ fn hurt_effects(entity: &Entity) -> Vec<EffectInstance> {
             let Some(contents) = state.item.potion_contents() else {
                 return Vec::new();
             };
-            super::projectile::brew(Some(contents)).effects.into_iter().map(|effect| scaled(effect, scale)).collect()
+            super::projectile::brew(Some(contents)).effects.into_iter().map(|effect| effect.with_scaled_duration(scale)).collect()
         }
         ArrowKind::Trident => Vec::new(),
     }

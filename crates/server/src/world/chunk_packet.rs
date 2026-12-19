@@ -54,7 +54,13 @@ pub fn encode<'a>(
             packet.nbt(&Tag::Compound(tag));
         }
     }
-    super::light::write_light_data(&mut packet, level.light.engine(), (x, z), None);
+    super::light::write_light_data(
+        &mut packet,
+        level.light.column((x, z)),
+        level.light.min_light_section(),
+        level.light.light_section_count(),
+        None,
+    );
     packet.finish()
 }
 
@@ -70,7 +76,7 @@ pub(super) fn write_container(out: &mut Vec<u8>, container: &Container) {
         }
         Palette::Global => {}
     }
-    for &long in &container.data {
+    for &long in container.data.iter() {
         out.extend_from_slice(&long.to_be_bytes());
     }
 }

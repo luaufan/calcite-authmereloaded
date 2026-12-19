@@ -34,7 +34,7 @@ impl Game {
         entity_is(entity.kind, TAMABLE) && mob::is_tame(&entity.data) && mob::pet_owner(&entity.data).is_some_and(|uuid| self.member_uuid(level, owner) == Some(uuid))
     }
 
-    fn member_uuid(&self, level: usize, member: Member) -> Option<u128> {
+    pub(in crate::game) fn member_uuid(&self, level: usize, member: Member) -> Option<u128> {
         match member {
             Member::Player(connection) => self.player(connection).map(|player| player.profile.id),
             Member::Entity(id) => self.entities[level].get(id).map(|entity| entity.uuid),

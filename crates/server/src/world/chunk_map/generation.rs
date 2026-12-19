@@ -31,22 +31,31 @@ impl ChunkMap {
         self.demand_stale |= self.requests.len() != requested;
         if std::mem::take(&mut self.demand_stale) {
             self.demand = self.work_out_demand();
+            self.sorted_demand.clear();
+            self.sorted_demand.extend(
+                self.demand
+                    .iter()
+                    .map(|(&pos, demand)| (demand.level, pos, demand.needed, demand.loaded)),
+            );
+            self.sorted_demand.sort_unstable();
         }
         let covered = self.plan_features();
-        let mut candidates: Vec<(u8, ChunkPos, Option<ChunkStatus>)> = self
-            .demand
-            .iter()
-            .filter_map(|(&pos, demand)| {
-                let holder = self.holders.get(&pos)?;
-                let behind = holder.reached.is_none_or(|reached| reached < demand.needed);
-                (holder.is_read() && behind && !holder.busy && !holder.abandoned).then_some((demand.level, pos, demand.loaded))
-            })
-            .collect();
-        candidates.sort_unstable();
         let mut reserved: crate::world::pos_hash::PosSet<ChunkPos> = Default::default();
-        for (_, pos, loaded) in candidates {
-            let holder = &self.holders[&pos];
-            if holder.busy {
+        let mut keep = 0usize;
+        for index in 0..self.sorted_demand.len() {
+            let entry = self.sorted_demand[index];
+            let (_, pos, needed, loaded) = entry;
+            let Some(holder) = self.holders.get(&pos) else {
+                self.sorted_demand[keep] = entry;
+                keep += 1;
+                continue;
+            };
+            if holder.abandoned || holder.reached_at_least(needed) {
+                continue;
+            }
+            self.sorted_demand[keep] = entry;
+            keep += 1;
+            if !holder.is_read() || holder.busy {
                 continue;
             }
             let reached = holder.reached;
@@ -57,6 +66,12 @@ impl ChunkMap {
                 continue;
             }
             let step = Step { pos, status, loading: holder.persisted_at_least(status) };
+            if status == ChunkStatus::InitializeLight
+                && !step.loading
+                && around(pos, 1).any(|other| other != pos && self.wants_features(other))
+            {
+                continue;
+            }
             let touch = touch_radius(&step);
             let gate = if loaded.is_some_and(|loaded| loaded >= status) { step.pyramid() } else { &RULES.generation };
             match self.can_run(&step, gate) {
@@ -69,6 +84,7 @@ impl ChunkMap {
                 }
             }
         }
+        self.sorted_demand.truncate(keep);
     }
 
     fn plan_features(&mut self) -> crate::world::pos_hash::PosSet<ChunkPos> {
@@ -130,12 +146,53 @@ impl ChunkMap {
         let all: Vec<(u8, ChunkPos, ChunkStatus)> = full.chain(requested).collect();
         let tasks: crate::world::pos_hash::PosSet<(ChunkPos, ChunkStatus)> = all.iter().map(|&(_, target, status)| (target, status)).collect();
         self.needs_generation.retain(|task, _| tasks.contains(task));
+        let mut full_gen: Vec<(u8, ChunkPos)> = Vec::new();
         for (level, target, status) in all {
             if !self.can_generate || !self.read_around(target, status) {
                 continue;
             }
             let generating = self.needs_generation(target, status);
-            self.demand_steps(&mut wanted, (level, target, status), generating);
+            if generating && status == ChunkStatus::Full {
+                full_gen.push((level, target));
+            } else {
+                self.demand_steps(&mut wanted, (level, target, status), generating);
+            }
+        }
+        if !full_gen.is_empty() {
+            let accumulated = &RULES.generation.step_to(ChunkStatus::Full).accumulated;
+            let radius = accumulated.radius();
+            let mut horiz: crate::world::pos_hash::PosMap<ChunkPos, (i32, u8)> =
+                crate::world::pos_hash::PosMap::with_capacity_and_hasher(full_gen.len() * 2, Default::default());
+            for (level, (tx, tz)) in full_gen {
+                for dx in -radius..=radius {
+                    let dist = dx.abs();
+                    let entry = horiz.entry((tx + dx, tz)).or_insert((dist, level));
+                    if dist < entry.0 {
+                        entry.0 = dist;
+                    }
+                    if level < entry.1 {
+                        entry.1 = level;
+                    }
+                }
+            }
+            wanted.reserve(horiz.len() * 2);
+            for ((x, tz), (min_dx, level)) in horiz {
+                for dz in -radius..=radius {
+                    let distance = min_dx.max(dz.abs());
+                    let needed = if distance == 0 { ChunkStatus::Full } else { accumulated.at(distance).expect("dense pyramid") };
+                    let pos = (x, tz + dz);
+                    let entry = wanted.entry(pos).or_insert(Demand { level, needed, loaded: None });
+                    if level < entry.level {
+                        entry.level = level;
+                    }
+                    if needed > entry.needed {
+                        entry.needed = needed;
+                    }
+                }
+            }
+            for &pos in wanted.keys() {
+                self.request_read(pos);
+            }
         }
         wanted
     }

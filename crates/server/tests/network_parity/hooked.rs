@@ -28,7 +28,9 @@ const LOOKS: &[&str] = &[
     "data get entity @e[tag=hooked,limit=1] Motion",
     "data get entity @s SelectedItem",
 ];
-const CLEANUP: &[&str] = &["kill @e[tag=hooked]", "clear @s", "tick unfreeze"];
+const KILL: &[&str] = &["kill @e[tag=hooked]"];
+const DYING_TICKS: u64 = 25;
+const CLEANUP: &[&str] = &["kill @e[type=item]", "clear @s", "tick unfreeze"];
 
 pub fn compare(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {
     compare_scenarios((vanilla, None), (ours, None), GROUP, &[(OPERATOR, hook)])
@@ -48,5 +50,7 @@ fn hook(session: &mut Session) {
     session.step("reels the hooked pig in", &[hand.use_item(MAIN_HAND, AT_PIG)], SETTLE);
     step_ticks_in_phase(session, summoned, PULL_TICKS);
     run(session, LOOKS);
+    run(session, KILL);
+    step_ticks_in_phase(session, summoned, DYING_TICKS);
     run(session, CLEANUP);
 }

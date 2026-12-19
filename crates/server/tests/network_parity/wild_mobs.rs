@@ -1198,7 +1198,13 @@ pub const HEXES: Wild = Wild {
     scene: &["difficulty normal", "time set 18000", "effect give @s minecraft:resistance infinite 4 true"],
     masked: None,
     mobs: &[r#"summon witch 8.5 -60 18.5 {UUID:[I;9,9,87,1],PersistenceRequired:1b,Tags:["wild"]}"#],
-    looks: &["data get entity @s active_effects", "data get entity 00000009-0000-0009-0000-005700000001 Health"],
+    looks: &[
+        r#"data get entity @s active_effects[{id:"minecraft:resistance"}]"#,
+        r#"data get entity @s active_effects[{id:"minecraft:slowness"}]"#,
+        r#"data get entity @s active_effects[{id:"minecraft:poison"}]"#,
+        r#"data get entity @s active_effects[{id:"minecraft:weakness"}]"#,
+        "data get entity 00000009-0000-0009-0000-005700000001 Health",
+    ],
     script: |session| play(session, &HEXES),
 };
 
@@ -1216,8 +1222,16 @@ pub const GIFT: Wild = Wild {
         "data get entity 00000009-0000-0009-0000-005800000001 Inventory",
         "clear @s minecraft:diamond 0",
     ],
-    script: |session| play(session, &GIFT),
+    script: |session| {
+        run(session, GIFT_ALIGN);
+        synced_command(session, GIFT_ARMED, GIFT_ALIGNING);
+        play(session, &GIFT);
+    },
 };
+const GIFT_ALIGN: &[&str] = &["scoreboard objectives add gift dummy", "scoreboard players set #seven gift 7"];
+const GIFT_ARMED: &str = "scoreboard players set #armed gift 1";
+const GIFT_ALIGNING: Duration = Duration::from_millis(1500);
+pub const GIFT_PROPERTIES: &str = "function-permission-level=3\n";
 
 pub const HIVE: Wild = Wild {
     group: HIVE_GROUP,
@@ -2049,7 +2063,7 @@ const EMBERS_TICKS: u64 = 3;
 
 pub const CHANCE: Wild = Wild {
     group: CHANCE_GROUP,
-    scene: &["setblock 8 -60 10 dirt", "setblock 10 -60 10 dirt", "setblock 12 -60 10 dirt"],
+    scene: &["setblock 8 -60 10 dirt", "setblock 10 -60 10 dirt", "setblock 12 -60 10 dirt", "time set 1000", "scoreboard objectives add chance dummy", "scoreboard players set @s chance 1"],
     masked: None,
     mobs: &[],
     looks: &["execute if entity @s[advancements={chance:ticking=true}]"],
@@ -2064,7 +2078,7 @@ const CHANCE_ACTS: &[Act] = &[
     Act::Step(CHANCE_TICKS),
     Act::Run(&["setblock 12 -60 10 air destroy"]),
     Act::Run(CHANCE.looks),
-    Act::Run(&["kill @e[type=item]", "advancement revoke @a everything"]),
+    Act::Run(&["scoreboard players reset @s chance", "kill @e[type=item]", "advancement revoke @a everything"]),
 ];
 const CHANCE_TICKS: u64 = 20;
 
@@ -2923,7 +2937,10 @@ pub fn compare(wild: &Wild, vanilla: SocketAddr, ours: SocketAddr) -> Vec<String
     compare_scenarios((vanilla, None), (ours, None), wild.group, &[(OPERATOR, wild.script)])
 }
 
-const SEEDED_SCENES: [&str; 92] = [
+const SEEDED_SCENES: [&str; 95] = [
+    super::undead_horses::GAZE,
+    super::custom_trials::GROUP,
+    super::grass_ladders::GROUP,
     super::witch_doses::GROUP,
     super::bed_jumps::GROUP,
     super::bucket_splits::GROUP,
@@ -3037,12 +3054,17 @@ fn play(session: &mut Session, wild: &Wild) {
 }
 
 fn kill_in_phase(session: &mut Session, summoned: u64, kill: &[&str]) {
-    if let Some((first, rest)) = kill.split_first() {
+    let deadly = kill.iter().position(|command| DEADLY.iter().any(|prefix| command.starts_with(prefix))).unwrap_or(0);
+    let (before, from) = kill.split_at(deadly);
+    run(session, before);
+    if let Some((first, rest)) = from.split_first() {
         synced_command(session, first, SETTLE);
         run(session, rest);
     }
     step_ticks_in_phase(session, summoned, DEATH_TICKS);
 }
+
+const DEADLY: [&str; 2] = ["kill ", "damage "];
 
 fn play_ending(session: &mut Session, wild: &Wild, setup: &[&str], kills: &[&[&str]], ending: &[&[&str]]) {
     session.transcript.confirm_teleports = true;

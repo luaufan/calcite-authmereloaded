@@ -31,7 +31,7 @@ pub fn gravity(entity: &Entity) -> f64 {
 const TURTLE_SWIM_LOUDNESS: f32 = 1.5;
 
 pub fn motion_effects(entity: &mut Entity) -> Vec<Effect> {
-    let motions: Vec<Motion> = entity.body.take_motions().collect();
+    let motions = entity.body.take_motions_vec();
     if motions.is_empty() {
         return Vec::new();
     }

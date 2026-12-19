@@ -63,3 +63,14 @@ pub fn frame_into(out: &mut Vec<u8>, body: &[u8]) -> Result<(), EncodeError> {
     out.extend_from_slice(body);
     Ok(())
 }
+
+pub fn frame_uncompressed_into(out: &mut Vec<u8>, packet: &[u8]) -> Result<(), EncodeError> {
+    let body_len = packet.len() + 1;
+    if body_len > MAX_FRAME_BODY {
+        return Err(EncodeError::FrameTooLarge);
+    }
+    write_varint(out, body_len as i32);
+    out.push(0);
+    out.extend_from_slice(packet);
+    Ok(())
+}

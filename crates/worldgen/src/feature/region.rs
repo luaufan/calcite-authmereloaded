@@ -133,34 +133,44 @@ impl<'a> Region<'a> {
         self.min_y + self.height - 1
     }
 
+    #[inline(always)]
     pub fn is_outside_build_height(&self, y: i32) -> bool {
-        y < self.min_y || y > self.max_y()
+        ((y - self.min_y) as u32) >= (self.height as u32)
     }
 
     pub fn chunks(&self) -> &[ProtoChunk] {
         self.chunks
     }
 
+    #[inline(always)]
     fn index(&self, [x, _, z]: [i32; 3]) -> Option<usize> {
         let dx = (x >> 4) - self.center[0] + 1;
         let dz = (z >> 4) - self.center[1] + 1;
-        ((0..3).contains(&dx) && (0..3).contains(&dz)).then_some((dz * 3 + dx) as usize)
+        ((dx as u32) < 3 && (dz as u32) < 3).then_some((dz * 3 + dx) as usize)
     }
 
+    #[inline]
     pub fn block(&self, position: [i32; 3]) -> BlockState {
         let [x, y, z] = position;
+        if self.is_outside_build_height(y) {
+            return known().void_air;
+        }
         match self.index(position) {
-            Some(index) => self.chunks[index].block_state(x, y, z),
-            None if self.is_outside_build_height(y) => known().void_air,
+            Some(index) => self.chunks[index].block_state_in_bounds(x, y, z),
             None => BlockState::AIR,
         }
     }
 
+    #[inline]
     pub fn section_block(&self, position: [i32; 3]) -> BlockState {
-        if self.is_outside_build_height(position[1]) {
+        let [x, y, z] = position;
+        if self.is_outside_build_height(y) {
             return BlockState::AIR;
         }
-        self.block(position)
+        match self.index(position) {
+            Some(index) => self.chunks[index].block_state_in_bounds(x, y, z),
+            None => BlockState::AIR,
+        }
     }
 
     pub fn fluid(&self, position: [i32; 3]) -> Fluid {
@@ -184,11 +194,46 @@ impl<'a> Region<'a> {
         self.block(position).is_air()
     }
 
+    #[inline]
     pub fn height(&self, kind: HeightmapKind, x: i32, z: i32) -> i32 {
         match self.index([x, 0, z]) {
             Some(index) => self.chunks[index].first_available(kind, x & 15, z & 15),
             None => self.min_y,
         }
+    }
+
+    pub fn any_height_at_least(&self, kind: HeightmapKind, [min_x, min_z]: [i32; 2], [max_x, max_z]: [i32; 2], min_y: i32) -> bool {
+        if min_x > max_x || min_z > max_z {
+            return false;
+        }
+        if self.height(kind, (min_x + max_x) >> 1, (min_z + max_z) >> 1) >= min_y {
+            return true;
+        }
+        for chunk_z in min_z >> 4..=max_z >> 4 {
+            let dz = chunk_z - self.center[1] + 1;
+            let z_from = (min_z.max(chunk_z << 4)) & 15;
+            let z_to = (max_z.min((chunk_z << 4) + 15)) & 15;
+            for chunk_x in min_x >> 4..=max_x >> 4 {
+                let dx = chunk_x - self.center[0] + 1;
+                if (dx as u32) >= 3 || (dz as u32) >= 3 {
+                    if self.min_y >= min_y {
+                        return true;
+                    }
+                    continue;
+                }
+                let chunk = &self.chunks[(dz * 3 + dx) as usize];
+                let x_from = (min_x.max(chunk_x << 4)) & 15;
+                let x_to = (max_x.min((chunk_x << 4) + 15)) & 15;
+                for z in z_from..=z_to {
+                    for x in x_from..=x_to {
+                        if chunk.first_available(kind, x, z) >= min_y {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        false
     }
 
     pub fn with_uncached_biome(mut self, uncached_biome: &'a dyn Fn([i32; 3]) -> Biome) -> Region<'a> {
@@ -208,10 +253,12 @@ impl<'a> Region<'a> {
         }
     }
 
+    #[inline]
     pub fn ensure_can_write(&self, position: [i32; 3]) -> bool {
         self.writable(position).is_some()
     }
 
+    #[inline]
     fn writable(&self, position: [i32; 3]) -> Option<usize> {
         let index = self.index(position)?;
         let center = &self.chunks[4];
@@ -245,11 +292,116 @@ impl<'a> Region<'a> {
         true
     }
 
+    #[inline]
     pub fn set_section_block(&mut self, position: [i32; 3], state: BlockState) {
         if let Some(index) = self.index(position) {
             let [x, y, z] = position;
             self.chunks[index].set_block_state(x, y, z, state);
         }
+    }
+
+    pub(crate) fn place_ore_column_fast(
+        &mut self,
+        def: &crate::feature::defs::OreDef,
+        random: &mut crate::feature::random::WorldgenRandom,
+        x: i32,
+        z: i32,
+        y_min: i32,
+        y_max: i32,
+        skip_air: bool,
+        last_hit: &mut (BlockState, usize),
+        last_miss: &mut Option<BlockState>,
+    ) -> Option<u32> {
+        if self.chunks[4].is_upgrading() {
+            return None;
+        }
+        let chunk_idx = self.index([x, y_min, z])?;
+        let min_y = self.min_y;
+        let max_y = self.max_y();
+        let y_lo = y_min.max(min_y);
+        let y_hi = y_max.min(max_y);
+        if y_lo > y_hi {
+            return Some(0);
+        }
+        let min_sec = min_y >> 4;
+        let lx = x & 15;
+        let lz = z & 15;
+        let mut placed = 0u32;
+        if def.discard_chance <= 0.0 {
+            let chunk = &mut self.chunks[chunk_idx];
+            let mut y = y_lo;
+            while y <= y_hi {
+                let sec_y = y >> 4;
+                let ly_lo = y & 15;
+                let end_y = y_hi.min((sec_y << 4) + 15);
+                let ly_hi = end_y & 15;
+                let sec = chunk.section_mut((sec_y - min_sec) as usize);
+                placed += sec.place_ore_span(lx, lz, ly_lo, ly_hi, skip_air, |state| {
+                    if *last_miss == Some(state) {
+                        return None;
+                    }
+                    if last_hit.1 != usize::MAX && state == last_hit.0 {
+                        return Some(def.targets[last_hit.1].state.get());
+                    }
+                    let found = def.targets.iter().position(|target| target.target.test(state, [x, y, z], random));
+                    match found {
+                        Some(idx) => {
+                            *last_hit = (state, idx);
+                            Some(def.targets[idx].state.get())
+                        }
+                        None => {
+                            *last_miss = Some(state);
+                            None
+                        }
+                    }
+                });
+                y = end_y + 1;
+            }
+            return Some(placed);
+        }
+        let mut y = y_lo;
+        while y <= y_hi {
+            let sec_y = y >> 4;
+            let ly_lo = y & 15;
+            let end_y = y_hi.min((sec_y << 4) + 15);
+            let ly_hi = end_y & 15;
+            let sec_idx = (sec_y - min_sec) as usize;
+            if skip_air && self.chunks[chunk_idx].section(sec_idx).has_only_air() {
+                y = end_y + 1;
+                continue;
+            }
+            let base_y = sec_y << 4;
+            for ly in ly_lo..=ly_hi {
+                let state = self.chunks[chunk_idx].section(sec_idx).block_state(lx, ly, lz);
+                if *last_miss == Some(state) {
+                    continue;
+                }
+                let cy = base_y + ly;
+                let position = [x, cy, z];
+                let matched = if last_hit.1 != usize::MAX && state == last_hit.0 {
+                    Some(last_hit.1)
+                } else {
+                    let found = def.targets.iter().position(|target| target.target.test(state, position, random));
+                    match found {
+                        Some(idx) => *last_hit = (state, idx),
+                        None => *last_miss = Some(state),
+                    }
+                    found
+                };
+                if let Some(idx) = matched {
+                    let keep = (def.discard_chance < 1.0 && random.next_float() >= def.discard_chance)
+                        || !calcite_data::Direction::ALL
+                            .iter()
+                            .any(|dir| self.section_block(dir.relative(position)).is_air());
+                    if keep {
+                        self.chunks[chunk_idx].set_block_state(x, cy, z, def.targets[idx].state.get());
+                        placed += 1;
+                    }
+                }
+            }
+            y = end_y + 1;
+        }
+        Some(placed)
     }
 
     pub fn safe_set_block(&mut self, position: [i32; 3], state: BlockState, can_replace: impl Fn(BlockState) -> bool) {
@@ -285,6 +437,11 @@ impl<'a> Region<'a> {
         }
     }
 
+    pub fn block_entity_ref(&self, position: [i32; 3]) -> Option<&BlockEntity> {
+        let index = self.index(position)?;
+        self.chunks[index].block_entity(position)
+    }
+
     pub fn block_entity(&mut self, position: [i32; 3]) -> Option<&mut BlockEntity> {
         let index = self.index(position)?;
         let state = self.block(position);
@@ -293,7 +450,8 @@ impl<'a> Region<'a> {
         if *entity == BlockEntity::Pending {
             *entity = loaded(state)?;
         }
-        Some(entity)
+        chunk.note_created_block_entity(position);
+        chunk.block_entity_mut(position)
     }
 
     pub fn add_entity(&mut self, entity: ChunkEntity) {

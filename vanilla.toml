@@ -1,20 +1,20 @@
 # Vanilla Java Edition release this server reproduces. Behavior, generated data and parity tests all follow it.
-version = "26.4"
+version = "26.4.1"
 
 # Mojang's official server download for that release, which Calcite fetches on first start and reads the vanilla datapack,
 # structures and language text from. server_sha1 is downloads.server.sha1 in the version JSON; game_sha256 is the game jar's
 # line in the download's META-INF/versions.list.
-server_url = "https://piston-data.mojang.com/v1/objects/61082a6d523bb729ae1e775a0c3c74bdee576c27/server.jar"
-server_sha1 = "61082a6d523bb729ae1e775a0c3c74bdee576c27"
-game_sha256 = "1f599a361965ad5026d7398d4109713217d0507e1b7b13acb8192a0a860279c7"
+server_url = "https://piston-data.mojang.com/v1/objects/20079a472e74225dc17f924ae69eb7710b372f58/server.jar"
+server_sha1 = "20079a472e74225dc17f924ae69eb7710b372f58"
+game_sha256 = "806f583879ef42ce53b9f2bc27d4af5334168e1d1a6ce39112cfa5c9421aca5f"
 
 # The release before it, with the same fields. The upgrade parity test saves a world with this vanilla server and opens it
 # with both servers of the current release. Its reference must be in .vanilla/<previous_version>, as tools/vanilla.sh made it
 # on that release's branch.
-previous_version = "26.3"
-previous_server_url = "https://piston-data.mojang.com/v1/objects/33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c/server.jar"
-previous_server_sha1 = "33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c"
-previous_game_sha256 = "a362163eec5d1612d520772bc16e5b39c09e3b234fdc045f56bf544284ee8ae6"
+previous_version = "26.4"
+previous_server_url = "https://piston-data.mojang.com/v1/objects/61082a6d523bb729ae1e775a0c3c74bdee576c27/server.jar"
+previous_server_sha1 = "61082a6d523bb729ae1e775a0c3c74bdee576c27"
+previous_game_sha256 = "1f599a361965ad5026d7398d4109713217d0507e1b7b13acb8192a0a860279c7"
 
 # Vineflower decompiler, pinned so the decompiled source is the same on every run.
 # The hash is published at https://repo1.maven.org/maven2/org/vineflower/vineflower/<version>/vineflower-<version>.jar.sha256

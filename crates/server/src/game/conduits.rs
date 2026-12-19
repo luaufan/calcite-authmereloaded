@@ -1,10 +1,12 @@
 use calcite_data::damage_type_ids::MAGIC;
 use calcite_data::entity_is;
+use calcite_protocol::play::Sound;
 use calcite_random::RandomSource;
 
 use super::Game;
 use super::entities::{Behavior, Member};
 use super::play::{DamageSource, EffectInstance, effect_id};
+use super::sounds::{self, PlacedSound};
 use crate::physics::Aabb;
 use crate::world::blocks::{Pos, sound_event};
 use crate::world::conduit::ConduitPulse;
@@ -58,21 +60,46 @@ impl Game {
     fn hunt_with_conduit(&mut self, level: usize, pulse: &ConduitPulse) {
         let target = match pulse.target {
             _ if !pulse.hunting => None,
-            None => self.new_conduit_target(level, pulse.pos),
-            Some(uuid) => self.entities[level].entity_with_uuid(uuid).filter(|&id| {
-                self.entities[level]
-                    .get(id)
-                    .is_some_and(|entity| entity.is_alive() && closer_than(pulse.pos, block_of(entity.body.position), HUNT_RANGE))
+            None => self.new_conduit_target(level, pulse.pos).map(|id| (level, Member::Entity(id))),
+            Some(uuid) => self.living_in_any_dimension(uuid).filter(|&(home, member)| {
+                self.conduit_target_alive(home, member)
+                    && self.member_position(home, member).is_some_and(|position| closer_than(pulse.pos, block_of(position), HUNT_RANGE))
             }),
         };
-        if let Some(id) = target
-            && let Some(position) = self.entities[level].get(id).map(|entity| entity.body.position)
+        if let Some((home, member)) = target
+            && let Some(position) = self.member_position(home, member)
         {
-            self.shared.world.levels[level].play_sound_at(sound_event(ATTACK_SOUND), position, 1.0, 1.0, false);
-            self.hurt_member(level, Member::Entity(id), &DamageSource::of(MAGIC.get()), ATTACK_DAMAGE);
+            self.play_attack_sound(level, position);
+            self.hurt_member(home, member, &DamageSource::of(MAGIC.get()), ATTACK_DAMAGE);
         }
-        let uuid = target.and_then(|id| self.entities[level].get(id)).map(|entity| entity.uuid);
+        let uuid = target.and_then(|(home, member)| self.member_uuid(home, member));
         self.shared.world.levels[level].set_conduit_target(pulse.pos, uuid);
+    }
+
+    fn play_attack_sound(&self, level: usize, position: [f64; 3]) {
+        let seed = self.shared.world.levels[level].sound_seeds.borrow_mut().next_long();
+        let sound = Sound { source: sounds::BLOCKS, position, volume: 1.0, pitch: 1.0, seed };
+        let (packet, range) = sounds::event_packet(sound_event(ATTACK_SOUND).into(), &sound);
+        self.send_sound(&PlacedSound { level, position, volume: 1.0, range, packet }, None);
+    }
+
+    fn living_in_any_dimension(&self, uuid: u128) -> Option<(usize, Member)> {
+        if let Some(connection) = self.player_by_uuid(uuid) {
+            let home = self.player(connection)?.level_index();
+            return Some((home, Member::Player(connection)));
+        }
+        (0..self.entities.len()).find_map(|home| {
+            let id = self.entities[home].entity_with_uuid(uuid)?;
+            let living = matches!(self.entities[home].get(id)?.behavior, Behavior::Mob(_));
+            living.then_some((home, Member::Entity(id)))
+        })
+    }
+
+    fn conduit_target_alive(&self, home: usize, member: Member) -> bool {
+        match member {
+            Member::Player(connection) => self.player(connection).is_some_and(|player| player.alive()),
+            Member::Entity(id) => self.entities[home].get(id).is_some_and(|entity| entity.is_alive()),
+        }
     }
 
     fn new_conduit_target(&mut self, level: usize, pos: Pos) -> Option<i32> {

@@ -73,6 +73,13 @@ fn sun_burn_tick(entity: &mut Entity, world: &World, level: usize) -> bool {
 }
 
 pub fn ignite(entity: &mut Entity, ticks: i32) {
+    let ticks = match super::state(entity) {
+        Some(mob) => {
+            let burning_time = mob.living.attributes.value(calcite_data::attribute_ids::BURNING_TIME);
+            calcite_java::mth::ceil_double(f64::from(ticks) * burning_time)
+        }
+        None => ticks,
+    };
     if entity.fire_ticks < ticks {
         entity.fire_ticks = ticks;
     }

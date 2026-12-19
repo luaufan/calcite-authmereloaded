@@ -147,6 +147,9 @@ impl Game {
 
     fn ooze(&mut self, level: usize, dying: &Dying) {
         let slime = entity_type_id(SLIME).expect("vanilla has slimes");
+        if !crate::game::spawn_eggs::can_spawn(slime, self.shared.difficulty()) {
+            return;
+        }
         let area = dying.area.inflate([OOZING_REACH; 3]);
         let [x, y, z] = dying.source.position;
         let id = dying.source.id;

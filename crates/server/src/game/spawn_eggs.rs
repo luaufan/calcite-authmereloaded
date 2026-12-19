@@ -74,6 +74,9 @@ impl Game {
         let Some(kind) = egg_type(stack) else {
             return Outcome::Failure;
         };
+        if !can_spawn(kind, self.shared.difficulty()) {
+            return Outcome::Failure;
+        }
         let id = self.shared.next_entity_id();
         let target = source.target();
         let Some(entity) = snapped(kind, (target, source.facing != Direction::Up, false), (&mut self.shared.world, level, id)) else {

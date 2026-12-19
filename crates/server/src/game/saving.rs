@@ -27,6 +27,7 @@ pub struct Unstarted<'a> {
     pub packs: &'a Packs,
     pub game_type: u8,
     pub demo: bool,
+    pub owner: Option<u128>,
 }
 
 impl Unstarted<'_> {
@@ -41,7 +42,7 @@ impl Unstarted<'_> {
         let mut scheduled = load_saved(SERVER_THREAD, &folder, SCHEDULED_FILE, TimerQueue::load);
         results.push(("scheduled_events.dat", scheduled.save_if_dirty(&folder)));
         let played = (self.game_type, self.world.data.saved_difficulty);
-        let level = self.packs.level_save(None, played, self.demo && self.world.created);
+        let level = self.packs.level_save(None, played, (self.demo && self.world.created, self.owner));
         if let Err(error) = self.world.data.save(&self.world.dir, &level) {
             log::error(&format!("Failed to save level {}\n{error}", self.world.dir.display()));
         }
@@ -152,7 +153,8 @@ impl Game {
     fn save_level(&self) -> std::io::Result<()> {
         let played = (self.shared.settings.default_game_mode, self.shared.difficulty());
         let default_packs = self.shared.settings.demo && self.shared.world.created;
-        let save = self.packs.level_save(Some(&self.shared.settings.brand), played, default_packs);
+        let owner = self.shared.host.as_ref().map(|host| host.owner.id);
+        let save = self.packs.level_save(Some(&self.shared.settings.brand), played, (default_packs, owner));
         self.shared.world.data.save(&self.shared.world.dir, &save)
     }
 
@@ -166,12 +168,15 @@ impl Game {
     pub(super) fn autosave(&mut self) {
         self.ticks_until_autosave = self.next_autosave_interval();
         self.profiler.push("save");
-        self.save_everything(ChunkSave::Autosave, false);
+        self.save_everything(ChunkSave::Autosave, false, true);
         self.profiler.pop();
     }
 
-    pub(super) fn save_everything(&mut self, mode: ChunkSave, force: bool) {
+    pub(super) fn save_everything(&mut self, mode: ChunkSave, force: bool, silent: bool) {
         self.save_all(mode == ChunkSave::Flush, force);
+        if !silent {
+            self.log_level_saves();
+        }
         self.save_chunks(mode, force);
         self.warn_on_low_disk_space();
     }
@@ -194,6 +199,7 @@ impl Game {
     }
 
     pub(super) fn stop(&mut self) {
+        self.teardown_published_state();
         self.shared.notifier.notify("server/stopping", None);
         log::info("Stopping server");
         log::info("Saving players");

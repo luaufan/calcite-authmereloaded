@@ -9,6 +9,7 @@ use super::Level;
 use super::block_entities::{Data, Vault};
 use super::blocks::{Pos, UPDATE_ALL, sound_event};
 use super::drops::center;
+use super::explorer_maps::Exploring;
 use super::interaction::{is_true, value, with};
 
 const STATE: &str = "vault_state";
@@ -183,21 +184,24 @@ impl Level {
     fn random_display_item(&mut self, pos: Pos, table: &str) -> Option<ItemStack> {
         let table = loot_table(table)?;
         let mut random = self.random.clone();
-        let params = LootParams {
-            state: None,
-            origin: center(pos),
-            tool: None,
-            breaker: false,
-            block_entity: None,
-            explosion_radius: None,
-            entity: None,
-            level: &*self,
-            dynamic: &[],
-            container: None,
-            additional_cost: false,
-            enchantment: None,
+        let mut results = {
+            let exploring = Exploring::new(self);
+            let params = LootParams {
+                state: None,
+                origin: center(pos),
+                tool: None,
+                breaker: false,
+                block_entity: None,
+                explosion_radius: None,
+                entity: None,
+                level: &exploring,
+                dynamic: &[],
+                container: None,
+                additional_cost: false,
+                enchantment: None,
+            };
+            crate::uncaught::uncaught(roll(&table, &params, &mut random))
         };
-        let mut results = crate::uncaught::uncaught(roll(&table, &params, &mut random));
         self.random = random;
         if results.is_empty() {
             return None;
@@ -270,23 +274,27 @@ impl Level {
         };
         let mut random = self.random.clone();
         let sequences = self.sequences.clone();
-        let params = LootParams {
-            state: None,
-            origin: center(pos),
-            tool: Some(key),
-            breaker: false,
-            block_entity: None,
-            explosion_radius: None,
-            entity: Some(opener),
-            level: &*self,
-            dynamic: &[],
-            container: None,
-            additional_cost: false,
-            enchantment: None,
-        };
-        let items = match &table.random_sequence {
-            Some(sequence) => crate::uncaught::uncaught(roll(&table, &params, &mut sequences.lock().get(sequence, self.world_seed))),
-            None => crate::uncaught::uncaught(roll(&table, &params, &mut random)),
+        let world_seed = self.world_seed;
+        let items = {
+            let exploring = Exploring::new(self);
+            let params = LootParams {
+                state: None,
+                origin: center(pos),
+                tool: Some(key),
+                breaker: false,
+                block_entity: None,
+                explosion_radius: None,
+                entity: Some(opener),
+                level: &exploring,
+                dynamic: &[],
+                container: None,
+                additional_cost: false,
+                enchantment: None,
+            };
+            match &table.random_sequence {
+                Some(sequence) => crate::uncaught::uncaught(roll(&table, &params, &mut sequences.lock().get(sequence, world_seed))),
+                None => crate::uncaught::uncaught(roll(&table, &params, &mut random)),
+            }
         };
         self.random = random;
         items

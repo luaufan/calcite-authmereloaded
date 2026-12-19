@@ -97,11 +97,12 @@ impl Game {
         let mut entities = Vec::new();
         let mut problems = Problems::new(&format!("chunk@[{x}, {z}]"));
         for (index, tag) in tags.into_iter().enumerate() {
+            let difficulty = self.shared.difficulty();
             let shared = &mut self.shared;
             let element = format!("{list}[{index}]");
             let tree = problems.within(element, |problems| {
                 let kind = read_kind(&mut Input::new(&tag, problems))?;
-                load_tree_reporting(kind, &tag, (None, &mut *shared), problems)
+                load_tree_reporting(kind, &tag, (None, &mut *shared), problems, Some(difficulty))
             });
             entities.extend(tree.into_iter().flatten());
         }

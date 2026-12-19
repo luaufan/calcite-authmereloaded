@@ -36,7 +36,7 @@ impl Level {
         let Some(hopper) = self.hopper_mut(pos) else {
             return;
         };
-        hopper.cooldown -= 1;
+        hopper.cooldown = hopper.cooldown.wrapping_sub(1);
         hopper.ticked = game_time;
         if hopper.cooldown > 0 {
             return;
@@ -290,10 +290,11 @@ impl<F: FnMut(&mut Level, Inventory) -> bool> Transfer for Through<F> {
 }
 
 pub(in crate::world) fn counts_down(hopper: &mut Hopper, game_time: i64) -> bool {
-    if hopper.cooldown <= 1 {
+    let cooldown = hopper.cooldown.wrapping_sub(1);
+    if cooldown <= 0 {
         return false;
     }
-    hopper.cooldown -= 1;
+    hopper.cooldown = cooldown;
     hopper.ticked = game_time;
     true
 }

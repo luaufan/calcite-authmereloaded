@@ -94,6 +94,11 @@ impl Game {
         removed_first: bool,
     ) {
         let reason = reason.plain_text();
+        let profile = match &listener {
+            Listener::Configuration(configuration) => Some(configuration.profile().id),
+            Listener::Play(player) => Some(player.profile.id),
+            Listener::Login(_) | Listener::Gone => None,
+        };
         match listener {
             Listener::Login(login) => {
                 let name = login_name(&login, address, self.shared.properties.log_ips);
@@ -112,6 +117,10 @@ impl Game {
                 self.leave(id, *player, commands, removed_first);
             }
             Listener::Gone => {}
+        }
+        if profile.is_some_and(|id| self.shared.players.is_owner(id)) {
+            log::info("Stopping singleplayer server as player logged out");
+            self.stopping = true;
         }
     }
 

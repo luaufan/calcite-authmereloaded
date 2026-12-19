@@ -20,6 +20,7 @@ const SETUP: &[&str] = &[
     "fill -4 -59 0 -4 -56 2 nether_portal[axis=z]",
     "tp @s -2.5 -60 1.5 90 0",
     "gamerule allow_entering_nether_using_portals false",
+    "advancement grant @s only minecraft:nether/explore_nether minecraft:nether_wastes",
 ];
 const BESIDE_PORTAL: [f64; 3] = [-2.5, -60.0, 1.5];
 const IN_PORTAL: [f64; 3] = [-3.5, -59.0, 1.5];

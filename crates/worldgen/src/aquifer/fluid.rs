@@ -39,6 +39,7 @@ impl FluidPicker {
         }
     }
 
+    #[inline]
     pub fn compute_fluid(&self, _x: i32, y: i32, _z: i32) -> FluidStatus {
         if y < LAVA_LEVEL.min(self.sea_status.level) {
             self.lava_status
@@ -47,6 +48,12 @@ impl FluidPicker {
         }
     }
 
+    #[inline]
+    pub fn air_above_y(&self) -> i32 {
+        self.sea_status.level.max(LAVA_LEVEL) - 1
+    }
+
+    #[inline]
     pub fn lava_state(&self) -> BlockState {
         self.lava_status.fluid
     }

@@ -11,6 +11,7 @@ use calcite_lighting::LightLayer;
 use calcite_world::RandomSequences;
 
 use super::Level;
+use super::explorer_maps::Exploring;
 use super::sky::LightReader;
 use super::block_entities::{BlockEntity, EntityLoot};
 use super::blocks::Pos;
@@ -296,26 +297,31 @@ impl Level {
         explosion_radius: Option<f32>,
     ) -> Result<Vec<ItemStack>, Escaped> {
         let mut random = self.random.clone();
-        let params = LootParams {
-            state: Some(state),
-            origin,
-            tool: Some(tool),
-            breaker: !matches!(breaker, LootBreaker::Nobody),
-            block_entity: block_entity.map(|loot| &loot.facts),
-            explosion_radius,
-            entity: match breaker {
-                LootBreaker::Known(params) => Some(params),
-                LootBreaker::Nobody | LootBreaker::Unseen => None,
-            },
-            level: &*self,
-            dynamic: block_entity.map_or(&[][..], |loot| &loot.dynamic[..]),
-            container: None,
-            additional_cost: false,
-            enchantment: None,
-        };
-        let drops = match &table.random_sequence {
-            Some(sequence) => roll(table, &params, &mut self.sequences.lock().get(sequence, self.world_seed)),
-            None => roll(table, &params, &mut random),
+        let sequences = self.sequences.clone();
+        let world_seed = self.world_seed;
+        let drops = {
+            let exploring = Exploring::new(self);
+            let params = LootParams {
+                state: Some(state),
+                origin,
+                tool: Some(tool),
+                breaker: !matches!(breaker, LootBreaker::Nobody),
+                block_entity: block_entity.map(|loot| &loot.facts),
+                explosion_radius,
+                entity: match breaker {
+                    LootBreaker::Known(params) => Some(params),
+                    LootBreaker::Nobody | LootBreaker::Unseen => None,
+                },
+                level: &exploring,
+                dynamic: block_entity.map_or(&[][..], |loot| &loot.dynamic[..]),
+                container: None,
+                additional_cost: false,
+                enchantment: None,
+            };
+            match &table.random_sequence {
+                Some(sequence) => roll(table, &params, &mut sequences.lock().get(sequence, world_seed)),
+                None => roll(table, &params, &mut random),
+            }
         };
         if table.random_sequence.is_none() {
             self.random = random;
@@ -326,21 +332,24 @@ impl Level {
 
     pub fn compute<T>(&mut self, site: &LootSite, evaluate: impl FnOnce(&LootParams<'_>, &mut LegacyRandom) -> T) -> T {
         let mut random = self.random.clone();
-        let params = LootParams {
-            state: site.block.as_ref().map(|(state, _)| *state),
-            origin: site.origin,
-            tool: None,
-            breaker: false,
-            block_entity: site.block.as_ref().and_then(|(_, block_entity)| block_entity.as_ref()).map(|loot| &loot.facts),
-            explosion_radius: None,
-            entity: site.entity.as_ref(),
-            level: &*self,
-            dynamic: &[],
-            container: None,
-            additional_cost: false,
-            enchantment: None,
+        let computed = {
+            let exploring = Exploring::new(self);
+            let params = LootParams {
+                state: site.block.as_ref().map(|(state, _)| *state),
+                origin: site.origin,
+                tool: None,
+                breaker: false,
+                block_entity: site.block.as_ref().and_then(|(_, block_entity)| block_entity.as_ref()).map(|loot| &loot.facts),
+                explosion_radius: None,
+                entity: site.entity.as_ref(),
+                level: &exploring,
+                dynamic: &[],
+                container: None,
+                additional_cost: false,
+                enchantment: None,
+            };
+            evaluate(&params, &mut random)
         };
-        let computed = evaluate(&params, &mut random);
         self.random = random;
         computed
     }

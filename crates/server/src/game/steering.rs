@@ -28,6 +28,7 @@ struct Steer<'a> {
     world: &'a World,
     level: usize,
     rider: &'a str,
+    owner: bool,
     allow_flight: bool,
     first_good: [f64; 3],
     last_good: [f64; 3],
@@ -98,12 +99,13 @@ impl Game {
         };
         let (first_good, last_good) = player.vehicle_goods();
         let rider = player.profile.name.clone();
+        let owner = self.shared.players.is_owner(player.profile.id);
         let colliders = self.steered_colliders(level, vehicle, request.position);
         let Some(mut entity) = self.entities[level].take(vehicle) else {
             return;
         };
         entity.body.colliders = colliders;
-        let steer = Steer { world: &self.shared.world, level, rider: &rider, allow_flight: self.shared.properties.allow_flight, first_good, last_good };
+        let steer = Steer { world: &self.shared.world, level, rider: &rider, owner, allow_flight: self.shared.properties.allow_flight, first_good, last_good };
         let mut effects = Vec::new();
         let steered = steer.apply(&mut entity, request, &mut effects);
         if mob::state(&entity).is_some() {
@@ -137,7 +139,7 @@ impl Steer<'_> {
         let target = [x.java_clamp(-MAX_HORIZONTAL, MAX_HORIZONTAL), y.java_clamp(-MAX_VERTICAL, MAX_VERTICAL), z.java_clamp(-MAX_HORIZONTAL, MAX_HORIZONTAL)];
         let rotation = request.rotation.map(wrap_degrees);
         let from_first = difference(target, self.first_good);
-        if length_squared(from_first) - length_squared(vehicle.body.delta) > TOO_FAST {
+        if length_squared(from_first) - length_squared(vehicle.body.delta) > TOO_FAST && !self.owner {
             let [dx, dy, dz] = from_first.map(double_to_string);
             log::warn(&format!("{} (vehicle of {}) moved too quickly! {dx},{dy},{dz}", name(vehicle), self.rider));
             return Steered::Reset;

@@ -252,8 +252,8 @@ impl Row {
 
     fn refresh(&mut self, lookout: &Lookout, player: ConnectionId, at: usize, source: &WaypointSource, receiver: &WaypointReceiver) -> bool {
         let (waypoint, connection) = &mut self.0[at];
-        if !connection.is_broken(source, receiver, lookout.tuning) {
-            if let Some(packet) = connection.update(source, receiver, lookout.tuning) {
+        if let Ok(update) = connection.refresh(source, receiver, lookout.tuning) {
+            if let Some(packet) = update {
                 (lookout.send)(player, packet);
             }
             return true;

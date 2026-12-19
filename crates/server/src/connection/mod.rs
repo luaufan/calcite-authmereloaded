@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use calcite_protocol::crypto::Cipher;
 use calcite_protocol::legacy::{self, LegacyPing};
-use calcite_protocol::{Component, Compressor, Decompressor, MAX_UNCOMPRESSED, frame_into, frame_too_large, split_frame};
+use calcite_protocol::{Component, Compressor, Decompressor, MAX_UNCOMPRESSED, frame_into, frame_too_large, frame_uncompressed_into, split_frame};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::{Instant, MissedTickBehavior, interval, sleep_until};
@@ -62,6 +62,7 @@ struct Connection<'a> {
     phase: Phase,
     out: Vec<u8>,
     scratch: Vec<u8>,
+    decompressed: Vec<u8>,
     compression: Option<Compression>,
     commands: Option<Outbox>,
     joined: bool,
@@ -71,6 +72,7 @@ struct Connection<'a> {
     exchange: Option<crate::session_keys::Exchange>,
     pending: Option<PendingEncryption>,
     cipher: Option<Cipher>,
+    owner: bool,
 }
 
 struct OpenConnection<'a>(&'a AtomicUsize);
@@ -96,6 +98,7 @@ pub async fn run(
         phase: Phase::Handshake,
         out: Vec::new(),
         scratch: Vec::new(),
+        decompressed: Vec::new(),
         compression: None,
         commands: Some(outbox.clone()),
         joined: false,
@@ -105,6 +108,7 @@ pub async fn run(
         exchange: None,
         pending: None,
         cipher: None,
+        owner: false,
     };
     let reason = connection.serve(stream, &outbox).await;
     outbox.close();
@@ -124,7 +128,10 @@ impl Connection<'_> {
         let _ = stream.set_nodelay(true);
         let mut buffer = Vec::with_capacity(1024);
         let mut first_read = true;
-        let mut deadline = Instant::now() + crate::clock::real(self.state.read_timeout);
+        let read_timeout = crate::clock::real(self.state.read_timeout);
+        let mut last_read = Instant::now();
+        let timeout_sleep = sleep_until(last_read + read_timeout);
+        tokio::pin!(timeout_sleep);
         let mut second = interval(crate::clock::real(RATE_PERIOD));
         second.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
@@ -139,7 +146,7 @@ impl Connection<'_> {
                     if let Some(cipher) = &mut self.cipher {
                         cipher.decrypt(&mut buffer[unread..]);
                     }
-                    deadline = Instant::now() + crate::clock::real(self.state.read_timeout);
+                    last_read = Instant::now();
                     if first_read {
                         first_read = false;
                         if let Some(answer) = self.legacy_reply(&buffer) {
@@ -161,7 +168,14 @@ impl Connection<'_> {
                     }
                     flow
                 }
-                () = sleep_until(deadline) => return Component::translatable("disconnect.timeout", Vec::new()),
+                () = &mut timeout_sleep, if !self.owner => {
+                    let next_deadline = last_read + read_timeout;
+                    if Instant::now() >= next_deadline {
+                        return Component::translatable("disconnect.timeout", Vec::new());
+                    }
+                    timeout_sleep.as_mut().reset(next_deadline);
+                    Flow::Continue
+                }
                 _ = second.tick(), if !self.joined => {
                     if self.link.over_rate_limit(self.state.rate_limit) {
                         self.disconnect(&Component::translatable(EXCEEDED_RATE, Vec::new()))
@@ -223,7 +237,8 @@ impl Connection<'_> {
     }
 
     fn receive(&mut self, body: &[u8]) -> Flow {
-        let mut decompressed = Vec::new();
+        let mut decompressed = std::mem::take(&mut self.decompressed);
+        decompressed.clear();
         let packet = match &mut self.compression {
             None => body,
             Some(compression) => {
@@ -232,12 +247,16 @@ impl Connection<'_> {
                         .decompressor
                         .decode(body, compression.threshold, &mut decompressed);
                 if let Err(error) = decoded {
+                    self.decompressed = decompressed;
+                    self.decompressed.shrink_to(KEPT_CAPACITY);
                     return self.fail(&error.java_message());
                 }
                 &decompressed
             }
         };
         if packet.is_empty() {
+            self.decompressed = decompressed;
+            self.decompressed.shrink_to(KEPT_CAPACITY);
             return Flow::Continue;
         }
         let flow = match self.phase {
@@ -247,6 +266,8 @@ impl Connection<'_> {
             Phase::Configuration => self.receive_configuration(packet),
             Phase::Play => self.receive_play(packet),
         };
+        self.decompressed = decompressed;
+        self.decompressed.shrink_to(KEPT_CAPACITY);
         if flow == Flow::Continue {
             self.link.count_received();
         }
@@ -320,6 +341,9 @@ impl Connection<'_> {
         let Some(compression) = &mut self.compression else {
             return self.push(packet);
         };
+        if packet.len() < compression.threshold && packet.len() <= MAX_UNCOMPRESSED {
+            return self.push_uncompressed(packet);
+        }
         let mut body = std::mem::take(&mut self.scratch);
         body.clear();
         let pushed = match compression.compressor.encode(packet, compression.threshold, &mut body) {
@@ -357,6 +381,15 @@ impl Connection<'_> {
     fn push(&mut self, body: &[u8]) -> Result<(), String> {
         let start = self.out.len();
         frame_into(&mut self.out, body).map_err(|_| frame_too_large(body.len()))?;
+        if let Some(cipher) = &mut self.cipher {
+            cipher.encrypt(&mut self.out[start..]);
+        }
+        Ok(())
+    }
+
+    fn push_uncompressed(&mut self, packet: &[u8]) -> Result<(), String> {
+        let start = self.out.len();
+        frame_uncompressed_into(&mut self.out, packet).map_err(|_| frame_too_large(packet.len() + 1))?;
         if let Some(cipher) = &mut self.cipher {
             cipher.encrypt(&mut self.out[start..]);
         }

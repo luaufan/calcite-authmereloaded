@@ -57,6 +57,49 @@ impl LevelGraph {
         if self.changed.is_empty() {
             return;
         }
+        if !self.raising {
+            let mut buckets: Vec<Vec<ChunkPos>> = vec![Vec::new(); usize::from(self.absent)];
+            let mut old_levels: crate::world::pos_hash::PosMap<ChunkPos, u8> = Default::default();
+            for (&pos, _) in &self.changed {
+                let seed = self.sources.get(&pos).copied().unwrap_or(self.absent);
+                let current = self.level(pos);
+                if seed < current {
+                    old_levels.entry(pos).or_insert(current);
+                    self.levels.insert(pos, seed);
+                    buckets[usize::from(seed)].push(pos);
+                }
+            }
+            self.changed.clear();
+            for level in 0..self.absent {
+                let next = level + 1;
+                if next >= self.absent {
+                    break;
+                }
+                let bucket = std::mem::take(&mut buckets[usize::from(level)]);
+                for pos in bucket {
+                    if self.level(pos) != level {
+                        continue;
+                    }
+                    for neighbour in neighbours(pos) {
+                        let current = self.level(neighbour);
+                        if next < current {
+                            old_levels.entry(neighbour).or_insert(current);
+                            self.levels.insert(neighbour, next);
+                            buckets[usize::from(next)].push(neighbour);
+                        }
+                    }
+                }
+            }
+            let mut changed: Vec<(ChunkPos, u8)> = old_levels.into_iter().collect();
+            changed.sort_unstable_by_key(|&(pos, _)| pos);
+            for (pos, old) in changed {
+                let new = self.level(pos);
+                if new != old {
+                    out.push(LevelChange { pos, old, new });
+                }
+            }
+            return;
+        }
         let mut region: crate::world::pos_hash::PosMap<ChunkPos, u8> = Default::default();
         for (&(x, z), &lowest) in &self.changed {
             let reach = i32::from(self.absent) - 1 - i32::from(lowest);

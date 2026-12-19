@@ -17,6 +17,7 @@ use crate::watchdog::TickClock;
 use crate::world::World;
 
 const HARD: u8 = 3;
+const PERCENT: i32 = 100;
 
 pub struct Settings {
     pub tick: Duration,
@@ -63,6 +64,7 @@ pub struct Startup {
     pub live: Arc<crate::network::LiveFlags>,
     pub text_filter: Option<crate::text_filter::TextFilter>,
     pub gui: Option<Arc<crate::gui::Link>>,
+    pub host: Option<super::host::Host>,
 }
 
 pub struct Shared {
@@ -83,6 +85,7 @@ pub struct Shared {
     pub live: Arc<crate::network::LiveFlags>,
     pub text_filter: Option<crate::text_filter::TextFilter>,
     pub gui: Option<Arc<crate::gui::Link>>,
+    pub host: Option<super::host::Host>,
     pub ready: bool,
     pub tick_rate: TickRate,
     clock: Moment,
@@ -121,6 +124,7 @@ impl Shared {
             live: startup.live,
             text_filter: startup.text_filter,
             gui: startup.gui,
+            host: startup.host,
             ready: false,
             tick_rate,
             clock: Moment::now(),
@@ -149,6 +153,36 @@ impl Shared {
         super::spawning::update_spawning_monsters(&mut self.world);
     }
 
+    pub fn host_paused(&self) -> bool {
+        self.host.as_ref().is_some_and(super::host::Host::paused)
+    }
+
+    pub fn is_published(&self) -> bool {
+        self.host.as_ref().is_none_or(super::host::Host::published)
+    }
+
+    pub fn scaled_tracking_range(&self, range: i32) -> i32 {
+        match &self.host {
+            Some(host) => host.tracking_distance(range),
+            None => self.properties.entity_broadcast_range_percentage * range / PERCENT,
+        }
+    }
+
+    pub fn forced_game_type(&self) -> Option<u8> {
+        let forced = match &self.host {
+            Some(host) => host.force_game_mode() && host.published() && !self.world.data.hardcore,
+            None => self.properties.force_game_mode,
+        };
+        forced.then_some(self.settings.default_game_mode)
+    }
+
+    pub(super) fn game_mode_for_new_player(&self, id: u128, loaded: Option<u8>) -> u8 {
+        match self.forced_game_type() {
+            Some(forced) if self.host.is_none() || self.players.op_level(id) < super::play::GAME_MASTER_LEVEL => forced,
+            _ => loaded.unwrap_or(self.settings.default_game_mode),
+        }
+    }
+
     pub(super) fn millis(&self, at: Moment) -> u64 {
         at.saturating_duration_since(self.clock).as_millis() as u64
     }
@@ -172,6 +206,40 @@ impl Shared {
     pub(super) fn world_and_ids(&mut self) -> (&mut World, &Cell<i32>) {
         (&mut self.world, &self.entity_ids)
     }
+
+    pub(super) fn world_and_arrivals(&mut self) -> (&mut World, &Cell<i32>, ProfileLookup<'_>) {
+        (
+            &mut self.world,
+            &self.entity_ids,
+            ProfileLookup {
+                services: &self.services,
+                user_cache: &mut self.user_cache,
+                online_mode: self.properties.online_mode,
+            },
+        )
+    }
+}
+
+pub(super) struct ProfileLookup<'a> {
+    services: &'a Arc<Services>,
+    user_cache: &'a mut UserCache,
+    online_mode: bool,
+}
+
+impl ProfileLookup<'_> {
+    pub(super) fn profile_id(&mut self, name: &str) -> Option<u128> {
+        let services = Arc::clone(self.services);
+        let resolve_offline = !self.online_mode;
+        if let Some(profile) = self.user_cache.get(name, |lowered| {
+            super::commands::profiles::lookup_game_profile(&services, lowered, resolve_offline)
+        }) {
+            return Some(profile.id);
+        }
+        if !self.online_mode {
+            return Some(crate::messages::Profile::offline(name.to_owned()).id);
+        }
+        crate::players::mob_owner(&services, self.user_cache, name)
+    }
 }
 
 impl super::entities::LoadHost for Shared {
@@ -180,14 +248,12 @@ impl super::entities::LoadHost for Shared {
     }
 
     fn profile_id(&mut self, name: &str) -> Option<u128> {
-        if let Some(profile) = self.profile_named(name) {
-            return Some(profile.id);
+        ProfileLookup {
+            services: &self.services,
+            user_cache: &mut self.user_cache,
+            online_mode: self.properties.online_mode,
         }
-        if !self.properties.online_mode {
-            return Some(crate::messages::Profile::offline(name.to_owned()).id);
-        }
-        let services = Arc::clone(&self.services);
-        crate::players::mob_owner(&services, &mut self.user_cache, name)
+        .profile_id(name)
     }
 }
 

@@ -24,15 +24,19 @@ enum Reach {
     Area(Aabb),
 }
 
+const NO_POSITION: u16 = u16::MAX;
+const FULL_REBUILD: u64 = u64::MAX;
+
 #[derive(Default)]
 pub struct Reaches {
     slots: Vec<Cell<Reach>>,
     spots: Vec<Cell<Option<(i32, Spot)>>>,
     bulks: Vec<Cell<Option<(i32, Bulk)>>>,
     groups: Vec<Cell<u32>>,
+    positions: Vec<Cell<u16>>,
     bounds: Vec<Cell<Aabb>>,
     footprints: Vec<Cell<Footprint>>,
-    stale: Vec<Cell<bool>>,
+    dirty: Vec<Cell<u64>>,
     free: Vec<u32>,
 }
 
@@ -45,6 +49,7 @@ impl Reaches {
         self.spots.push(Cell::new(None));
         self.bulks.push(Cell::new(None));
         self.groups.push(Cell::new(NO_GROUP));
+        self.positions.push(Cell::new(NO_POSITION));
         self.footprints.push(Cell::new(Footprint::NONE));
         (self.slots.len() - 1) as u32
     }
@@ -55,6 +60,7 @@ impl Reaches {
             self.spots[slot as usize].set(None);
             self.bulks[slot as usize].set(None);
             self.groups[slot as usize].set(NO_GROUP);
+            self.positions[slot as usize].set(NO_POSITION);
             self.footprints[slot as usize].set(Footprint::NONE);
             self.free.push(slot);
         }
@@ -100,11 +106,12 @@ impl Reaches {
             return;
         };
         cell.set(group);
+        self.positions[slot as usize].set(NO_POSITION);
         if self.bounds.len() <= group as usize {
             self.bounds.resize_with(group as usize + 1, || Cell::new(UNSURE));
         }
-        if self.stale.len() <= group as usize {
-            self.stale.resize_with(group as usize + 1, || Cell::new(true));
+        if self.dirty.len() <= group as usize {
+            self.dirty.resize_with(group as usize + 1, || Cell::new(FULL_REBUILD));
         }
         match self.slots[slot as usize].get() {
             reach @ (Reach::Area(_) | Reach::Gone) if !fresh => self.widen(slot, reach),
@@ -132,13 +139,26 @@ impl Reaches {
         }
     }
 
-    pub(super) fn take_stale(&self, group: u32) -> bool {
-        self.stale.get(group as usize).is_some_and(|flag| flag.replace(false))
+    pub(super) fn set_position(&self, slot: u32, position: usize) {
+        if let Some(cell) = self.positions.get(slot as usize) {
+            cell.set(if position < 64 { position as u16 } else { NO_POSITION });
+        }
+    }
+
+    pub(super) fn take_dirty(&self, group: u32) -> u64 {
+        self.dirty.get(group as usize).map_or(FULL_REBUILD, |flag| flag.replace(0))
     }
 
     fn mark_stale(&self, slot: u32) {
-        if let Some(flag) = self.groups.get(slot as usize).and_then(|group| self.stale.get(group.get() as usize)) {
-            flag.set(true);
+        if let Some(group) = self.groups.get(slot as usize).map(Cell::get)
+            && let Some(flag) = self.dirty.get(group as usize)
+        {
+            let pos = self.positions[slot as usize].get();
+            if pos < 64 {
+                flag.set(flag.get() | (1u64 << pos));
+            } else {
+                flag.set(FULL_REBUILD);
+            }
         }
     }
 

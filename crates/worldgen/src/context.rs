@@ -76,15 +76,20 @@ pub struct BufferPool {
 
 impl BufferPool {
     fn take(&mut self, len: usize) -> Buffer {
-        let fitting = self
-            .buffers
-            .iter()
-            .enumerate()
-            .filter(|(_, buffer)| buffer.len() >= len && buffer.len() <= len.saturating_mul(REUSE_FACTOR))
-            .min_by_key(|(_, buffer)| buffer.len())
-            .map(|(index, _)| index);
-        let data = match fitting {
-            Some(index) => self.buffers.swap_remove(index),
+        let mut best: Option<(usize, usize)> = None;
+        let max_len = len.saturating_mul(REUSE_FACTOR);
+        for (index, buffer) in self.buffers.iter().enumerate() {
+            let blen = buffer.len();
+            if blen == len {
+                let data = self.buffers.swap_remove(index);
+                return Buffer { data, len };
+            }
+            if blen > len && blen <= max_len && best.is_none_or(|(_, best_len)| blen < best_len) {
+                best = Some((index, blen));
+            }
+        }
+        let data = match best {
+            Some((index, _)) => self.buffers.swap_remove(index),
             None => vec![0.0; len],
         };
         Buffer { data, len }
@@ -125,6 +130,7 @@ pub struct SamplerContext<'a> {
     beardifier: Option<&'a dyn ContextSampler>,
     blender: Option<&'a dyn DensityBlender>,
     corners: Option<SharedCorners>,
+    allow_skip_cache: bool,
 }
 
 impl<'a> SamplerContext<'a> {
@@ -202,8 +208,18 @@ impl<'a> SamplerContext<'a> {
     }
 
     pub(crate) fn take_mask(&mut self, len: usize) -> Vec<bool> {
-        let mut mask = self.masks.pop().unwrap_or_default();
-        mask.resize(len, false);
+        let index = self
+            .masks
+            .iter()
+            .position(|mask| mask.len() == len)
+            .or_else(|| self.masks.iter().position(|mask| mask.capacity() >= len));
+        let mut mask = match index {
+            Some(i) => self.masks.swap_remove(i),
+            None => self.masks.pop().unwrap_or_default(),
+        };
+        if mask.len() != len {
+            mask.resize(len, false);
+        }
         mask
     }
 
@@ -213,6 +229,15 @@ impl<'a> SamplerContext<'a> {
 
     pub(crate) fn caches_enabled(&self) -> bool {
         self.cells.is_some()
+    }
+
+    pub(crate) fn set_allow_skip_cache(&mut self, allow: bool) {
+        self.allow_skip_cache = allow;
+    }
+
+    #[inline(always)]
+    pub(crate) fn may_skip_cache(&self) -> bool {
+        self.allow_skip_cache || self.cells.is_none()
     }
 
     fn cell(&mut self, id: u32) -> &mut CacheCell {

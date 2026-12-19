@@ -11,7 +11,7 @@ use super::{Game, LATENCY_BROADCAST_TICKS, Listener, TIME_SYNC_INTERVAL, send};
 use crate::gui::PlayerEntry;
 
 impl Game {
-    pub(super) fn tick(&mut self) {
+    pub(super) fn tick_server(&mut self) {
         let started = Moment::now();
         let now = self.shared.millis(started);
         self.send_low_disk_warnings();
@@ -38,12 +38,7 @@ impl Game {
             self.profiler.pop();
         }
         if self.tick_count.is_multiple_of(TIME_SYNC_INTERVAL) {
-            self.profiler.push("timeSync");
-            let packet = play::set_time(self.shared.world.data.game_time, &[]);
-            for (id, _) in self.in_game() {
-                send(&self.peers[&id].commands, packet.clone());
-            }
-            self.profiler.pop();
+            self.force_game_time_synchronization();
         }
         self.profiler.push("levels");
         self.shared.world.update_respawn_data();
@@ -92,6 +87,15 @@ impl Game {
         self.refresh_status();
         self.tick_autosave();
         self.tick_times.record(self.tick_count, started.elapsed().as_nanos() as u64);
+    }
+
+    pub(super) fn force_game_time_synchronization(&mut self) {
+        self.profiler.push("timeSync");
+        let packet = play::set_time(self.shared.world.data.game_time, &[]);
+        for (id, _) in self.in_game() {
+            send(&self.peers[&id].commands, packet.clone());
+        }
+        self.profiler.pop();
     }
 
     fn tick_gui(&mut self) {

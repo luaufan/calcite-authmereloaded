@@ -26,27 +26,8 @@ pub fn place<L: FeatureLevel>(def: &OreDef, region: &mut L, random: &mut L::Rand
     let reach = ceil(spread);
     let start = [x - reach - max_radius, y - 2 - max_radius, z - reach - max_radius];
     let size_xz = 2 * (reach + max_radius);
-    if any_height_at_least(region, [start[0], start[2]], [start[0] + size_xz - 1, start[2] + size_xz - 1], start[1]) {
+    if region.any_height_at_least(HeightmapKind::OceanFloorWg, [start[0], start[2]], [start[0] + size_xz - 1, start[2] + size_xz - 1], start[1]) {
         return place_blob(def, region, random, ends, [start[0], start[2]], size_xz);
-    }
-    false
-}
-
-fn any_height_at_least<L: FeatureLevel>(region: &L, [min_x, min_z]: [i32; 2], [max_x, max_z]: [i32; 2], min_y: i32) -> bool {
-    for chunk_z in min_z >> 4..=max_z >> 4 {
-        let z_from = min_z.max(chunk_z << 4);
-        let z_to = max_z.min((chunk_z << 4) + 15);
-        for chunk_x in min_x >> 4..=max_x >> 4 {
-            let x_from = min_x.max(chunk_x << 4);
-            let x_to = max_x.min((chunk_x << 4) + 15);
-            for x in x_from..=x_to {
-                for z in z_from..=z_to {
-                    if region.height(HeightmapKind::OceanFloorWg, x, z) >= min_y {
-                        return true;
-                    }
-                }
-            }
-        }
     }
     false
 }
@@ -60,7 +41,14 @@ fn place_blob<L: FeatureLevel>(
     size_xz: i32,
 ) -> bool {
     let size = def.size as usize;
-    let mut spheres = vec![[0.0f64; 4]; size];
+    let mut stack_spheres = [[0.0f64; 4]; 64];
+    let mut heap_spheres;
+    let spheres: &mut [[f64; 4]] = if size <= stack_spheres.len() {
+        &mut stack_spheres[..size]
+    } else {
+        heap_spheres = vec![[0.0f64; 4]; size];
+        &mut heap_spheres
+    };
     let mut max_radius = 0.0f64;
     for (index, sphere) in spheres.iter_mut().enumerate() {
         let step = index as f32 / def.size as f32;
@@ -99,11 +87,20 @@ fn place_blob<L: FeatureLevel>(
     let (lowest, highest) = (region.min_y(), region.max_y());
     let grid_max = [x_start + size_xz - 1, z_start + size_xz - 1];
     let cells = (size_xz * size_xz) as usize;
-    let mut column_min = vec![i32::MAX; cells];
-    let mut column_max = vec![i32::MIN; cells];
+    let mut stack_min = [i32::MAX; 1024];
+    let mut stack_max = [i32::MIN; 1024];
+    let mut heap_min;
+    let mut heap_max;
+    let (column_min, column_max): (&mut [i32], &mut [i32]) = if cells <= stack_min.len() {
+        (&mut stack_min[..cells], &mut stack_max[..cells])
+    } else {
+        heap_min = vec![i32::MAX; cells];
+        heap_max = vec![i32::MIN; cells];
+        (&mut heap_min, &mut heap_max)
+    };
     let mut touched_min = [size_xz, size_xz];
     let mut touched_max = [-1, -1];
-    for &[xx, yy, zz, radius] in &spheres {
+    for &[xx, yy, zz, radius] in spheres.iter() {
         if radius < 0.0 {
             continue;
         }
@@ -114,31 +111,54 @@ fn place_blob<L: FeatureLevel>(
         let z_max = floor(zz + radius).clamp(z_min, grid_max[1]);
         touched_min = [touched_min[0].min(x_min - x_start), touched_min[1].min(z_min - z_start)];
         touched_max = [touched_max[0].max(x_max - x_start), touched_max[1].max(z_max - z_start)];
+        let y_mid = yy - 0.5;
         for x in x_min..=x_max {
             let dx = f64::from(x) + 0.5 - xx;
             let after_x = radius_sq - dx * dx;
             if after_x <= 0.0 {
                 continue;
             }
+            let z_span = after_x.sqrt();
+            let z_lo = floor(zz - 0.5 - z_span).max(z_min);
+            let z_hi = ceil_double(zz - 0.5 + z_span).min(z_max);
             let row = (x - x_start) * size_xz - z_start;
-            for z in z_min..=z_max {
+            for z in z_lo..=z_hi {
                 let dz = f64::from(z) + 0.5 - zz;
                 let remaining = after_x - dz * dz;
                 if remaining <= 0.0 {
                     continue;
                 }
+                let index = (row + z) as usize;
+                let cur_min = column_min[index];
+                let cur_max = column_max[index];
+                if cur_min <= cur_max {
+                    let lo_covered = cur_min <= lowest || {
+                        let d_lo = y_mid - f64::from(cur_min - 1) - 1e-9;
+                        d_lo > 0.0 && remaining < d_lo * d_lo
+                    };
+                    let hi_covered = cur_max >= highest || {
+                        let d_hi = f64::from(cur_max + 1) - y_mid - 1e-9;
+                        d_hi > 0.0 && remaining < d_hi * d_hi
+                    };
+                    if lo_covered && hi_covered {
+                        continue;
+                    }
+                }
                 let half_span = remaining.sqrt();
-                let y_low = (floor(yy - 0.5 - half_span) + 1).max(lowest);
-                let y_high = (ceil_double(yy - 0.5 + half_span) - 1).min(highest);
+                let y_low = (floor(y_mid - half_span) + 1).max(lowest);
+                let y_high = (ceil_double(y_mid + half_span) - 1).min(highest);
                 if y_low <= y_high {
-                    let index = (row + z) as usize;
-                    column_min[index] = column_min[index].min(y_low);
-                    column_max[index] = column_max[index].max(y_high);
+                    column_min[index] = cur_min.min(y_low);
+                    column_max[index] = cur_max.max(y_high);
                 }
             }
         }
     }
     let mut placed = 0;
+    let skip_air = !def.targets.iter().any(|target| target.target.may_match_air() || target.target.draws_on_air());
+    let pure_targets = def.targets.iter().all(|target| target.target.is_pure_state());
+    let mut last_hit: (BlockState, usize) = (BlockState::AIR, usize::MAX);
+    let mut last_miss: Option<BlockState> = skip_air.then_some(BlockState::AIR);
     for grid_x in touched_min[0]..=touched_max[0] {
         let x = x_start + grid_x;
         for grid_z in touched_min[1]..=touched_max[1] {
@@ -149,6 +169,10 @@ fn place_blob<L: FeatureLevel>(
             }
             let y_max = column_max[index];
             let z = z_start + grid_z;
+            if pure_targets {
+                placed += region.place_ore_column(def, random, x, z, y_min, y_max, skip_air, &mut last_hit, &mut last_miss);
+                continue;
+            }
             let whole_column = region.ensure_can_write([x, y_min, z]) && (y_max == y_min || region.ensure_can_write([x, y_max, z]));
             for y in y_min..=y_max {
                 let position = [x, y, z];
@@ -156,6 +180,9 @@ fn place_blob<L: FeatureLevel>(
                     continue;
                 }
                 let state = region.section_block(position);
+                if skip_air && state == BlockState::AIR {
+                    continue;
+                }
                 for target in def.targets {
                     if target.target.test(state, position, random) {
                         if keeps_air_exposure(def, |at| region.section_block(at), random, position) {
