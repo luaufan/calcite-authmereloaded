@@ -1,4 +1,12 @@
+channeling
 frostbites
+hanging-hits
+icicles
 portals
+seat-enchants
+wild-fire
+wild-lush-spawning
 wild-morning
+wild-siege
+wild-summoners
 zombified-piglins
