@@ -146,13 +146,10 @@ impl Level {
 
     #[cfg(test)]
     pub(in crate::world) fn beehives(&self) -> Vec<(Pos, Vec<(i32, i32)>)> {
-        use crate::world::Slot;
         let int = |bee: &Compound, key: &str| bee.get(key).and_then(Tag::int_value).unwrap_or(0);
         self.chunks
             .values()
-            .flat_map(|slot| match slot {
-                Slot::Loaded { entities, .. } => entities.iter(),
-            })
+            .flat_map(|slot| slot.entities.iter())
             .filter_map(|entity| match &entity.data {
                 Data::Beehive(hive) => Some((entity.pos, hive)),
                 _ => None,

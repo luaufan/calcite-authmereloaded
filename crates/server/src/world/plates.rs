@@ -47,8 +47,9 @@ pub enum CartCargo {
 pub struct Occupants(Vec<Occupant>);
 
 impl Occupants {
-    pub fn new(occupants: Vec<Occupant>) -> Occupants {
-        Occupants(occupants)
+    pub fn refill(&mut self, fill: impl FnOnce(&mut Vec<Occupant>)) {
+        self.0.clear();
+        fill(&mut self.0);
     }
 
     fn count(&self, area: &Aabb, living_only: bool) -> usize {

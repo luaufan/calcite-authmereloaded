@@ -1,4 +1,3 @@
-use calcite_java::JavaHashSet;
 use calcite_nbt::{Compound, Tag};
 
 use super::data::{CUSTOM_NAME_VISIBLE, NO_GRAVITY, SILENT, TICKS_FROZEN};
@@ -225,11 +224,7 @@ impl Entity {
             put("HasVisualFire", Tag::Byte(1));
         }
         if !self.tags.is_empty() && fields.wants("Tags") {
-            let mut tags = JavaHashSet::default();
-            for name in self.tags.iter() {
-                tags.insert(name.clone());
-            }
-            put("Tags", Tag::List(tags.iter().map(|name| Tag::String(name.clone())).collect()));
+            put("Tags", Tag::List(self.tags.java_order().map(|name| Tag::String(name.clone())).collect()));
         }
         if let Some(data) = self.custom_compound().filter(|data| !data.is_empty() && fields.wants("data")) {
             put("data", Tag::Compound(data.clone()));

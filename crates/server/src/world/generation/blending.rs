@@ -137,9 +137,7 @@ impl Level {
             let view = ChunkView { chunk: &proto.chunk, surface: proto.world_surface_wg(), biomes };
             return Some((proto.blending()?, view));
         }
-        let Some(Slot::Loaded { chunk, .. }) = self.chunks.get(&pos) else {
-            return None;
-        };
+        let Slot { chunk, .. } = self.chunks.get(&pos)?;
         let packed = chunk.kept.blending_data.as_ref().and_then(Packed::from_tag)?;
         let surface = chunk.kept.worldgen_heightmaps[1].as_deref();
         Some((packed, ChunkView { chunk, surface, biomes: OldBiomes::Chunk(chunk) }))

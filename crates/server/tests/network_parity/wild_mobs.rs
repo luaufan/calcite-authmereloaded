@@ -27,6 +27,7 @@ const REST: &[&str] = &[
 ];
 const THAWED: &[&[&str]] = &[SETTLE_SAVES, REST, THAW];
 const FROZEN: &[&[&str]] = &[SETTLE_SAVES];
+const LUSH_SETTLE_SAVES: &[&str] = &["fill -40 -64 -40 39 -64 39 minecraft:stone replace minecraft:bedrock"];
 const NOISE_SETTLE: &[&str] = &["fill 48 -64 -80 159 -64 31 minecraft:stone replace minecraft:bedrock", "save-all flush"];
 const FIRST_TICKS: u64 = 120;
 const LAST_TICKS: u64 = 80;
@@ -637,7 +638,7 @@ pub const SUMMONERS: Wild = Wild {
 
 pub const FIRE: Wild = Wild {
     group: FIRE_GROUP,
-    scene: &["difficulty normal", "time set 18000"],
+    scene: &["difficulty normal", "time set 18000", "setblock 8 -60 8 minecraft:smooth_stone_slab", "tp @s 8.5 -59.5 8.5 0 0"],
     masked: None,
     mobs: &[
         r#"summon ghast 26.5 -58 8.5 {UUID:[I;9,9,45,1],Tags:["wild"]}"#,
@@ -2095,8 +2096,8 @@ const MORNING_KILL: &[&str] = &[
     "gamerule players_sleeping_percentage 100",
     "time set noon",
     "kill @e[type=cat]",
-    "kill @e[type=item]",
     "fill 10 -60 8 11 -60 8 minecraft:air",
+    "kill @e[type=item]",
     "tp @s 8.5 -60 8.5 0 0",
 ];
 const MORNING_ACTS: &[Act] = &[
@@ -2781,7 +2782,7 @@ pub const LUSH_SPAWNING: Wild = Wild {
         r#"tellraw @s {"nbt":"Pos","entity":"@e[type=axolotl]"}"#,
         "execute if entity @e[type=tropical_fish]",
     ],
-    script: |session| play_ending(session, &LUSH_SPAWNING, SETUP, SPAWN_KILLS, FROZEN),
+    script: |session| play_ending(session, &LUSH_SPAWNING, SETUP, SPAWN_KILLS, &[LUSH_SETTLE_SAVES]),
 };
 
 pub struct FarSpawning {

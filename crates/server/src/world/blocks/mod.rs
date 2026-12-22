@@ -135,7 +135,7 @@ impl Level {
     }
 
     pub fn has_chunk(&self, x: i32, z: i32) -> bool {
-        self.chunk_map.has_chunk((x, z)) && matches!(self.chunks.get(&(x, z)), Some(Slot::Loaded { .. }))
+        self.chunk_map.has_chunk((x, z)) && self.chunks.contains_key(&(x, z))
     }
 
     pub fn has_chunk_now(&self, x: i32, z: i32) -> bool {
@@ -184,7 +184,7 @@ impl Level {
             return state;
         }
         match self.chunks.get(&(x >> 4, z >> 4)) {
-            Some(Slot::Loaded { chunk, .. }) => {
+            Some(Slot { chunk, .. }) => {
                 self.touch_chunk((x >> 4, z >> 4));
                 let state = chunk.block((x & 15) as usize, y, (z & 15) as usize);
                 self.chunks.remember([x, y, z], state);
@@ -198,9 +198,7 @@ impl Level {
     }
 
     pub(in crate::world) fn chunk_blocks(&self, key: (i32, i32)) -> Option<impl Fn(Pos) -> BlockState + '_> {
-        let Some(Slot::Loaded { chunk, .. }) = self.chunks.get(&key) else {
-            return None;
-        };
+        let Slot { chunk, .. } = self.chunks.get(&key)?;
         let (min_y, max_y, outside) = (self.min_y(), self.max_y(), *VOID_AIR);
         Some(move |[x, y, z]: Pos| if y < min_y || y > max_y { outside } else { chunk.block((x & 15) as usize, y, (z & 15) as usize) })
     }
@@ -210,9 +208,7 @@ impl Level {
         if !self.chunk_map.has_chunk(key) {
             return None;
         }
-        let Some(Slot::Loaded { chunk, .. }) = self.chunks.get(&key) else {
-            return None;
-        };
+        let Slot { chunk, .. } = self.chunks.get(&key)?;
         if !self.is_in_valid_bounds([x, y, z]) {
             return Some(*VOID_AIR);
         }
@@ -300,14 +296,12 @@ impl Level {
             self.update_neighbour_shapes(state, pos, neighbour_flags, limit - 1);
             self.update_indirect_neighbour_shapes(state, pos, neighbour_flags, limit - 1);
         }
-        self.queue_poi_change(pos, old, state);
+        self.update_poi(pos, old, state);
         true
     }
 
     fn set_chunk_block(&mut self, [x, y, z]: Pos, state: BlockState, side_effects: bool) -> Option<BlockState> {
-        let Some(Slot::Loaded { chunk, packet, .. }) = self.chunks.block_mut([x, y, z]) else {
-            return None;
-        };
+        let Slot { chunk, packet, .. } = self.chunks.block_mut([x, y, z])?;
         let chunk = Arc::make_mut(chunk);
         let changed = chunk.set_block((x & 15) as usize, y, (z & 15) as usize, state)?;
         let old = changed.old;
@@ -435,7 +429,7 @@ impl Level {
     }
 
     fn no_comparators_beside(&self, pos: Pos) -> bool {
-        let Some(Slot::Loaded { chunk, .. }) = self.chunks.get(&(pos[0] >> 4, pos[2] >> 4)) else {
+        let Some(Slot { chunk, .. }) = self.chunks.get(&(pos[0] >> 4, pos[2] >> 4)) else {
             return false;
         };
         no_comparators_at(chunk, pos[1])

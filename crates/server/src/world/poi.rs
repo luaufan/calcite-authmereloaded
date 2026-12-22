@@ -9,13 +9,6 @@ use crate::world::blocks::Pos;
 const SECTION_BLOCKS: usize = 4096;
 
 #[derive(Clone, Copy, Debug)]
-pub struct PoiChange {
-    pos: Pos,
-    old: Option<u16>,
-    new: Option<u16>,
-}
-
-#[derive(Clone, Copy, Debug)]
 pub enum PoiEvent {
     Added(Pos),
     Updated(Pos),
@@ -45,25 +38,20 @@ impl PoiWatch {
 }
 
 impl Level {
-    pub(in crate::world) fn queue_poi_change(&mut self, pos: Pos, old: BlockState, new: BlockState) {
+    pub(in crate::world) fn update_poi(&mut self, pos: Pos, old: BlockState, new: BlockState) {
         let (old, new) = (poi_type_of_state(u32::from(old.id())), poi_type_of_state(u32::from(new.id())));
-        if old != new {
-            self.poi_changes.push(PoiChange { pos, old, new });
+        if old == new {
+            return;
         }
-    }
-
-    pub fn apply_poi_changes(&mut self) {
         let poi = self.poi.get_mut();
-        for change in self.poi_changes.drain(..) {
-            if change.old.is_some() {
-                poi.remove(change.pos);
-                self.poi_watch.note(PoiEvent::Removed(change.pos));
-            }
-            if let Some(kind) = change.new
-                && poi.add(change.pos, kind)
-            {
-                self.poi_watch.note(PoiEvent::Added(change.pos));
-            }
+        if old.is_some() {
+            poi.remove(pos);
+            self.poi_watch.note(PoiEvent::Removed(pos));
+        }
+        if let Some(kind) = new
+            && poi.add(pos, kind)
+        {
+            self.poi_watch.note(PoiEvent::Added(pos));
         }
     }
 

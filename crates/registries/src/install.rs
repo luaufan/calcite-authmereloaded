@@ -7,6 +7,7 @@ use calcite_data::{
 use crate::fast_items::{chat_types, instruments, jukebox_songs};
 
 use crate::catalog::WORLD_REGISTRIES;
+use crate::codecs::presets::PARAMETER_LIST_REGISTRY;
 use crate::codecs::trial_spawner::TRIAL_SPAWNER_CONFIG;
 use crate::encode::encode;
 use calcite_nbt::Tag;
@@ -29,6 +30,19 @@ const HURT_SOUNDS: [(&str, &str); 6] = [
     ("freezing", "minecraft:entity.player.hurt_freeze"),
 ];
 
+const READ_IN_PLAY: [&str; 10] = [
+    DIMENSIONS,
+    PRESETS,
+    TRIAL_SPAWNERS,
+    PARAMETER_LIST_REGISTRY,
+    "minecraft:enchantment_provider",
+    "minecraft:test_environment",
+    "minecraft:test_instance",
+    "minecraft:trade_set",
+    "minecraft:villager_trade",
+    "minecraft:worldgen/block_state_provider",
+];
+
 pub type Element = (String, Value);
 
 static ELEMENTS: OnceLock<Vec<(&'static str, Vec<Element>)>> = OnceLock::new();
@@ -39,7 +53,8 @@ pub fn installed() -> bool {
 
 pub fn elements(registry: &str) -> &'static [Element] {
     let installed = ELEMENTS.get().expect("the world registries are loaded before their elements are read");
-    installed.iter().find(|(name, _)| *name == registry).map_or(&[], |(_, entries)| entries)
+    let (_, entries) = installed.iter().find(|(name, _)| *name == registry).unwrap_or_else(|| panic!("{registry} isn't in READ_IN_PLAY, so its elements were dropped after startup"));
+    entries
 }
 
 pub fn raw_entries(registry: &str) -> Vec<(&'static str, &'static str)> {
@@ -52,7 +67,10 @@ pub fn trial_spawner_config(id: &str) -> Option<Tag> {
 }
 
 pub fn install(registries: &[LoadedRegistry]) {
-    let elements = registries.iter().map(|registry| (registry.data.name, registry.entries.iter().map(|entry| (entry.id.clone(), entry.value.clone())).collect())).collect();
+    let elements = READ_IN_PLAY
+        .iter()
+        .map(|name| (*name, find(registries, name).entries.iter().map(|entry| (entry.id.clone(), entry.value.clone())).collect()))
+        .collect();
     if ELEMENTS.set(elements).is_err() {
         panic!("the world registries are installed once per process");
     }

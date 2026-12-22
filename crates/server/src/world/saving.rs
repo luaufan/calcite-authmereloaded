@@ -70,7 +70,7 @@ impl Level {
     }
 
     fn is_unsaved(&self, chunk: ChunkPos) -> bool {
-        matches!(self.chunks.get(&chunk), Some(Slot::Loaded { unsaved: true, .. }))
+        matches!(self.chunks.get(&chunk), Some(Slot { unsaved: true, .. }))
     }
 
     pub(super) fn save(&mut self, index: usize, chunk: ChunkPos, game_time: i64) -> Option<SaveJob> {
@@ -78,7 +78,7 @@ impl Level {
             self.poi_save_failed(chunk, &error);
         }
         self.note_levelled();
-        if !self.is_unsaved(chunk) || matches!(self.chunks.get(&chunk), Some(Slot::Loaded { imposter: true, .. })) {
+        if !self.is_unsaved(chunk) || matches!(self.chunks.get(&chunk), Some(Slot { imposter: true, .. })) {
             return None;
         }
         self.sync_column_light(chunk);

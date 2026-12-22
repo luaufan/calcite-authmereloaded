@@ -193,14 +193,4 @@ impl Airspace for LevelAirspace<'_> {
     fn world(&self) -> Option<(&World, usize)> {
         self.world
     }
-
-    fn spares(&self, owner: Member, target: Member) -> bool {
-        let (Member::Player(owner), Member::Player(target), Some((world, _))) = (owner, target, self.world) else {
-            return false;
-        };
-        let (Some(owner), Some(target)) = (self.mark(owner), self.mark(target)) else {
-            return false;
-        };
-        !world.player_can_harm_player(owner.uuid, target.uuid)
-    }
 }

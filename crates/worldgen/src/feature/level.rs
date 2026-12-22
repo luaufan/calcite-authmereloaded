@@ -88,18 +88,6 @@ pub trait LevelReader {
         fluid(self.block(position))
     }
 
-    fn loading_block(&mut self, position: [i32; 3]) -> BlockState {
-        self.block(position)
-    }
-
-    fn loading_fluid(&mut self, position: [i32; 3]) -> Fluid {
-        fluid(self.loading_block(position))
-    }
-
-    fn loading_height(&mut self, kind: HeightmapKind, x: i32, z: i32) -> i32 {
-        self.height(kind, x, z)
-    }
-
     fn any_height_at_least(&self, kind: HeightmapKind, [min_x, min_z]: [i32; 2], [max_x, max_z]: [i32; 2], min_y: i32) -> bool {
         if min_x <= max_x && min_z <= max_z && self.height(kind, (min_x + max_x) >> 1, (min_z + max_z) >> 1) >= min_y {
             return true;

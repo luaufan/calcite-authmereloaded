@@ -171,7 +171,12 @@ impl<C: MobView> Goal<C> for TemptGoal {
                 targeting.nearest_player(mob, origin, |player| items(player.hands[0]) || items(player.hands[1]))
             }
             Lure::Mob => {
-                let ids: Vec<i32> = mob.players().iter().filter(|player| mob.lures(player.hands[0]) || mob.lures(player.hands[1])).map(|player| player.glimpse.id).collect();
+                let ids: Vec<i32> = mob
+                    .players()
+                    .iter()
+                    .filter(|player| targeting.reaches(mob, &player.glimpse, player.visibility) && (mob.lures(player.hands[0]) || mob.lures(player.hands[1])))
+                    .map(|player| player.glimpse.id)
+                    .collect();
                 targeting.nearest_player(mob, origin, |player| ids.contains(&player.glimpse.id))
             }
         };

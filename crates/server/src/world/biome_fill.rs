@@ -7,7 +7,7 @@ use super::{Level, Slot};
 
 impl Level {
     pub fn fill_biomes(&mut self, (x, z): (i32, i32), resolve: impl FnMut([i32; 3], u32) -> u32) {
-        let Some(Slot::Loaded { chunk, packet, .. }) = self.chunks.get_mut(&(x, z)) else {
+        let Some(Slot { chunk, packet, .. }) = self.chunks.get_mut(&(x, z)) else {
             return;
         };
         *packet = None;
@@ -15,9 +15,7 @@ impl Level {
     }
 
     pub fn biome_data(&self, (x, z): (i32, i32)) -> Option<Vec<u8>> {
-        let Some(Slot::Loaded { chunk, .. }) = self.chunks.get(&(x, z)) else {
-            return None;
-        };
+        let Slot { chunk, .. } = self.chunks.get(&(x, z))?;
         let mut sections = Vec::new();
         for section in &chunk.sections {
             write_container(&mut sections, &section.biomes);

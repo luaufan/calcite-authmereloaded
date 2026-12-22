@@ -7,7 +7,7 @@ use crate::world::{Level, Slot};
 impl Level {
     pub(super) fn sync_column_from(&mut self, pos: (i32, i32), column: &ColumnLight, light_correct: bool) -> bool {
         let chunk = match (self.chunks.get_mut(&pos), self.protos.get_mut(&pos)) {
-            (Some(Slot::Loaded { chunk, packet, .. }), _) => {
+            (Some(Slot { chunk, packet, .. }), _) => {
                 *packet = None;
                 Arc::make_mut(chunk)
             }
@@ -49,7 +49,7 @@ fn transient_emitter_leaves_no_saved_block_light() {
     level.set_block(pos, state("minecraft:air"), UPDATE_ALL);
     level.update_light();
     for (chunk_pos, section_y) in [((0, 0), -3), ((0, 1), -4)] {
-        let Some(Slot::Loaded { chunk, .. }) = level.chunks.get(&chunk_pos) else {
+        let Some(Slot { chunk, .. }) = level.chunks.get(&chunk_pos) else {
             panic!("expected a loaded test chunk");
         };
         let index = (section_y - level.light.min_light_section) as usize;

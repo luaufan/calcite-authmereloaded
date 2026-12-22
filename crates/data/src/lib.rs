@@ -104,7 +104,7 @@ pub use recipes::{
     banner_color, crafting_remainder, dye_diffuse_color, firework_color, install_recipes, recipes,
 };
 pub use redstone::{ButtonClicks, Instrument, PushReaction, RedstoneRule, instrument_named, note_pitch};
-pub use registries::{Registry, entry_id, install_synchronized, particle_id, registry, registry_names, synchronized_entries, synchronized_installed, synchronized_registries};
+pub use registries::{Registry, entry_id, install_synchronized, particle_id, registry, registry_names, synchronized_entries, synchronized_installed, synchronized_registries, world_registry_entries};
 pub use runtime_id::RuntimeId;
 pub use respawn::{BedBehavior, BedRule, BedTime, RespawnRole};
 pub use slot_ranges::{SlotRangeData, slot_range, slot_ranges};

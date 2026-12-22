@@ -1,0 +1,180 @@
+# Settings of tools/vanilladiff: which parts of a vanilla reference (.vanilla/<version>/) are compared, and which Calcite
+# paths own each kind of change. Paths are relative to the repository root unless they name a vanilla folder.
+
+# Where the vanilla references live and where each comparison's checklist is written (<old>-<new>.toml).
+vanilla = ".vanilla"
+checklists = "updates"
+
+# The document whose sentences name vanilla classes next to the Calcite files that port them.
+architecture = "ARCHITECTURE.md"
+
+# Decompiled Java under .vanilla/<version>/src: the package folders compared, and those left out. The data generators are
+# left out because the data comparison already covers what they write.
+java_roots = ["net", "com"]
+skip_java = ["net/minecraft/data/"]
+
+# Files and folders of .vanilla/<version>/ compared as data: the jar's datapack, its language files, its version stamp and
+# the data generator's reports.
+data_paths = ["src/data", "src/assets", "src/version.json", "generated/reports"]
+
+# Keys dropped from a structure template's root before comparing, since every release restamps them.
+nbt_ignored_keys = ["DataVersion"]
+
+# Reports split into one checklist entry per key of the object found by following `at` from the file's root.
+[[split]]
+file = "generated/reports/blocks.json"
+at = []
+
+[[split]]
+file = "generated/reports/registries.json"
+at = []
+
+[[split]]
+file = "generated/reports/packets.json"
+at = []
+
+[[split]]
+file = "generated/reports/commands.json"
+at = ["children"]
+
+# Calcite paths that own the changes whose id starts with a prefix; the longest matching prefix wins. A Java change also
+# takes the files that ARCHITECTURE.md names in the sentences mentioning its class, which come first.
+[[owner]]
+prefix = "java:net.minecraft.world.level.levelgen"
+paths = ["crates/worldgen"]
+
+[[owner]]
+prefix = "java:net.minecraft.world.level.levelgen.structure"
+paths = ["crates/structures"]
+
+[[owner]]
+prefix = "java:net.minecraft.world.level.levelgen.LegacyRandomSource"
+paths = ["crates/random"]
+
+[[owner]]
+prefix = "java:net.minecraft.world.level.levelgen.Xoroshiro"
+paths = ["crates/random"]
+
+[[owner]]
+prefix = "java:net.minecraft.world.level.levelgen.RandomSupport"
+paths = ["crates/random"]
+
+[[owner]]
+prefix = "java:net.minecraft.world.level.levelgen.PositionalRandomFactory"
+paths = ["crates/random"]
+
+[[owner]]
+prefix = "java:net.minecraft.world.level.levelgen.BitRandomSource"
+paths = ["crates/random"]
+
+[[owner]]
+prefix = "java:net.minecraft.util.RandomSource"
+paths = ["crates/random"]
+
+[[owner]]
+prefix = "java:net.minecraft.world.level.biome"
+paths = ["crates/worldgen"]
+
+[[owner]]
+prefix = "java:net.minecraft.world.level.pathfinder"
+paths = ["crates/pathfinding"]
+
+[[owner]]
+prefix = "java:net.minecraft.world.level.lighting"
+paths = ["crates/lighting"]
+
+[[owner]]
+prefix = "java:net.minecraft.world.level.chunk.storage"
+paths = ["crates/anvil", "crates/world"]
+
+[[owner]]
+prefix = "java:net.minecraft.world.level.storage"
+paths = ["crates/world"]
+
+[[owner]]
+prefix = "java:net.minecraft.world.level.storage.loot"
+paths = ["crates/loot"]
+
+[[owner]]
+prefix = "java:net.minecraft.world.phys"
+paths = ["crates/physics"]
+
+[[owner]]
+prefix = "java:net.minecraft.world.entity.ai"
+paths = ["crates/ai"]
+
+[[owner]]
+prefix = "java:net.minecraft.world.item"
+paths = ["crates/items"]
+
+[[owner]]
+prefix = "java:net.minecraft.world.item.crafting"
+paths = ["crates/recipes"]
+
+[[owner]]
+prefix = "java:net.minecraft.advancements"
+paths = ["crates/advancements"]
+
+[[owner]]
+prefix = "java:net.minecraft.nbt"
+paths = ["crates/nbt", "crates/snbt"]
+
+[[owner]]
+prefix = "java:net.minecraft.util.datafix"
+paths = ["crates/datafix"]
+
+[[owner]]
+prefix = "java:net.minecraft.network"
+paths = ["crates/protocol"]
+
+[[owner]]
+prefix = "java:net.minecraft.core.registries"
+paths = ["crates/registries"]
+
+[[owner]]
+prefix = "java:net.minecraft.resources"
+paths = ["crates/registries"]
+
+[[owner]]
+prefix = "java:com.mojang.math"
+paths = ["crates/math"]
+
+[[owner]]
+prefix = "java:net.minecraft"
+paths = ["crates/server"]
+
+[[owner]]
+prefix = "data:src/data/minecraft/worldgen"
+paths = ["crates/worldgen"]
+
+[[owner]]
+prefix = "data:src/data/minecraft/structure"
+paths = ["crates/structures"]
+
+[[owner]]
+prefix = "data:src/data/minecraft/loot_table"
+paths = ["crates/loot"]
+
+[[owner]]
+prefix = "data:src/data/minecraft/recipe"
+paths = ["crates/recipes"]
+
+[[owner]]
+prefix = "data:src/data/minecraft/advancement"
+paths = ["crates/advancements"]
+
+[[owner]]
+prefix = "data:src/data"
+paths = ["crates/registries"]
+
+[[owner]]
+prefix = "data:src/assets"
+paths = ["crates/gamefiles"]
+
+[[owner]]
+prefix = "data:src/version.json"
+paths = ["vanilla.toml", "crates/data"]
+
+[[owner]]
+prefix = "data:generated/reports"
+paths = ["crates/data"]

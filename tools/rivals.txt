@@ -1,18 +1,19 @@
 # Servers the benchmarks compare with Calcite besides vanilla, set up by tools/rivals.sh in .rivals/<side>/.
 # Each line: side, file inside that folder, checksum (algorithm:hex, or - when the source publishes none), URL.
-# paper: Paper's latest build with its default settings; 26.4 has only alpha builds so far.
+# paper: Paper's latest build with its default settings; 26.4.1 has only alpha builds so far.
 # fabric: the Fabric loader with every server optimization mod that keeps vanilla's behaviour and has a build for this
 #   version, with C2ME for chunks and ScalableLux for light, and zfastnoise, zfastsurface and zmaterial-rule-compiler
 #   for world generation (zfastnoise took over from Noisium, which has no build for this version).
 # moonrise: Lithium, FerriteCore, Krypton, ModernFix and Structure Layout Optimizer with Moonrise (Paper's chunk and
-#   light system), which C2ME, ScalableLux, the z mods and VMP are incompatible with; Jasione has no 26.4 build yet.
+#   light system), which C2ME, ScalableLux, the z mods and VMP are incompatible with; Jasione has no 26.4 build yet, and
+#   Krypton's and ModernFix's 26.4 builds accept 26.4.1.
 # fabric-tuned: fabric plus ServerCore and Async, which change behaviour the way Paper's settings do.
 # fabric-c2me, fabric-lithium, fabric-moonrise, fabric-all: 26.4 sets for tools/flyover.sh, each mod on its own and then
 #   every chunk mod that works together (C2ME, Lithium, ScalableLux, Krypton, VMP); fabric and fabric-tuned are still 26.3.
 # calcitemc: the other Minecraft server named Calcite (calcitemc.com, written in Calx), its Linux nightly with default
 #   settings; a .tar.gz is unpacked into the side's folder, and bench-common.sh runs its calcite binary.
 
-paper paper.jar sha256:e5fc7968d3f398c7d1a14de363a4d10863156746ddf117740ee20b6587e5d480 https://fill-data.papermc.io/v1/objects/e5fc7968d3f398c7d1a14de363a4d10863156746ddf117740ee20b6587e5d480/paper-26.4-66.jar
+paper paper.jar sha256:4fb4350f1b0f19aab3b0f0467b7f0c2607b2d14f4b2920b8605eef35b2c28e20 https://fill-data.papermc.io/v1/objects/4fb4350f1b0f19aab3b0f0467b7f0c2607b2d14f4b2920b8605eef35b2c28e20/paper-26.4.1-81.jar
 
 fabric fabric-server-launch.jar - https://meta.fabricmc.net/v2/versions/loader/26.3/0.20.1/1.1.2/server/jar
 fabric mods/fabric-api-0.166.2+26.3.jar sha512:fb686a9fa923248328107a12498229d6951e316257f18b7d0e4cbd6885ba447ed50a44076a8a5ba47cfe2043b329db3587ab000aeab1face26b2587a5d4ba6b5 https://cdn.modrinth.com/data/P7dR8mSH/versions/Zns5SSRA/fabric-api-0.166.2%2B26.3.jar
@@ -31,15 +32,15 @@ fabric mods/zfastnoise-1.1.3+26.3.jar sha512:5c92f6b9f8683e443439db672455ea5be50
 fabric mods/zfastsurface-1.0.1+26.3.jar sha512:7fe49359ceb93a01f082d6338562f423e3ab7db7a198803a7d7dea30acd4b570ea8e1cf558298f20e9887052638753f23dde3bbe6cf755e519cd0c1854842a19 https://cdn.modrinth.com/data/FRSaEVFk/versions/dsajJ1G9/zfastsurface-1.0.1%2B26.3.jar
 fabric mods/zmatcomp-1.1.5+26.3.jar sha512:4c1c84f049e7b973168b5f3611e9a16701fac3adb27e0043940476c33b707e7752d7d9e604fefaefa1f8e530560f75ac86ef1c85bc79f2db6e6dd6d78f5f1fcc https://cdn.modrinth.com/data/vnpqfrJN/versions/DkIySDTO/zmatcomp-1.1.5%2B26.3.jar
 
-moonrise fabric-server-launch.jar - https://meta.fabricmc.net/v2/versions/loader/26.4/0.20.1/1.1.2/server/jar
-moonrise mods/fabric-api-0.169.4+26.4.jar sha512:2fedf0a73f9cee4470fd84c3e6b39413f0a04d84d7a490ea47670747fb026d42d58fae04dd45113ce86e4f6f22fa52bf850d999af68e4260d3df8bde6ddc7dbb https://cdn.modrinth.com/data/P7dR8mSH/versions/7GNp109z/fabric-api-0.169.4%2B26.4.jar
-moonrise mods/lithium-fabric-0.27.0+mc26.4.jar sha512:1d0913abd81d71841010208f813e9c641a3072ee85a28f2fedc10138ac83d4a395270b624f7157431d31f73bfe2207c367ac82aa436963a62c0e69ed40ede0d6 https://cdn.modrinth.com/data/gvQqBUqZ/versions/TeGISspc/lithium-fabric-0.27.0%2Bmc26.4.jar
+moonrise fabric-server-launch.jar - https://meta.fabricmc.net/v2/versions/loader/26.4.1/0.20.1/1.1.2/server/jar
+moonrise mods/fabric-api-0.170.0+26.4.1.jar sha512:578441b06a128316751ee0747384d63dafac2d9af04d512ddce71fca07d23c704e457203760b9e35401e448f59962ad1899cd5edc580e1c207190e3f27c5baa9 https://cdn.modrinth.com/data/P7dR8mSH/versions/ePTbzLyF/fabric-api-0.170.0%2B26.4.1.jar
+moonrise mods/lithium-fabric-0.27.1+mc26.4.jar sha512:fa48f8b2626f7186eb8764dd29e946f489e0b158696e69e1626a204b0036d1d95964f50f774ab18097ed4b71ffeafd6b9d1b1fb8ca10eaa1eec10d1ca2b2599a https://cdn.modrinth.com/data/gvQqBUqZ/versions/8yeb3Imo/lithium-fabric-0.27.1%2Bmc26.4.jar
 moonrise mods/ferritecore-9.0.0-fabric.jar sha512:d81fa97e11784c19d42f89c2f433831d007603dd7193cee45fa177e4a6a9c52b384b198586e04a0f7f63cd996fed713322578bde9a8db57e1188854ae5cbe584 https://cdn.modrinth.com/data/uXXizFIs/versions/d5ddUdiB/ferritecore-9.0.0-fabric.jar
 moonrise mods/krypton-0.3.3.jar sha512:bc716c934419c7aef55d5d421332cfa7714f371d56ccbf99924f7448e2c2948d43c959e2eb4fb76d4f1adea3e6838e46090f2ef0d5e32af7fddce16b8359c45f https://cdn.modrinth.com/data/fQEb0iXm/versions/2nI9XGAq/krypton-0.3.3.jar
 moonrise mods/modernfix-5.27.21-build.3.jar sha512:f56abbd1b2e5c3a1936862e37e7ee6fc6b649b34ffb3c48e269b982164a7b76f8a44aec758e4381943cff17b841b80805a0d8566d908b13afbfc2b90e86ecf00 https://cdn.modrinth.com/data/TjSm1wrD/versions/TUEDNfZl/modernfix-5.27.21-build.3.jar
-moonrise mods/structure_layout_optimizer-1.1.6+26.4-fabric.jar sha512:697af22435eaaa5f667e58c59871583e87aad2d4998307987ac655c165cb52148ec35e847b9604154479a9a491588960c4b40d80d57bd5d321c6256ebfb7839a https://cdn.modrinth.com/data/ayPU0OHc/versions/nqTY9WBp/structure_layout_optimizer-1.1.6%2B26.4-fabric.jar
+moonrise mods/structure_layout_optimizer-1.1.7+26.4.1-fabric.jar sha512:bdbae9cdce7013c4cf592d7070989a32f86be9484933db10c48f799b624039284514a0d6d1f000c614ce5c826dead6dea0d613d5fe9b279c2aa59c40824e700c https://cdn.modrinth.com/data/ayPU0OHc/versions/LMoUD09i/structure_layout_optimizer-1.1.7%2B26.4.1-fabric.jar
 moonrise mods/ResourcefulConfig-7.0.0.jar sha512:99ae7df96c9a9822d3193a35b953500c7be05329c9646671ef3a2c5d31a16aead680231600c628ef464d6dd8dd89f18cc90956f7dd318f638b2c8aafdf6ef466 https://cdn.modrinth.com/data/M1953qlQ/versions/wgWQV1e7/ResourcefulConfig-7.0.0.jar
-moonrise mods/Moonrise-Fabric-1.3.0+359e7c2.jar sha512:c8526dd83a244455f854d1bc62b52b093a75bb771b63c0f8c64c9faa92e127523c44fe0f2a6f6c2e24915358c4025b3ad3569685d26a058a342a92f2464b4fb7 https://cdn.modrinth.com/data/KOHu7RCS/versions/pvg09bRV/Moonrise-Fabric-1.3.0%2B359e7c2.jar
+moonrise mods/Moonrise-Fabric-1.4.0+267408d.jar sha512:16c19180cbbf3037ea4c81056e9885227ef3806dc7c9cbe55ee4bb6f7aa1f65d97d3b78c8b33610a8a552a81ddda624679bad7f7623bcb5b36a8332844594c71 https://cdn.modrinth.com/data/KOHu7RCS/versions/NfMg78PM/Moonrise-Fabric-1.4.0%2B267408d.jar
 
 fabric-tuned fabric-server-launch.jar - https://meta.fabricmc.net/v2/versions/loader/26.3/0.20.1/1.1.2/server/jar
 fabric-tuned mods/fabric-api-0.166.2+26.3.jar sha512:fb686a9fa923248328107a12498229d6951e316257f18b7d0e4cbd6885ba447ed50a44076a8a5ba47cfe2043b329db3587ab000aeab1face26b2587a5d4ba6b5 https://cdn.modrinth.com/data/P7dR8mSH/versions/Zns5SSRA/fabric-api-0.166.2%2B26.3.jar

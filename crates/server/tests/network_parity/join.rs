@@ -97,6 +97,8 @@ pub struct Transcript {
     pub refreshed_effect: Option<i32>,
     pub pulsing_kinds: Vec<i32>,
     pub attributes_last: bool,
+    pub unsettled_end_light: bool,
+    dimension: String,
     pub stepping: Stepping,
     pub time_syncs: u64,
 }
@@ -161,6 +163,7 @@ impl Transcript {
             attributes_last: self.attributes_last,
             exact_pitches: self.exact_pitches,
             exact_items: self.exact_items,
+            unsettled_end_light: self.unsettled_end_light,
         }
     }
 
@@ -194,6 +197,7 @@ impl Transcript {
         self.attributes_last = flags.attributes_last;
         self.exact_pitches = flags.exact_pitches;
         self.exact_items = flags.exact_items;
+        self.unsettled_end_light = flags.unsettled_end_light;
     }
 
     pub fn note(&mut self, note: String) {
@@ -248,6 +252,15 @@ impl Transcript {
 
     fn current_step(&self) -> Option<usize> {
         self.packets.iter().rposition(|entry| entry.starts_with("step "))
+    }
+
+    fn unsettled_light(&self, position: (i32, i32)) -> bool {
+        self.unsettled_end_light && crate::portals::unsettled_end_light(&self.dimension, position.0, position.1)
+    }
+
+    fn drop_unsettled_light(&self, mut reader: Reader) -> bool {
+        reader.varint().expect("packet id");
+        self.unsettled_light((reader.varint().expect("chunk x"), reader.varint().expect("chunk z")))
     }
 
     fn fold_same_step_light(&mut self, mut reader: Reader) -> bool {

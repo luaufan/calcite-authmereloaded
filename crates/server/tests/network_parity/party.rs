@@ -30,6 +30,10 @@ impl Party<'_> {
         self.session(name).transcript.chunk_order = record;
     }
 
+    pub fn skip_unsettled_end_light(&mut self, name: &str) {
+        self.session(name).transcript.unsettled_end_light = true;
+    }
+
     pub fn confirm_teleports(&mut self, name: &str) {
         self.session(name).transcript.confirm_teleports = true;
     }

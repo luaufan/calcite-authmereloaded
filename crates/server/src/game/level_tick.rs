@@ -77,7 +77,6 @@ impl Game {
         }
         self.recompute_reshaped_paths(level);
         self.shared.world.levels[level].load_missed_starts();
-        self.shared.world.levels[level].apply_poi_changes();
         self.profiler.push("entityManagement");
         self.manage_entities(level);
         self.profiler.pop_push("entityTracking");

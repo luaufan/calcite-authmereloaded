@@ -12,6 +12,7 @@ use calcite_data::Direction;
 
 use crate::definition::PortalPlacement;
 use crate::geometry::BoundingBox;
+use crate::place::monument::Layout;
 use fortress::FortressData;
 use mineshaft::Shaft;
 use ruined_portal::PortalProperties;
@@ -27,6 +28,7 @@ pub enum LegacyData {
     Fortress(FortressData),
     Stronghold(StrongholdData),
     EndCity { overwrite: bool },
+    Monument(Box<Layout>),
 }
 
 pub const MAIN_CHEST: usize = 0;

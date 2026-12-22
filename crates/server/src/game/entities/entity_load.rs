@@ -96,7 +96,7 @@ impl Entity {
                 }
                 super::tag_index::note_tags(self.id, tags.iter().filter(|tag| !self.tags.contains(tag)).map(String::as_str));
             }
-            self.tags = super::tag_set::TagSet::new(tags);
+            self.tags.replace(tags);
         }
         self.pending_team = input.string("Team").map(Box::from);
     }

@@ -93,6 +93,11 @@ fn id_maps(lists: impl Iterator<Item = (&'static str, &'static [&'static str])>)
     lists.map(|(name, entries)| (name, entries.iter().enumerate().map(|(id, entry)| (*entry, id as u32)).collect())).collect()
 }
 
+pub fn world_registry_entries(name: &str) -> &'static [&'static str] {
+    let installed = INSTALLED.get().expect("the world registries are loaded before their entries are read");
+    installed.registries.iter().chain(&installed.unsynced).find(|registry| registry.name == name).unwrap_or_else(|| panic!("{name} is a world registry")).entries
+}
+
 static ENTRY_IDS: LazyLock<HashMap<&'static str, HashMap<&'static str, u32>>> = LazyLock::new(|| {
     let built_in = REGISTRIES.iter().map(|registry| (registry.name, registry.entries));
     let synchronized = SYNCHRONIZED_REGISTRIES.iter().map(|synced| (synced.name, synced.entries));

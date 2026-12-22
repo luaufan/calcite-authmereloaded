@@ -38,17 +38,19 @@ impl Targeting {
     }
 
     pub fn test<C: MobView>(&self, mob: &mut C, target: &Glimpse, seen_by_anyone: bool, visibility: f64) -> bool {
-        if target.id == mob.id() || !seen_by_anyone {
+        if target.id == mob.id() || !seen_by_anyone || !self.reaches(mob, target, visibility) {
             return false;
         }
-        if self.range > 0.0 {
-            let modifier = if self.test_invisible { visibility } else { 1.0 };
-            let distance = (self.range * modifier).max(MIN_VISIBILITY_DISTANCE);
-            if mob.distance_to_sqr(target.position) > distance * distance {
-                return false;
-            }
-        }
         !self.check_line_of_sight || mob.has_line_of_sight(target)
+    }
+
+    pub fn reaches<C: MobView>(&self, mob: &C, target: &Glimpse, visibility: f64) -> bool {
+        if self.range <= 0.0 {
+            return true;
+        }
+        let modifier = if self.test_invisible { visibility } else { 1.0 };
+        let distance = (self.range * modifier).max(MIN_VISIBILITY_DISTANCE);
+        mob.distance_to_sqr(target.position) <= distance * distance
     }
 
     pub fn nearest_player<C: MobView>(
@@ -57,12 +59,13 @@ impl Targeting {
         origin: [f64; 3],
         selector: impl Fn(&PlayerGlimpse) -> bool,
     ) -> Option<PlayerGlimpse> {
-        let players = mob.players().to_vec();
         let mut best: Option<(f64, PlayerGlimpse)> = None;
-        for player in players {
-            if !player.seen_by_anyone || !selector(&player) {
+        for index in 0..mob.players().len() {
+            let player = &mob.players()[index];
+            if !player.seen_by_anyone || !self.reaches(mob, &player.glimpse, player.visibility) || !selector(player) {
                 continue;
             }
+            let player = *player;
             if !self.test(mob, &player.glimpse, player.seen_by_anyone, player.visibility) {
                 continue;
             }

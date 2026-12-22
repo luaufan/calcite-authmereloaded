@@ -116,9 +116,7 @@ impl Scenario {
             .level
             .chunks
             .values()
-            .flat_map(|slot| match slot {
-                Slot::Loaded { entities, .. } => entities.iter(),
-            })
+            .flat_map(|slot| slot.entities.iter())
             .filter(|entity| CHESTS.contains(&type_name(entity.kind)))
             .filter_map(|entity| {
                 let items: Vec<String> = entity
@@ -150,7 +148,7 @@ impl Scenario {
                 data.indices[index] = Some(coordinates.split(',').map(|value| value.parse().expect("a coordinate")).collect());
             }
         }
-        if let Some(Slot::Loaded { chunk: loaded, .. }) = self.shell.level.chunks.get_mut(&chunk) {
+        if let Some(Slot { chunk: loaded, .. }) = self.shell.level.chunks.get_mut(&chunk) {
             Arc::make_mut(loaded).kept.upgrade_data = Some(data);
         }
         self.shell.level.upgrade_chunk(chunk);

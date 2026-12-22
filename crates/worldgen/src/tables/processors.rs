@@ -26,7 +26,7 @@ impl<'r> Processors<'r> {
 
     pub fn installed(taken: usize) -> Processors<'static> {
         Processors {
-            ids: calcite_registries::elements(PROCESSOR_LISTS).iter().enumerate().map(|(index, (id, _))| (id.as_str(), index as u16)).collect(),
+            ids: calcite_data::world_registry_entries(PROCESSOR_LISTS).iter().enumerate().map(|(index, id)| (*id, index as u16)).collect(),
             lists: (0..taken).map(|_| Vec::new()).collect(),
         }
     }

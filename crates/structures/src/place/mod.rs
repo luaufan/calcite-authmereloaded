@@ -11,7 +11,7 @@ mod jigsaw;
 mod jungle_temple;
 mod mineshaft;
 mod mobs;
-mod monument;
+pub mod monument;
 mod nether_fossil;
 mod ocean_ruin;
 mod ruined_portal;

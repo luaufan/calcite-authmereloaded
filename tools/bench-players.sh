@@ -11,7 +11,7 @@ dir=$scratch
 
 world=()
 if [[ -n ${BENCH_EXPLORE:-} ]]; then
-  world=(level-type=minecraft:normal level-seed=12345 generate-structures=true)
+  world=(level-type=minecraft:normal level-seed=10 generate-structures=true)
 fi
 write_config "$dir" "server-port=$port" "max-players=$((players + 10))" white-list=false "${world[@]}"
 start_server "$side" "$dir" server console

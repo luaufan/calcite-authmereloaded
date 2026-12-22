@@ -59,6 +59,13 @@ impl Outbox {
         Ok(())
     }
 
+    pub fn send_with_tick(&self, command: Command) {
+        let mut queue = self.queue();
+        if !queue.closed {
+            queue.commands.push(command);
+        }
+    }
+
     pub fn hold(&self) {
         self.queue().held = true;
     }

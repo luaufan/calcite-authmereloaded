@@ -8,7 +8,6 @@ use calcite_nbt::Tag;
 use crate::catalog::WORLD_REGISTRIES;
 use crate::decode::{Decoding, Named, decode};
 use crate::encode::encode;
-use crate::install::elements;
 use crate::schema::Schema;
 use crate::text::installed;
 use crate::value::Value;
@@ -71,7 +70,7 @@ pub fn decode_installed_tag(schema: &'static Schema, tag: &Tag) -> Result<Value,
 
 pub fn decode_inline(registry: &str, tag: &Tag) -> Result<Tag, String> {
     let (value, references) = decode_referencing(registry, tag)?;
-    if let Some((registry, id)) = references.into_iter().find(|(registry, id)| !elements(registry).iter().any(|(known, _)| known == id)) {
+    if let Some((registry, id)) = references.into_iter().find(|(registry, id)| calcite_data::entry_id(registry, id).is_none()) {
         return Err(format!("Failed to get element {id} from registry {registry}"));
     }
     Ok(value)

@@ -1,0 +1,205 @@
+# What changed from vanilla 26.4 to 26.4.1, written by tools/vanilladiff scan. Set each status to ported or
+# no-impact once Calcite follows the change, with a note naming the commit or the reason; a scan keeps both
+# while the change stays the same and sets it back to pending when it differs.
+old = "26.4"
+new = "26.4.1"
+
+[[change]]
+id = "data:src/version.json"
+kind = "changed"
+digest = "71d7b871b6d8"
+owners = ["vanilla.toml", "crates/data"]
+status = "ported"
+note = "a7a8448f8: vanilla.toml and network.toml at protocol 779, data version 5141"
+
+[[change]]
+id = "java:net.minecraft.DetectedVersion#createBuiltIn(String,String,boolean)"
+kind = "changed"
+digest = "14e9eed0eed1"
+owners = ["crates/server"]
+status = "ported"
+note = "a7a8448f8: data version 5141"
+
+[[change]]
+id = "java:net.minecraft.SharedConstants#RELEASE_NETWORK_PROTOCOL_VERSION"
+kind = "changed"
+digest = "0807dea98814"
+owners = ["crates/server"]
+status = "ported"
+note = "a7a8448f8: protocol 779, world version 5141"
+
+[[change]]
+id = "java:net.minecraft.SharedConstants#SNAPSHOT_NETWORK_PROTOCOL_VERSION"
+kind = "changed"
+digest = "685bdc4ae6b6"
+owners = ["crates/server"]
+status = "ported"
+note = "a7a8448f8: protocol 779, world version 5141"
+
+[[change]]
+id = "java:net.minecraft.SharedConstants#WORLD_VERSION"
+kind = "changed"
+digest = "225f116cc0e6"
+owners = ["crates/server"]
+status = "ported"
+note = "a7a8448f8: protocol 779, world version 5141"
+
+[[change]]
+id = "java:net.minecraft.SharedConstants#getProtocolVersion()"
+kind = "changed"
+digest = "c7f7017a4841"
+owners = ["crates/server"]
+status = "ported"
+note = "a7a8448f8: protocol 779, world version 5141"
+
+[[change]]
+id = "java:net.minecraft.network.protocol.common.custom.ModListPayload#MAX_MOD_ID_SIZE"
+kind = "added"
+digest = "8ad6ae7e375b"
+owners = ["crates/protocol"]
+status = "ported"
+note = "a7a8448f8: mod names capped at 256 characters (custom_payload.rs)"
+
+[[change]]
+id = "java:net.minecraft.network.protocol.common.custom.ModListPayload#STREAM_CODEC"
+kind = "changed"
+digest = "213726ae7226"
+owners = ["crates/protocol"]
+status = "ported"
+note = "a7a8448f8: mod names capped at 256 characters (custom_payload.rs)"
+
+[[change]]
+id = "java:net.minecraft.network.protocol.common.custom.PropertyMap#MAX_PROPERTY_ID_SIZE"
+kind = "added"
+digest = "578732b2e783"
+owners = ["crates/protocol"]
+status = "ported"
+note = "a7a8448f8: property names capped at 64 characters (custom_payload.rs)"
+
+[[change]]
+id = "java:net.minecraft.network.protocol.common.custom.PropertyMap#MAX_PROPERTY_VALUE_SIZE"
+kind = "added"
+digest = "bcf4c17b85ea"
+owners = ["crates/protocol"]
+status = "ported"
+note = "a7a8448f8: property names capped at 64 characters (custom_payload.rs)"
+
+[[change]]
+id = "java:net.minecraft.network.protocol.common.custom.PropertyMap#STREAM_CODEC"
+kind = "changed"
+digest = "091cdcb536f0"
+owners = ["crates/protocol"]
+status = "ported"
+note = "a7a8448f8: property names capped at 64 characters (custom_payload.rs)"
+
+[[change]]
+id = "java:net.minecraft.network.protocol.game.ServerboundSetGameRulePacket#STREAM_CODEC"
+kind = "changed"
+digest = "68b4e191385b"
+owners = ["crates/protocol"]
+status = "ported"
+note = "a7a8448f8: rules by registry id, at most 256 entries, 64-character values (requests.rs)"
+
+[[change]]
+id = "java:net.minecraft.network.protocol.game.ServerboundSetGameRulePacket.Entry#<header>"
+kind = "changed"
+digest = "0026ca102143"
+owners = ["crates/protocol"]
+status = "ported"
+note = "a7a8448f8: rules by registry id, at most 256 entries, 64-character values (requests.rs)"
+
+[[change]]
+id = "java:net.minecraft.network.protocol.game.ServerboundSetGameRulePacket.Entry#STREAM_CODEC"
+kind = "changed"
+digest = "6fa2aaf29fc0"
+owners = ["crates/protocol"]
+status = "ported"
+note = "a7a8448f8: rules by registry id, at most 256 entries, 64-character values (requests.rs)"
+
+[[change]]
+id = "java:net.minecraft.resources.Identifier#streamCodec(int)"
+kind = "added"
+digest = "cd97571ab39b"
+owners = ["crates/data/src/identifier.rs", "crates/server/src/game/commands/escaped.rs", "crates/loot/src/validate", "crates/loot/src/validate/report.rs", "crates/registries"]
+status = "ported"
+note = "a7a8448f8: the length caps of the mod list and property map"
+
+[[change]]
+id = "java:net.minecraft.server.network.ClientDebugInfo#appendModInfo(Map<Identifier,PropertyMap>)"
+kind = "changed"
+digest = "91a4c1017138"
+owners = ["crates/server/src/system_report.rs", "crates/server/src/game/system_details.rs", "crates/server/src/game/client_debug.rs", "crates/server"]
+status = "ported"
+note = "a7a8448f8: the 8,388,608-character property quota (client_debug.rs)"
+
+[[change]]
+id = "java:net.minecraft.server.network.ClientDebugInfo#estimatedCost(ClientDebugInfo.PropertyKey)"
+kind = "added"
+digest = "822f7f6cc494"
+owners = ["crates/server/src/system_report.rs", "crates/server/src/game/system_details.rs", "crates/server/src/game/client_debug.rs", "crates/server"]
+status = "ported"
+note = "a7a8448f8: the 8,388,608-character property quota (client_debug.rs)"
+
+[[change]]
+id = "java:net.minecraft.server.network.ClientDebugInfo#estimatedCost(Identifier)"
+kind = "added"
+digest = "103086816599"
+owners = ["crates/server/src/system_report.rs", "crates/server/src/game/system_details.rs", "crates/server/src/game/client_debug.rs", "crates/server"]
+status = "ported"
+note = "a7a8448f8: the 8,388,608-character property quota (client_debug.rs)"
+
+[[change]]
+id = "java:net.minecraft.server.network.ClientDebugInfo#estimatedCost(String)"
+kind = "added"
+digest = "8a399adec39c"
+owners = ["crates/server/src/system_report.rs", "crates/server/src/game/system_details.rs", "crates/server/src/game/client_debug.rs", "crates/server"]
+status = "ported"
+note = "a7a8448f8: the 8,388,608-character property quota (client_debug.rs)"
+
+[[change]]
+id = "java:net.minecraft.server.network.ClientDebugInfo#quota"
+kind = "added"
+digest = "4c6d63cf45d0"
+owners = ["crates/server/src/system_report.rs", "crates/server/src/game/system_details.rs", "crates/server/src/game/client_debug.rs", "crates/server"]
+status = "ported"
+note = "a7a8448f8: the 8,388,608-character property quota (client_debug.rs)"
+
+[[change]]
+id = "java:net.minecraft.server.network.ServerGamePacketListenerImpl#handleSetGameRule(ServerboundSetGameRulePacket)"
+kind = "changed"
+digest = "8d98ce9cc9b8"
+owners = ["crates/server/src/game/play", "crates/server/src/game/digging.rs", "crates/server/src/game/play/digging.rs", "crates/server/src/game/play/mining.rs", "crates/server"]
+status = "ported"
+note = "a7a8448f8: an unknown rule fails decoding instead of warning (game_rules.rs)"
+
+[[change]]
+id = "java:net.minecraft.util.datafix.DataFixers#addFixers(DataFixerBuilder,FileFixerUpper.Builder)"
+kind = "changed"
+digest = "92207dbfd1d8"
+owners = ["crates/datafix", "crates/datafix/src/fixes", "crates/datafix/src/fixes/v100_165.rs", "crates/datafix/src/fixes/v501_1125.rs"]
+status = "ported"
+note = "a7a8448f8: schema 5138 (datafix fixes/v5138.rs)"
+
+[[change]]
+id = "java:net.minecraft.util.datafix.fixes.ClearLevelChunkHeightmapsFix"
+kind = "added"
+digest = "60c4afaa53a5"
+owners = ["crates/datafix/src/fixes/v5138.rs", "crates/datafix"]
+status = "ported"
+note = "a7a8448f8: fixes/v5138.rs"
+
+[[change]]
+id = "java:net.minecraft.world.level.chunk.LevelChunk#<init>(Level,ChunkPos,UpgradeData,LevelChunkTicks<Block>,LevelChunkTicks<Fluid>,long,LevelChunkSection[],LevelChunk.PostLoadProcessor,BlendingData)"
+kind = "changed"
+digest = "f661a665e823"
+owners = ["crates/world/src/chunk_edit.rs", "crates/datafix/src/fixes/v5138.rs", "crates/server/src/world/post_processing.rs", "crates/server/src/world/block_entities", "crates/server"]
+status = "ported"
+note = "d1a8692a4: every final heightmap primed when a chunk becomes full"
+
+[[change]]
+id = "java:net.minecraft.world.level.chunk.LevelChunk#<init>(ServerLevel,ProtoChunk,LevelChunk.PostLoadProcessor)"
+kind = "changed"
+digest = "d073218c8d87"
+owners = ["crates/world/src/chunk_edit.rs", "crates/datafix/src/fixes/v5138.rs", "crates/server/src/world/post_processing.rs", "crates/server/src/world/block_entities", "crates/server"]
+status = "ported"
+note = "d1a8692a4: every final heightmap primed when a chunk becomes full"

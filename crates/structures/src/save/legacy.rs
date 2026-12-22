@@ -71,7 +71,8 @@ pub fn save(kind: PieceKind, data: &LegacyData, tag: &mut Writer) {
         | LegacyData::Shipwreck { .. }
         | LegacyData::OceanRuin { .. }
         | LegacyData::RuinedPortal { .. }
-        | LegacyData::EndCity { .. } => {}
+        | LegacyData::EndCity { .. }
+        | LegacyData::Monument(_) => {}
     }
 }
 

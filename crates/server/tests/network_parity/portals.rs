@@ -65,6 +65,7 @@ pub fn compare(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {
 fn play(party: &mut Party<'_>) {
     party.join(OPERATOR);
     party.confirm_teleports(OPERATOR);
+    party.skip_unsettled_end_light(OPERATOR);
     command(party, OPERATOR, &["setworldspawn -100 -60 -100"]);
     for line in FRAMES {
         command(party, OPERATOR, &[line]);
@@ -72,6 +73,7 @@ fn play(party: &mut Party<'_>) {
     command(party, OPERATOR, &[AWAY]);
     party.join(STOKER);
     party.confirm_teleports(STOKER);
+    party.skip_unsettled_end_light(STOKER);
     command(party, OPERATOR, &[KNOWN_BIOME]);
     light(party);
     travel(party);

@@ -64,7 +64,7 @@ fn parse(text: &str) -> Result<Fixers, String> {
 
 impl Level {
     pub(in crate::world) fn upgrade_chunk(&mut self, pos: (i32, i32)) {
-        let Some(Slot::Loaded { chunk, .. }) = self.chunks.get_mut(&pos) else {
+        let Some(Slot { chunk, .. }) = self.chunks.get_mut(&pos) else {
             return;
         };
         if chunk.kept.upgrade_data.is_none() {

@@ -90,19 +90,21 @@ impl PlayListener {
         let fell = self.take_fall();
         let blasted = self.track_start_falling();
         let ridden = self.falls.ride(position, vehicle_in_lava);
-        let (advancements, mut rewards) = self.rewards(commands, shared, board, announcements);
-        if let Some(start) = fell {
-            advancements.fall_from_height(start, position, &mut rewards);
-        }
-        advancements.tick(&mut rewards);
-        if let Some((start, duration)) = levitated {
-            advancements.levitation(start, position, duration, &mut rewards);
-        }
-        if let Some((impact, cause)) = &blasted {
-            advancements.fall_after_explosion((*impact, position), cause.as_deref(), &mut rewards);
-        }
-        if let Some(start) = ridden {
-            advancements.ride_entity_in_lava(start, position, &mut rewards);
+        if fell.is_some() || levitated.is_some() || blasted.is_some() || ridden.is_some() || self.advancements.awaits_tick() {
+            let (advancements, mut rewards) = self.rewards(commands, shared, board, announcements);
+            if let Some(start) = fell {
+                advancements.fall_from_height(start, position, &mut rewards);
+            }
+            advancements.tick(&mut rewards);
+            if let Some((start, duration)) = levitated {
+                advancements.levitation(start, position, duration, &mut rewards);
+            }
+            if let Some((impact, cause)) = &blasted {
+                advancements.fall_after_explosion((*impact, position), cause.as_deref(), &mut rewards);
+            }
+            if let Some(start) = ridden {
+                advancements.ride_entity_in_lava(start, position, &mut rewards);
+            }
         }
         let play = &shared.settings.play;
         self.attributes

@@ -213,15 +213,13 @@ const DEBUG_SEA_LEVEL: i32 = 63;
 const DIMENSION_TYPES: &str = "minecraft:dimension_type";
 const WORLD_CLOCKS: &str = "minecraft:world_clock";
 
-enum Slot {
-    Loaded {
-        chunk: Arc<Chunk>,
-        entities: BlockEntities,
-        packet: Option<std::sync::Weak<crate::messages::SharedPacket>>,
-        unsaved: bool,
-        imposter: bool,
-        worldgen_heights: worldgen_heights::WorldgenHeights,
-    },
+struct Slot {
+    chunk: Arc<Chunk>,
+    entities: BlockEntities,
+    packet: Option<std::sync::Weak<crate::messages::SharedPacket>>,
+    unsaved: bool,
+    imposter: bool,
+    worldgen_heights: worldgen_heights::WorldgenHeights,
 }
 
 pub enum ChunkState<'a> {
@@ -249,7 +247,6 @@ pub struct Level {
     pub sound_seeds: RefCell<LegacyRandom>,
     pub path_types: RefCell<PathTypeCache>,
     pub poi: RefCell<PoiManager>,
-    pub(crate) poi_changes: Vec<poi::PoiChange>,
     pub(crate) poi_watch: poi::PoiWatch,
     intersections: intersections::Intersections,
     pub captures_paths: std::cell::Cell<bool>,
@@ -541,7 +538,7 @@ impl World {
 
     pub fn chunk(&self, level: usize, x: i32, z: i32) -> ChunkState<'_> {
         let level = &self.levels[level];
-        if let Some(Slot::Loaded { chunk, .. }) = level.chunks.get(&(x, z)) {
+        if let Some(Slot { chunk, .. }) = level.chunks.get(&(x, z)) {
             return ChunkState::Loaded(chunk);
         }
         match level.chunk_map.readiness((x, z)) {
@@ -584,7 +581,7 @@ impl World {
         if !self.is_sendable(level, x, z) {
             return None;
         }
-        if let Some(Slot::Loaded {
+        if let Some(Slot {
             packet: Some(packet),
             ..
         }) = self.levels[level].chunks.get(&(x, z))
@@ -593,12 +590,10 @@ impl World {
             return Some(alive);
         }
         let level_ref = &self.levels[level];
-        let Some(Slot::Loaded { entities, .. }) = level_ref.chunks.get(&(x, z)) else {
-            return None;
-        };
+        let Slot { entities, .. } = level_ref.chunks.get(&(x, z))?;
         let encoded = crate::messages::SharedPacket::new(chunk_packet::encode(level_ref, x, z, entities, |dx, dz| {
             match level_ref.chunks.get(&(x + dx, z + dz)) {
-                Some(Slot::Loaded { chunk, .. }) => Some(chunk.as_ref()),
+                Some(Slot { chunk, .. }) => Some(chunk.as_ref()),
                 _ => None,
             }
         }));
@@ -700,7 +695,6 @@ impl Level {
             fluids: LevelFluids::default(),
             path_types: RefCell::new(PathTypeCache::default()),
             poi: RefCell::new(PoiManager::new(setup.poi_folder, setup.dimension_type.min_y >> 4, (setup.dimension_type.min_y + setup.dimension_type.height - 1) >> 4)),
-            poi_changes: Vec::new(),
             poi_watch: poi::PoiWatch::default(),
             intersections: intersections::Intersections::default(),
             captures_paths: std::cell::Cell::new(false),
@@ -719,7 +713,7 @@ impl Level {
 
     pub(crate) fn loaded_chunk(&self, x: i32, z: i32) -> Option<&Chunk> {
         match self.chunks.get(&(x, z)) {
-            Some(Slot::Loaded { chunk, .. }) => Some(chunk),
+            Some(Slot { chunk, .. }) => Some(chunk),
             _ => None,
         }
     }

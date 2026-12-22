@@ -54,6 +54,8 @@ pub struct Flags {
     pub exact_pitches: bool,
     #[serde(default)]
     pub exact_items: bool,
+    #[serde(default)]
+    pub unsettled_end_light: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]

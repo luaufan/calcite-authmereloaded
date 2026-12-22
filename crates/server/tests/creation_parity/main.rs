@@ -16,6 +16,7 @@ mod startup;
 mod state_providers;
 mod structure_refs;
 mod unfinished_starts;
+mod unloaded_features;
 mod unloaded_pieces;
 #[path = "../network_parity/regions.rs"]
 mod regions;

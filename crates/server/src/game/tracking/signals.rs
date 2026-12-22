@@ -7,7 +7,9 @@ use crate::game::play::{Emblem, Leaver, PARTICLE_RANGE, PlayListener, Signal, Wa
 use crate::game::entities::{Dropped, Member};
 use crate::game::sounds::{BLOCKS, PLAYERS};
 use crate::game::{Game, send};
-use crate::messages::ConnectionId;
+use crate::messages::{Command, ConnectionId};
+
+const LONGEST_SHARED_FLUSH: u64 = 50_000_000;
 
 pub(super) enum Lens {
     Current,
@@ -369,9 +371,14 @@ impl Game {
                 Transmitter::Entity(id) => entity_emblem(&entities[transmitter_level(entities, level, id)], id, (scoreboard, &shared.world.loot.scores), style),
             }
         };
-        let deliver =|id: ConnectionId, packet: Vec<u8>| {
+        let with_tick = shared.host.is_none() && shared.tick_rate.nanos_per_tick() <= LONGEST_SHARED_FLUSH;
+        let deliver = |id: ConnectionId, packet: Vec<u8>| {
             if let Some(peer) = peers.get(&id) {
-                send(&peer.commands, packet);
+                if with_tick {
+                    peer.commands.send_with_tick(Command::Send(packet));
+                } else {
+                    send(&peer.commands, packet);
+                }
             }
         };
         let lookout = Lookout {

@@ -75,7 +75,7 @@ impl ChunkSlots {
     }
 
     pub fn inhabit(&mut self, pos: &ChunkPos) {
-        if let Some(Slot::Loaded { chunk, .. }) = self.map.get_mut(pos) {
+        if let Some(Slot { chunk, .. }) = self.map.get_mut(pos) {
             self.generation += 1;
             self.rewrites += 1;
             Arc::make_mut(chunk).kept.inhabited_time += 1;
@@ -133,7 +133,6 @@ fn packed([x, y, z]: Pos) -> u64 {
 }
 
 fn kept(slot: &mut Slot) -> Kept<'_> {
-    match slot {
-        Slot::Loaded { chunk, entities, packet, unsaved, imposter, worldgen_heights } => Kept { chunk, entities, packet, unsaved, imposter, worldgen_heights },
-    }
+    let Slot { chunk, entities, packet, unsaved, imposter, worldgen_heights } = slot;
+    Kept { chunk, entities, packet, unsaved, imposter, worldgen_heights }
 }

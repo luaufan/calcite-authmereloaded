@@ -10,9 +10,11 @@ impl Section {
     pub fn set_block(&mut self, [x, y, z]: [usize; 3], state: BlockState) -> BlockState {
         let index = ((y << 4 | z) << 4) | x;
         let global_bits = ceil_log2(BlockState::count());
+        let bits_before = self.blocks.bits;
         let old = self
             .blocks
             .get_and_set(Kind::Blocks, global_bits, index, u32::from(state.id()));
+        self.ticking_ids.placed(&self.blocks, bits_before, index, state);
         let old = state_of(old);
         let [non_air, fluids, ticking_blocks, ticking_fluids, odd_shapes, inside_effects, comparators] = weights(old);
         self.non_air -= non_air;
@@ -39,7 +41,9 @@ impl Section {
             Palette::Single(value) => weights(state_of(value)).map(|weight| weight * LAYER_BLOCKS),
             _ => indices.clone().map(|index| weights(state_of(self.blocks.get(index)))).fold([0; 7], |sum, weight| [0, 1, 2, 3, 4, 5, 6].map(|field| sum[field] + weight[field])),
         };
+        let bits_before = self.blocks.bits;
         self.blocks.fill(Kind::Blocks, ceil_log2(BlockState::count()), indices, u32::from(state.id()));
+        self.ticking_ids.placed(&self.blocks, bits_before, y << 8, state);
         let added = weights(state).map(|weight| weight * LAYER_BLOCKS);
         let counts = [&mut self.non_air, &mut self.fluids, &mut self.ticking_blocks, &mut self.ticking_fluids, &mut self.odd_shapes, &mut self.inside_effects, &mut self.comparators];
         for (field, count) in counts.into_iter().enumerate() {

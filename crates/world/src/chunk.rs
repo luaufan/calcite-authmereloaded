@@ -5,6 +5,7 @@ use calcite_nbt::{Compound, Tag};
 
 use crate::container::{Container, Kind, ceil_log2, palette_entries};
 use crate::height_packing::HeightPacking;
+use crate::ticking_ids::TickingIds;
 use crate::upgrade_data::UpgradeData;
 
 const FULL: &str = "minecraft:full";
@@ -27,11 +28,12 @@ pub struct Section {
     pub odd_shapes: u16,
     pub inside_effects: u16,
     pub comparators: u16,
+    pub(crate) ticking_ids: TickingIds,
 }
 
 impl Section {
     fn new(blocks: Container, biomes: Container) -> Section {
-        let mut section = Section { blocks: Container::single(0), biomes, non_air: 0, fluids: 0, ticking_blocks: 0, ticking_fluids: 0, odd_shapes: 0, inside_effects: 0, comparators: 0 };
+        let mut section = Section { blocks: Container::single(0), biomes, non_air: 0, fluids: 0, ticking_blocks: 0, ticking_fluids: 0, odd_shapes: 0, inside_effects: 0, comparators: 0, ticking_ids: TickingIds::default() };
         section.replace_blocks(blocks);
         section
     }
@@ -39,6 +41,7 @@ impl Section {
     pub fn replace_blocks(&mut self, blocks: Container) {
         [self.non_air, self.fluids, self.ticking_blocks, self.ticking_fluids, self.odd_shapes, self.inside_effects, self.comparators] = blocks.counts(|id| weights(state(id)));
         self.blocks = blocks;
+        self.ticking_ids = TickingIds::of(&self.blocks);
     }
 
     pub fn replace_blocks_narrow(&mut self, palette: &[BlockState], ids: &[u8; 4096], bits: u8) {
@@ -63,6 +66,7 @@ impl Section {
             bits,
             |slot| u32::from(ids[slot]),
         );
+        self.ticking_ids = TickingIds::of(&self.blocks);
     }
 
     pub fn has_only_air(&self) -> bool {
@@ -71,6 +75,14 @@ impl Section {
 
     pub fn is_randomly_ticking(&self) -> bool {
         self.ticking_blocks > 0 || self.ticking_fluids > 0
+    }
+
+    #[inline]
+    pub fn randomly_ticking_block(&self, index: usize) -> Option<BlockState> {
+        if !self.ticking_ids.may_tick(self.blocks.id_at(index)) {
+            return None;
+        }
+        Some(state(self.blocks.get(index))).filter(|state| state.is_randomly_ticking())
     }
 
     pub fn has_odd_shapes(&self) -> bool {

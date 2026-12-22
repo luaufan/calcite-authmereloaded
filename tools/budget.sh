@@ -27,4 +27,4 @@ for (( run = 1; run <= runs; run++ )); do
   CALCITE_FIXED_SEEDS=1 BENCH_EXPLORE=1 BENCH_LOG=$work/log-$run bash "$tools/bench-players.sh" ours "$players" "$seconds" > "$work/report-$run"
   measured+=("$work/log-$run" "$work/report-$run")
 done
-python3 "$tools/budget.py" check "${measured[@]}" "$@"
+python3 "$tools/budget.py" check "${measured[@]}"

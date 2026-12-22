@@ -192,10 +192,7 @@ impl CombatTargeting {
         target: &Combatant,
         (selector, allied, sight): (impl Fn(&Combatant) -> bool, impl FnOnce(&C) -> bool, impl FnOnce(&mut C) -> bool),
     ) -> bool {
-        if target.glimpse.id == observer.id || !target.seen_by_anyone || !selector(target) {
-            return false;
-        }
-        if !can_attack(mob, target) || allied(mob) {
+        if target.glimpse.id == observer.id || !target.seen_by_anyone {
             return false;
         }
         if self.range > 0.0 {
@@ -204,6 +201,9 @@ impl CombatTargeting {
             if target.glimpse.distance_to_sqr(observer.position) > distance * distance {
                 return false;
             }
+        }
+        if !selector(target) || !can_attack(mob, target) || allied(mob) {
+            return false;
         }
         !self.check_line_of_sight || sight(mob)
     }

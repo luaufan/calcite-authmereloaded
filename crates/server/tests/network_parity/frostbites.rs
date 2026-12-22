@@ -53,7 +53,7 @@ const THROWER: &[&str] = &[
     "gamemode survival",
     r#"summon frostbite 8.5 -60 0.5 {Silent:1b,PersistenceRequired:1b,UUID:[I;7,26,4,5],Tags:["thrower"],equipment:{mainhand:{id:"minecraft:ice_ball",count:1}},attributes:[{id:"minecraft:movement_speed",base:0.0d}]}"#,
 ];
-const AFTER: &[&str] = &["data get entity @s Health", "gamemode creative", "kill @e[tag=thrower]", "kill @e[type=ice_ball]", "gamerule natural_health_regeneration true"];
+const AFTER: &[&str] = &["data get entity @s Health", "gamemode creative", "kill @e[tag=thrower]", "kill @e[type=ice_ball]"];
 
 pub fn compare(vanilla: SocketAddr, ours: SocketAddr) -> Vec<String> {
     compare_scenarios((vanilla, None), (ours, None), GROUP, &[(OPERATOR, bite)])

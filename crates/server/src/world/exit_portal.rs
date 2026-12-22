@@ -125,7 +125,7 @@ impl World {
 impl Level {
     fn portal_entities_in(&self, chunk: (i32, i32)) -> Option<Vec<Pos>> {
         match self.chunks.get(&chunk) {
-            Some(Slot::Loaded { entities, .. }) => Some(entities.iter().filter(|entity| type_name(entity.kind) == END_PORTAL).map(|entity| entity.pos).collect()),
+            Some(Slot { entities, .. }) => Some(entities.iter().filter(|entity| type_name(entity.kind) == END_PORTAL).map(|entity| entity.pos).collect()),
             _ => None,
         }
     }

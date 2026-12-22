@@ -52,10 +52,6 @@ pub trait Airspace {
     fn world(&self) -> Option<(&World, usize)> {
         None
     }
-
-    fn spares(&self, _owner: Self::Target, _target: Self::Target) -> bool {
-        false
-    }
 }
 
 pub type Hit<T> = HitResult<Struck<T>>;

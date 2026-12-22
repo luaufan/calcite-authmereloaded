@@ -115,13 +115,13 @@ impl Processor {
                 let rots = rottable.as_ref().is_none_or(|set| set.contains(info.state));
                 (!rots || context.next_float(info.pos) <= *integrity).then_some(info)
             }
-            Processor::Protected(set) => (!set.contains(context.level.loading_block(info.pos))).then_some(info),
+            Processor::Protected(set) => (!set.contains(context.level.block(info.pos))).then_some(info),
             Processor::Capped { .. } | Processor::Nop => Some(info),
             Processor::Ignore(blocks) => (!blocks.contains(&info.state.block())).then_some(info),
             Processor::Gravity { heightmap, offset } => {
                 let [x, _, z] = info.pos;
                 let kind = if context.level.is_server_level() { heightmap.finished() } else { *heightmap };
-                let height = context.level.loading_height(kind, x, z) + offset;
+                let height = context.level.height(kind, x, z) + offset;
                 Some(Processed { pos: [x, height + relative[1], z], ..info })
             }
             Processor::JigsawReplacement => replace_jigsaw(context.template, info),
@@ -135,7 +135,7 @@ impl Processor {
             Processor::Blackstone => Some(replaced(aging::blackstone(info.state), info)),
             Processor::LavaSubmerged => {
                 let lava = crate::state!("minecraft:lava");
-                let submerged = context.level.loading_block(info.pos).block() == lava.block() && !is_full_shape(info.state);
+                let submerged = context.level.block(info.pos).block() == lava.block() && !is_full_shape(info.state);
                 Some(replaced(submerged.then_some(lava), info))
             }
         }
@@ -181,7 +181,7 @@ fn replaced(state: Option<BlockState>, info: Processed) -> Processed {
 }
 
 fn location_matches<L: LevelReader>(location: &RuleTestDef, level: &mut L, pos: [i32; 3], random: &mut LegacyRandom) -> bool {
-    let world = if matches!(location, RuleTestDef::AlwaysTrue) { BlockState::AIR } else { level.loading_block(pos) };
+    let world = if matches!(location, RuleTestDef::AlwaysTrue) { BlockState::AIR } else { level.block(pos) };
     location.test(world, pos, random)
 }
 

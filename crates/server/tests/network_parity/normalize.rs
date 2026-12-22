@@ -1,4 +1,5 @@
 use calcite_java::{grown_capacity, new_set_capacity, string_hash};
+use calcite_data::packets::play::clientbound as play_out;
 use calcite_protocol::Reader;
 
 const MAX_STRING: usize = 32767;
@@ -355,6 +356,25 @@ pub fn masked_login(packet: &[u8], mut reader: Reader) -> String {
         "login {:02x} hardcore={hardcore} levels={levels:?} {rest}",
         packet[0]
     )
+}
+
+pub fn spawn_dimension(id: i32, mut reader: Reader) -> String {
+    reader.varint().expect("packet id");
+    if id == play_out::LOGIN {
+        reader.i32().expect("entity id");
+        reader.bool().expect("hardcore");
+        for _ in 0..reader.varint().expect("level count") {
+            reader.utf(MAX_STRING).expect("level");
+        }
+        for field in ["max players", "chunk radius", "simulation distance"] {
+            reader.varint().expect(field);
+        }
+        for field in ["reduced debug info", "show death screen", "limited crafting"] {
+            reader.bool().expect(field);
+        }
+    }
+    reader.varint().expect("dimension type");
+    reader.utf(MAX_STRING).expect("dimension")
 }
 
 pub fn chunk(mut reader: Reader) -> ((i32, i32), Chunk) {

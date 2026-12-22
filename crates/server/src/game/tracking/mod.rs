@@ -2,6 +2,7 @@ mod connection;
 mod entity;
 mod icons;
 mod mob_waypoints;
+mod roster;
 mod signals;
 mod waypoints;
 
@@ -18,6 +19,7 @@ use super::play::{Grounds, Leaver, Live, PlayListener, Scores, Watcher, chunk_of
 use super::{Game, Listener, Peer, send};
 use crate::messages::{Command, ConnectionId};
 use entity::{Audience, Pace, Synced};
+use roster::Roster;
 use signals::Lens;
 use waypoints::Waypoints;
 
@@ -31,6 +33,7 @@ const ENTITY_TYPES: &str = "minecraft:entity_type";
 
 pub struct Sightlines {
     entities: OpenHashMap<i32, Tracked>,
+    roster: Roster,
     seeing: PosMap<ConnectionId, PosSet<i32>>,
     waypoints: Waypoints,
     player_type: i32,
@@ -43,6 +46,7 @@ impl Sightlines {
             .expect("vanilla registers the player entity type");
         Sightlines {
             entities: OpenHashMap::default(),
+            roster: Roster::default(),
             seeing: PosMap::default(),
             waypoints: Waypoints::default(),
             player_type: player_type as i32,
@@ -54,6 +58,7 @@ impl Sightlines {
     }
 
     pub fn untrack(&mut self, id: i32) -> Vec<ConnectionId> {
+        self.roster.outdate();
         let viewers = self.entities.remove(&id).map(|tracked| tracked.seen_by).unwrap_or_default();
         self.unsee(id, &viewers);
         viewers
@@ -63,6 +68,7 @@ impl Sightlines {
         for &viewer in &tracked.seen_by {
             self.seeing.entry(viewer).or_default().insert(id);
         }
+        self.roster.outdate();
         if let Some(old) = self.entities.insert(id, tracked) {
             let kept: Vec<ConnectionId> = old.seen_by.into_iter().filter(|viewer| !self.entities.get(&id).is_some_and(|tracked| tracked.seen_by.contains(viewer))).collect();
             self.unsee(id, &kept);
@@ -78,12 +84,12 @@ impl Sightlines {
     }
 
     pub fn unpairing(&self, id: i32) -> Vec<Vec<u8>> {
-        unpairing(id, self.entities.get(&id).and_then(|tracked| tracked.boss_bar))
+        unpairing(id, self.entities.get(&id).and_then(|tracked| tracked.boss_bar.as_deref()))
     }
 }
 
-fn unpairing(id: i32, boss_bar: Option<u128>) -> Vec<Vec<u8>> {
-    boss_bar.map(play::remove_boss_bar).into_iter().chain([play::remove_entities(&[id])]).collect()
+fn unpairing(id: i32, boss_bar: Option<&u128>) -> Vec<Vec<u8>> {
+    boss_bar.copied().map(play::remove_boss_bar).into_iter().chain([play::remove_entities(&[id])]).collect()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -102,8 +108,8 @@ struct Tracked {
     last_section: [i32; 3],
     section_changed: bool,
     seen_by: Vec<ConnectionId>,
-    synced: Synced,
-    boss_bar: Option<u128>,
+    synced: Box<Synced>,
+    boss_bar: Option<Box<u128>>,
 }
 
 impl Game {
@@ -123,7 +129,7 @@ impl Game {
             last_section: section_of(live.position),
             section_changed: false,
             seen_by: Vec::new(),
-            synced: Synced::new(&live, player.tracked_data()),
+            synced: Box::new(Synced::new(&live, player.tracked_data())),
             boss_bar: None,
         };
         self.entities[level].add_player(live.id, id, live.position);
@@ -154,7 +160,7 @@ impl Game {
         for (entity, tracked) in self.sights[level].entities.iter_mut() {
             if let Ok(index) = tracked.seen_by.binary_search(&id) {
                 tracked.seen_by.remove(index);
-                for packet in unpairing(*entity, tracked.boss_bar) {
+                for packet in unpairing(*entity, tracked.boss_bar.as_deref()) {
                     send(&peer.commands, packet);
                 }
             }
@@ -184,6 +190,7 @@ impl Game {
             }
         }
         sight.seeing.remove(&id);
+        sight.roster.outdate();
         if let Some(tracked) = sight.entities.remove(&entity) {
             sight.unsee(entity, &tracked.seen_by);
             let removed = play::remove_entities(&[entity]);
@@ -241,8 +248,8 @@ impl Game {
             last_section: section_of(live.position),
             section_changed: false,
             seen_by: seen.into_iter().collect(),
-            synced: Synced::new(&live, entity.data.pairing(id)),
-            boss_bar: super::entities::mob::boss_bar(entity),
+            synced: Box::new(Synced::new(&live, entity.data.pairing(id))),
+            boss_bar: super::entities::mob::boss_bar(entity).map(Box::new),
         };
         self.sights[level].track(id, tracked);
         for viewer in self.level_players(level) {
@@ -420,10 +427,12 @@ impl Game {
             return;
         };
         let sight = Sight { viewer, watching, watcher: watching.watcher(shared.properties.view_distance), commands, shared };
-        let Sightlines { entities: tracked_entities, seeing, .. } = &mut sights[level];
+        let Sightlines { entities: tracked_entities, roster, seeing, .. } = &mut sights[level];
         let seen = seeing.entry(viewer).or_default();
-        for (&entity, tracked) in tracked_entities.iter_mut() {
-            refresh_sight(&sight, (level, entity, tracked), seen, peers, entities);
+        for &entity in roster.concerned(tracked_entities, &sight, &entities[level], seen) {
+            if let Some(tracked) = tracked_entities.get_mut(&entity) {
+                refresh_sight(&sight, (level, entity, tracked), seen, peers, entities);
+            }
         }
     }
 
@@ -529,6 +538,23 @@ struct Sight<'a> {
     shared: &'a super::shared::Shared,
 }
 
+impl Sight<'_> {
+    fn view_blocks(&self) -> i32 {
+        self.watcher.view_distance * BLOCKS_PER_CHUNK
+    }
+
+    fn within(&self, range: i32, position: [f64; 3]) -> bool {
+        let range = f64::from(range);
+        let dx = self.watcher.position[0] - position[0];
+        let dz = self.watcher.position[2] - position[2];
+        dx * dx + dz * dz <= range * range
+    }
+
+    fn in_view(&self, position: [f64; 3]) -> bool {
+        self.within(self.view_blocks(), position)
+    }
+}
+
 fn refresh_sight(sight: &Sight, (level, entity, tracked): (usize, i32, &mut Tracked), seen_here: &mut PosSet<i32>, peers: &PosMap<ConnectionId, Peer>, entities: &[Entities]) {
     let viewer = sight.viewer;
     if tracked.owner == Owner::Player(viewer) {
@@ -550,11 +576,7 @@ fn refresh_sight(sight: &Sight, (level, entity, tracked): (usize, i32, &mut Trac
     };
     let watcher = &sight.watcher;
     let effective_range = if carrying { tracked.range.max(entities[level].widest_passenger_range(entity) * BLOCKS_PER_CHUNK) } else { tracked.range };
-    let range = sight.shared.scaled_tracking_range(effective_range);
-    let visible_range = f64::from(range.min(watcher.view_distance * BLOCKS_PER_CHUNK));
-    let dx = watcher.position[0] - position[0];
-    let dz = watcher.position[2] - position[2];
-    let near = dx * dx + dz * dz <= visible_range * visible_range;
+    let near = sight.within(sight.shared.scaled_tracking_range(effective_range).min(sight.view_blocks()), position);
     let seen = if tracked.seen_by.is_empty() {
         false
     } else if tracked.seen_by.len() <= 4 {
@@ -602,7 +624,7 @@ fn refresh_sight(sight: &Sight, (level, entity, tracked): (usize, i32, &mut Trac
                 tracked.seen_by.remove(index);
             }
             seen_here.remove(&entity);
-            for packet in unpairing(entity, tracked.boss_bar) {
+            for packet in unpairing(entity, tracked.boss_bar.as_deref()) {
                 send(commands, packet);
             }
         }

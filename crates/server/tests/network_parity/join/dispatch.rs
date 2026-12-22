@@ -16,7 +16,7 @@ use crate::explosions::masked_explode;
 use crate::functions::masked_schedule;
 use crate::login::sorted_tags;
 use crate::enchantment_order::sorted_equipment;
-use crate::normalize::{chunk, hex, masked_advancements, masked_chat, masked_login, read_varlong, follower_attributes, sorted_attributes, sorted_recipe_book, sorted_recipes};
+use crate::normalize::{chunk, hex, masked_advancements, masked_chat, masked_login, read_varlong, spawn_dimension, follower_attributes, sorted_attributes, sorted_recipe_book, sorted_recipes};
 use crate::summon::masked_summon;
 use crate::tick::masked_timings;
 use super::{Replies, Transcript};
@@ -39,6 +39,12 @@ pub fn play_packet(
     transcript: &mut Transcript,
 ) -> bool {
     transcript.record_play(packet);
+    if id == play_out::LOGIN || id == play_out::RESPAWN {
+        transcript.dimension = spawn_dimension(id, Reader::new(packet));
+    }
+    if id == play_out::LIGHT_UPDATE && transcript.drop_unsettled_light(Reader::new(packet)) {
+        return false;
+    }
     if id == play_out::LIGHT_UPDATE && transcript.fold_same_step_light(Reader::new(packet)) {
         return false;
     }
@@ -103,7 +109,10 @@ pub fn play_packet(
             batch_order(transcript)
         }
         play_out::LEVEL_CHUNK_WITH_LIGHT => {
-            let (position, chunk) = chunk(reader);
+            let (position, mut chunk) = chunk(reader);
+            if transcript.unsettled_light(position) {
+                chunk.light = String::new();
+            }
             transcript.chunks.insert(position, chunk);
             let step = transcript.current_step();
             transcript.chunk_steps.insert(position, step);

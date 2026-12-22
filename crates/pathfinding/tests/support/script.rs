@@ -6,7 +6,6 @@ use calcite_pathfinding::{BlockPathTypes, Path, PathType, PathfinderMob, SearchL
 use super::level::{Level, Region, parse_state};
 use super::mob::{Profile, profile};
 use super::nav_script::{NavState, run_nav_command};
-use super::parallel;
 
 pub const REGION_OFFSET: i32 = 8;
 const TYPES_RADIUS: i32 = 40;
@@ -109,10 +108,9 @@ fn states(out: &mut Vec<String>) {
     }
 }
 
-pub fn run_script(script: &str, out: &mut Vec<String>, timings: &mut Vec<String>) {
+pub fn run_script(script: &str, out: &mut Vec<String>) {
     let mut level = Level::new(-64, 384, 63);
     let mut profiles: HashMap<String, Profile> = HashMap::new();
-    let mut definitions: HashMap<String, Vec<String>> = HashMap::new();
     let mut paths = 0;
     let mut navigation = NavState::default();
     for line in script.lines() {
@@ -134,7 +132,6 @@ pub fn run_script(script: &str, out: &mut Vec<String>, timings: &mut Vec<String>
                     for z in z0..=z1 {
                         for x in x0..=x1 {
                             level.layout.put(x, y, z, state);
-                            level.cache.mark_changed(x, y, z);
                         }
                     }
                 }
@@ -144,13 +141,10 @@ pub fn run_script(script: &str, out: &mut Vec<String>, timings: &mut Vec<String>
                 level.layout.put(x, y, z, parse_state(words[4]));
                 if words[0] == "update" {
                     level.cache.invalidate(x, y, z);
-                } else {
-                    level.cache.mark_changed(x, y, z);
                 }
             }
             "mob" => {
                 profiles.insert(words[1].to_owned(), profile(&words));
-                definitions.insert(words[1].to_owned(), words.iter().map(|word| (*word).to_owned()).collect());
             }
             "at" if profiles.contains_key(words[1]) => {
                 let profile = profiles.get_mut(words[1]).expect("a known mob");
@@ -174,11 +168,6 @@ pub fn run_script(script: &str, out: &mut Vec<String>, timings: &mut Vec<String>
             }
             "malus" => malus(out, profiles.get(words[1]).expect("a known mob"), words[1]),
             "states" => states(out),
-            "parallel" => {
-                let definition: Vec<&str> = definitions[words[1]].iter().map(String::as_str).collect();
-                let at = profiles[words[1]].mob.position;
-                parallel::compare(timings, &level, &definition, at, &words);
-            }
             command => {
                 if !run_nav_command(&words, &mut level, &mut navigation, out) {
                     panic!("unknown path script command {command}");

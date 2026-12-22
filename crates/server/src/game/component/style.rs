@@ -214,7 +214,7 @@ fn dialog<'a>(decoding: &Decoding, tag: &'a Tag) -> DataResult<'a, Tag> {
         return loading_dialog(decoding, tag);
     }
     if let DataResult::Success(id) = identifier(tag) {
-        if calcite_registries::elements(DIALOGS).iter().any(|(known, _)| *known == id) {
+        if calcite_data::entry_id(DIALOGS, &id).is_some() {
             return DataResult::Success(Tag::String(id));
         }
         return DataResult::error(move || format!("Failed to get element {id} from registry {DIALOGS}"));

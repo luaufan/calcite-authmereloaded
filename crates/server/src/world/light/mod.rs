@@ -130,7 +130,7 @@ impl LevelLight {
     fn is_ticking(&self, slots: &PosMap<(i32, i32), Slot>, chunk_map: &ChunkMap, (x, z): (i32, i32)) -> bool {
         chunk_map.is_ticking((x, z))
             && neighborhood(x, z).all(|chunk| {
-                matches!(slots.get(&chunk), Some(Slot::Loaded { .. }))
+                slots.contains_key(&chunk)
                     && matches!(self.status.get(&chunk), Some(Status::Initialized(_) | Status::Lit))
             })
     }
@@ -155,7 +155,7 @@ impl Level {
 
     pub(super) fn load_light_chunk(&mut self, x: i32, z: i32, held: bool) {
         let chunk = match (self.chunks.get(&(x, z)), self.protos.get(&(x, z))) {
-            (Some(Slot::Loaded { chunk, .. }), _) => chunk.as_ref(),
+            (Some(Slot { chunk, .. }), _) => chunk.as_ref(),
             (None, Some(proto)) => &proto.chunk,
             (None, None) => return,
         };
@@ -194,7 +194,7 @@ impl Level {
         let chunk_pos = (x >> 4, z >> 4);
         let section_idx = ((y - self.light.min_y) >> 4) as usize;
         let section_blocks = match self.chunks.get(&chunk_pos) {
-            Some(Slot::Loaded { chunk, .. }) => chunk
+            Some(Slot { chunk, .. }) => chunk
                 .sections
                 .get(section_idx)
                 .and_then(|section| (!section.has_only_air()).then(|| section.blocks.clone())),
@@ -268,7 +268,7 @@ impl Level {
                     if ready
                         && (min_section..=max_section).contains(&y)
                         && self.chunk_map.is_ticking((x, z))
-                        && neighborhood(x, z).all(|chunk| matches!(self.chunks.get(&chunk), Some(Slot::Loaded { .. })))
+                        && neighborhood(x, z).all(|chunk| self.chunks.contains_key(&chunk))
                     {
                         self.light.changes.section_changed(layer, (x, z), (y - min_section) as usize);
                     }

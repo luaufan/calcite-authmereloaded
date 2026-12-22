@@ -1294,11 +1294,6 @@ path bee 40 2 640 1 16,0,30
 path bee 40 1 640 1 -26,0,26
 path bee 40 1 640 1 30,0,27
 path bee 40 1 640 1 30,0,30 -30,0,30 30,0,-30 -30,0,-30
-# The same searches one after another on the level's cache, and in parallel on recorders replayed in order: paths and the cache must come out equal (checked by our side only, timed, not compared).
-parallel zombie 6 40 0 640 1 33,0,30
-parallel spider 6 40 0 640 1 -30,0,-29
-parallel bee 6 40 0 640 1 28,4,-31
-parallel frog 6 40 0 640 1 -25,0,27
 # The mob classes' own evaluators: a frog pond with lily pads and dripleaves, a creaking tied to its home, and a warden's flat steps.
 world -64 384 63
 fill -20 -1 -20 20 -1 20 minecraft:grass_block

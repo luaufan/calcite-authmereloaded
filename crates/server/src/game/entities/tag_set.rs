@@ -1,9 +1,18 @@
 use std::ops::Deref;
 
-#[derive(Clone, Debug, Default, PartialEq)]
+use calcite_java::{JavaHash, grown_capacity, hash_map_order_in, new_set_capacity};
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct TagSet {
     names: Vec<String>,
     summary: u64,
+    capacity: usize,
+}
+
+impl Default for TagSet {
+    fn default() -> TagSet {
+        TagSet { names: Vec::new(), summary: 0, capacity: new_set_capacity() }
+    }
 }
 
 fn bit(tag: &str) -> u64 {
@@ -18,9 +27,23 @@ fn summary_of(names: &[String]) -> u64 {
 }
 
 impl TagSet {
-    pub fn new(names: Vec<String>) -> TagSet {
-        let summary = summary_of(&names);
-        TagSet { names, summary }
+    pub fn copied(from: &TagSet) -> TagSet {
+        let mut tags = TagSet::default();
+        for name in from.java_order() {
+            tags.push(name.clone());
+        }
+        tags
+    }
+
+    pub fn replace(&mut self, names: Vec<String>) {
+        self.summary = summary_of(&names);
+        self.capacity = grown_capacity(self.capacity, names.len());
+        self.names = names;
+    }
+
+    pub fn java_order(&self) -> impl Iterator<Item = &String> {
+        let hashes: Vec<i32> = self.names.iter().map(JavaHash::java_hash).collect();
+        hash_map_order_in(&hashes, self.capacity).into_iter().map(|index| &self.names[index])
     }
 
     pub fn contains(&self, tag: &str) -> bool {
@@ -30,6 +53,7 @@ impl TagSet {
     pub fn push(&mut self, tag: String) {
         self.summary |= bit(&tag);
         self.names.push(tag);
+        self.capacity = grown_capacity(self.capacity, self.names.len());
     }
 
     pub fn remove(&mut self, tag: &str) -> bool {

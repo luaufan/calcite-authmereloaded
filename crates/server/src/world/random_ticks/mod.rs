@@ -78,8 +78,7 @@ impl SectionWalk {
             while *remaining > 0 {
                 *remaining -= 1;
                 let [dx, dy, dz] = advance(rand_value);
-                let state = BlockState::from_id(section.blocks.get(((dy as usize) << 8) | ((dz as usize) << 4) | (dx as usize)) as u16).unwrap_or(BlockState::AIR);
-                if state.is_randomly_ticking() {
+                if let Some(state) = section.randomly_ticking_block(((dy as usize) << 8) | ((dz as usize) << 4) | (dx as usize)) {
                     return Some((state, [self.min_x + dx, y + dy, self.min_z + dz]));
                 }
             }
@@ -121,7 +120,7 @@ impl Level {
             return;
         }
         let mut walk = SectionWalk { index: 0, remaining: None, sections: self.dimension_type.section_count(), min_section: self.min_y() >> 4, min_x, min_z };
-        while let Some(Slot::Loaded { chunk, .. }) = self.chunks.get(&(chunk_x, chunk_z)) {
+        while let Some(Slot { chunk, .. }) = self.chunks.get(&(chunk_x, chunk_z)) {
             let Some((state, pos)) = walk.next_ticking(chunk, &mut self.rand_value, rules.speed) else {
                 return;
             };

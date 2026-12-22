@@ -35,6 +35,11 @@ const TAGS: &[&str] = &[
     "fetchprofile entity @s",
     "fetchprofile entity @e[name=Alpha,limit=1]",
     "fetchprofile entity @e[type=pig]",
+    "data merge entity @e[name=Alpha,limit=1] {Tags:[\"t0\",\"t1\",\"t2\",\"t3\",\"t4\",\"t5\",\"t6\",\"t7\",\"t8\",\"t9\",\"t10\",\"t11\",\"t12\"]}",
+    "tag @e[name=Alpha] remove t0",
+    "tag @e[name=Alpha] remove t1",
+    "tag @e[name=Alpha] remove t2",
+    "data get entity @e[name=Alpha,limit=1] Tags",
 ];
 
 const MOVES: &[&str] = &[

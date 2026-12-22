@@ -15,7 +15,7 @@ impl Level {
     }
 
     fn post_process_marks(&mut self, (x, z): (i32, i32)) {
-        let Some(Slot::Loaded { chunk, .. }) = self.chunks.get_mut(&(x, z)) else {
+        let Some(Slot { chunk, .. }) = self.chunks.get_mut(&(x, z)) else {
             return;
         };
         if chunk.kept.post_processing.is_none() {

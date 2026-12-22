@@ -300,8 +300,6 @@ public class PathParity {
                 }
                 case "malus" -> malus(profiles.get(words[1]), words[1]);
                 case "states" -> states();
-                case "parallel" -> {
-                }
                 default -> {
                     if (!PathNavigations.run(level, navigators, words)) {
                         throw new IllegalArgumentException("unknown path script command " + words[0]);

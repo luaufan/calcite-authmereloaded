@@ -113,7 +113,7 @@ impl Level {
                 self.take_returned(chunks);
                 self.worldgen_entities.created += created;
                 for (pos, old, new) in poi_changes {
-                    self.queue_poi_change(pos, old, new);
+                    self.update_poi(pos, old, new);
                 }
             }
             Output::Proto(proto, sources, blocks) => {
@@ -295,7 +295,7 @@ impl Level {
                 };
             }
             match self.chunks.get(&other) {
-                Some(Slot::Loaded { chunk, .. }) => NoiseSource::Chunk(chunk),
+                Some(Slot { chunk, .. }) => NoiseSource::Chunk(chunk),
                 None => panic!("the biomes step runs only once every neighbour has noise biomes"),
             }
         });
@@ -338,9 +338,7 @@ impl Level {
             self.lent_noise.lend_proto(pos, &proto, self.min_y(), self.dimension_type.section_count());
             return Some((Source::Proto(Box::new(proto)), true));
         }
-        let Some(Slot::Loaded { chunk, .. }) = self.chunks.get(&pos) else {
-            return None;
-        };
+        let Slot { chunk, .. } = self.chunks.get(&pos)?;
         Some((Source::Proto(Box::new(Proto::from_full(Chunk::clone(chunk)))), false))
     }
 

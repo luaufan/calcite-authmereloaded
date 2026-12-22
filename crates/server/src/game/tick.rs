@@ -23,7 +23,6 @@ impl Game {
         self.tick_count += 1;
         self.shared.tick_rate.tick();
         let runs = self.shared.tick_rate.runs_normally();
-        self.apply_poi_changes();
         for id in &self.joined {
             if let Some(peer) = self.peers.get(id) {
                 peer.commands.hold();
@@ -133,12 +132,6 @@ impl Game {
             self.autosave();
         }
         true
-    }
-
-    pub(super) fn apply_poi_changes(&mut self) {
-        for level in &mut self.shared.world.levels {
-            level.apply_poi_changes();
-        }
     }
 
     fn broadcast_latency(&mut self) {

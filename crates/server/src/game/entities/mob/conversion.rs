@@ -105,7 +105,7 @@ pub fn convert_common(from: &Entity, to: &mut Entity) -> Vec<Effect> {
     to.invulnerable = from.invulnerable;
     to.invulnerable_time = from.invulnerable_time;
     to.portal_cooldown = from.portal_cooldown;
-    to.tags = from.tags.clone();
+    to.tags = crate::game::entities::tag_set::TagSet::copied(&from.tags);
     crate::game::entities::tag_index::note_tags(to.id, to.tags.iter().map(String::as_str));
     to.custom_name = from.custom_name.clone();
     to.name_settled = false;

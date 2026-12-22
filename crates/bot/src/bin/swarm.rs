@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::env;
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::{FRAC_PI_2, TAU};
 use std::net::SocketAddr;
 use std::process::exit;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -20,10 +20,13 @@ use calcite_protocol::{Reader, login};
 
 const TICK: Duration = Duration::from_millis(50);
 const WALK_PER_TICK: f64 = 0.2;
-const TURN_EVERY_TICKS: u32 = 100;
+const STEER_TRIES: u32 = 24;
+const SHORTEST_DETOUR: u32 = 20;
+const LONGEST_DETOUR: u32 = 160;
+const CLEAR_TICKS: u32 = 40;
 const CLIMB: f64 = 1.25;
 const SAFE_DROP: f64 = 3.0;
-const HALF_WIDTH: f64 = 0.299;
+const HALF_WIDTH: f64 = 0.301;
 const GRAVITY: f64 = 0.08;
 const DRAG: f64 = 0.98;
 const MIN_Y: f64 = -64.0;
@@ -100,36 +103,95 @@ struct Walker {
     on_ground: bool,
     dead: bool,
     respawning: bool,
+    goal: f64,
     heading: f64,
-    ticks: u32,
+    hand: f64,
+    detour: u32,
+    next_detour: u32,
+    clear: u32,
     seed: u64,
 }
 
 impl Walker {
+    fn toward(goal: f64, seed: u64) -> Walker {
+        Walker {
+            position: None,
+            falling: 0.0,
+            footing: 0.0,
+            on_ground: true,
+            dead: false,
+            respawning: false,
+            goal,
+            heading: goal,
+            hand: 1.0,
+            detour: 0,
+            next_detour: SHORTEST_DETOUR,
+            clear: 0,
+            seed,
+        }
+    }
+
     fn random(&mut self) -> f64 {
         self.seed = self.seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
         (self.seed >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    fn ahead(&self, position: &Position, heading: f64) -> (f64, f64) {
+        (position.x - heading.sin() * WALK_PER_TICK, position.z + heading.cos() * WALK_PER_TICK)
+    }
+
+    fn passable(&self, ground: &Ground, position: &Position, heading: f64) -> Option<bool> {
+        let (x, z) = self.ahead(position, heading);
+        ground.floor(x, z).map(|floor| floor <= position.y + CLIMB && floor >= self.footing - SAFE_DROP)
+    }
+
+    fn start_detour(&mut self) {
+        if self.clear >= CLEAR_TICKS {
+            self.hand = if self.random() < 0.5 { 1.0 } else { -1.0 };
+        }
+        self.clear = 0;
+        self.detour = self.next_detour;
+        self.next_detour = (self.next_detour * 2).min(LONGEST_DETOUR);
+    }
+
+    fn steer(&mut self, ground: &Ground, position: &Position) -> bool {
+        let following = self.detour > 0;
+        self.detour = self.detour.saturating_sub(1);
+        if !following {
+            match self.passable(ground, position, self.goal) {
+                Some(true) => {
+                    self.heading = self.goal;
+                    self.clear += 1;
+                    if self.clear == CLEAR_TICKS {
+                        self.next_detour = SHORTEST_DETOUR;
+                    }
+                    return true;
+                }
+                Some(false) => {
+                    self.heading = self.goal;
+                    self.start_detour();
+                }
+                None => return false,
+            }
+        }
+        let first = if following { self.heading - self.hand * FRAC_PI_2 } else { self.heading };
+        for turn in 0..STEER_TRIES {
+            let heading = first + self.hand * f64::from(turn) * TAU / f64::from(STEER_TRIES);
+            if self.passable(ground, position, heading) == Some(true) {
+                self.heading = heading;
+                return true;
+            }
+        }
+        false
     }
 
     fn step(&mut self, ground: &Ground) -> Option<Vec<u8>> {
         if self.dead {
             return None;
         }
-        self.position.as_ref()?;
-        if self.ticks.is_multiple_of(TURN_EVERY_TICKS) {
-            self.heading += (self.random() - 0.5) * TAU / 4.0;
-        }
-        self.ticks += 1;
-        let turn = PI / 2.0 + self.random() * PI;
-        let position = self.position.as_mut()?;
-        let (x, z) = (position.x - self.heading.sin() * WALK_PER_TICK, position.z + self.heading.cos() * WALK_PER_TICK);
-        match ground.floor(x, z) {
-            Some(floor) if floor <= position.y + CLIMB && floor >= self.footing - SAFE_DROP => {
-                position.x = x;
-                position.z = z;
-            }
-            Some(_) => self.heading += turn,
-            None => {}
+        let mut position = self.position.take()?;
+        if self.steer(ground, &position) {
+            (position.x, position.z) = self.ahead(&position, self.heading);
         }
         if let Some(floor) = ground.floor(position.x, position.z) {
             if floor >= position.y {
@@ -146,12 +208,14 @@ impl Walker {
             }
         }
         position.yaw = self.heading.to_degrees() as f32;
-        Some(play::move_player(&MovePlayer {
+        let movement = MovePlayer {
             position: Some([position.x, position.y, position.z]),
             rotation: Some([position.yaw, 0.0]),
             on_ground: self.on_ground,
             horizontal_collision: false,
-        }))
+        };
+        self.position = Some(position);
+        Some(play::move_player(&movement))
     }
 }
 
@@ -193,16 +257,14 @@ struct Clock {
     last: Option<(i64, Instant)>,
 }
 
-fn run(address: SocketAddr, name: &str, index: u64, measure_from: Instant, until: Instant) -> Result<Clock, String> {
+fn run(address: SocketAddr, name: &str, mut walker: Walker, measure_from: Instant, until: Instant) -> Result<Clock, String> {
     let mut client = Client::connect(address).map_err(|error| error.to_string())?;
     let intention = Intention { protocol_version: PROTOCOL_VERSION, host: "localhost".to_owned(), port: address.port(), intent: Intent::Login };
     let send = |client: &mut Client, packet: &[u8]| client.send(packet).map_err(|error| error.to_string());
     send(&mut client, &intention.encode().map_err(|error| format!("{error:?}"))?)?;
     send(&mut client, &login::hello(name, 0).map_err(|error| format!("{error:?}"))?)?;
     let mut state = State::Login;
-    let mut walker = Walker { position: None, falling: 0.0, footing: 0.0, on_ground: true, dead: false, respawning: false, heading: 0.0, ticks: 0, seed: index };
     let mut ground = Ground::default();
-    walker.heading = walker.random() * TAU;
     let mut next_tick = Instant::now() + TICK;
     let mut clock = Clock { first: None, last: None };
     while Instant::now() < until {
@@ -273,6 +335,9 @@ fn run(address: SocketAddr, name: &str, index: u64, measure_from: Instant, until
                     send(&mut client, &play::player_loaded())?;
                     walker.respawning = false;
                     walker.dead = false;
+                } else {
+                    walker.start_detour();
+                    walker.heading += walker.hand * FRAC_PI_2;
                 }
                 walker.footing = position.y;
                 walker.position = Some(position);
@@ -321,7 +386,8 @@ fn main() {
     for index in 0..count {
         bots.push(thread::spawn(move || {
             let name = format!("Bot{index}");
-            match run(address, &name, index, measure_from, until) {
+            let walker = Walker::toward(TAU * index as f64 / count as f64, index);
+            match run(address, &name, walker, measure_from, until) {
                 Ok(Clock { first: Some((start, from)), last: Some((end, to)) }) if to > from => Some((end - start) as f64 / (to - from).as_secs_f64()),
                 Ok(_) => None,
                 Err(reason) => {

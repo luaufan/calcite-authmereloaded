@@ -193,7 +193,7 @@ impl Level {
         let job = self.save(index, pos, game_time);
         self.structures.remove(pos);
         self.set_chunk_removed(pos);
-        if let Some(Slot::Loaded { entities, .. }) = self.chunks.remove(&pos) {
+        if let Some(Slot { entities, .. }) = self.chunks.remove(&pos) {
             for entity in entities.iter() {
                 self.tickers.remove(entity.pos);
                 self.game_listeners.unbind(entity.pos);

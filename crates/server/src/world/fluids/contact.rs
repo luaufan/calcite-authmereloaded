@@ -189,7 +189,7 @@ impl Level {
         for chunk_z in low[2] >> 4..=high[2] >> 4 {
             for chunk_x in low[0] >> 4..=high[0] >> 4 {
                 let loaded = (self.chunk_map.full_status((chunk_x, chunk_z)) >= FullStatus::Full).then(|| self.chunks.get(&(chunk_x, chunk_z))).flatten();
-                let Some(Slot::Loaded { chunk, .. }) = loaded else {
+                let Some(Slot { chunk, .. }) = loaded else {
                     self.chunk_reads.peek((chunk_x, chunk_z), false);
                     return false;
                 };

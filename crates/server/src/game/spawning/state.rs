@@ -88,25 +88,27 @@ impl NearPlayers {
         self.nearby(chunk).any(|index| NearPlayers::player_close(&self.players[index], chunk))
     }
 
-    fn close(&self, chunk: ChunkPos) -> Vec<usize> {
-        if !self.natural.contains(&chunk) {
-            return Vec::new();
+    fn add_close(&self, chunk: ChunkPos, close: &mut Vec<usize>) -> std::ops::Range<usize> {
+        let start = close.len();
+        if self.natural.contains(&chunk) {
+            close.extend(self.nearby(chunk).filter(|&index| NearPlayers::player_close(&self.players[index], chunk)));
+            close[start..].sort_unstable();
         }
-        let mut close: Vec<usize> = self.nearby(chunk).filter(|&index| NearPlayers::player_close(&self.players[index], chunk)).collect();
-        close.sort_unstable();
-        close
+        start..close.len()
     }
 }
 
 struct LocalCaps {
-    near: crate::world::pos_hash::PosMap<ChunkPos, Vec<usize>>,
+    near: crate::world::pos_hash::PosMap<ChunkPos, std::ops::Range<usize>>,
+    close: Vec<usize>,
     counts: Vec<Option<Vec<i32>>>,
 }
 
 impl LocalCaps {
     fn add(&mut self, players: &NearPlayers, chunk: ChunkPos, category: usize) {
-        let LocalCaps { near, counts } = self;
-        for &player in near.entry(chunk).or_insert_with(|| players.close(chunk)).iter() {
+        let LocalCaps { near, close, counts } = self;
+        let near = near.entry(chunk).or_insert_with(|| players.add_close(chunk, close)).clone();
+        for &player in &close[near] {
             if counts.len() <= player {
                 counts.resize(player + 1, None);
             }
@@ -115,9 +117,9 @@ impl LocalCaps {
     }
 
     fn can_spawn(&mut self, players: &NearPlayers, chunk: ChunkPos, category: usize) -> bool {
-        let LocalCaps { near, counts } = self;
-        let near = near.entry(chunk).or_insert_with(|| players.close(chunk));
-        near.iter().any(|&player| counts.get(player).and_then(Option::as_ref).is_none_or(|counts| counts[category] < mob_categories()[category].max))
+        let LocalCaps { near, close, counts } = self;
+        let near = near.entry(chunk).or_insert_with(|| players.add_close(chunk, close)).clone();
+        close[near].iter().any(|&player| counts.get(player).and_then(Option::as_ref).is_none_or(|counts| counts[category] < mob_categories()[category].max))
     }
 }
 
@@ -152,7 +154,7 @@ impl SpawnState {
             chunk_count: players.chunk_count(),
             counts: vec![0; mob_categories().len()],
             charges: Vec::new(),
-            caps: LocalCaps { near: Default::default(), counts: Vec::new() },
+            caps: LocalCaps { near: Default::default(), close: Vec::new(), counts: Vec::new() },
             last_checked: None,
             last_charge: 0.0,
         };

@@ -77,17 +77,17 @@ You need a recent stable Rust toolchain, `curl`, `jq`, `unzip` and an internet c
 
 ```sh
 tools/vanilla.sh
-cargo build --release -p calcite-server
+cargo build --profile dist -p calcite-server
 ```
 
-The binary lands in `target/release`. Add `--features gui` to include the server window.
+The binary lands in `target/dist`. Add `--features gui` to include the server window.
 
 On Windows, run the same commands in Git Bash with Rust's GNU toolchain and [MinGW-w64](https://github.com/niXman/mingw-builds-binaries/releases) on your PATH. MSVC can't compile one of the C dependencies.
 
 ```sh
 rustup toolchain install stable-x86_64-pc-windows-gnu
 tools/vanilla.sh
-cargo +stable-x86_64-pc-windows-gnu build --release -p calcite-server --features gui
+cargo +stable-x86_64-pc-windows-gnu build --profile dist -p calcite-server --features gui
 ```
 
 ## Upstream

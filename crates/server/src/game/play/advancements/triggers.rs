@@ -8,6 +8,10 @@ use super::listeners::{InventoryContents, ingredients_match, inventory_matches, 
 use super::{PlayerAdvancements, Rewards};
 
 impl PlayerAdvancements {
+    pub fn awaits_tick(&self) -> bool {
+        !self.registered(&self.set.listeners.tick).is_empty()
+    }
+
     pub fn tick(&mut self, rewards: &mut Rewards) {
         self.award_listening(|set| &set.listeners.tick, rewards);
     }

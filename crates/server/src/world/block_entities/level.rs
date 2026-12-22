@@ -88,7 +88,7 @@ impl Level {
             self.note_stale_vibration(entity);
         }
         let worldgen_heights = WorldgenHeights::saved(&chunk.kept.worldgen_heightmaps);
-        let slot = Slot::Loaded {
+        let slot = Slot {
             chunk,
             entities,
             packet: None,
@@ -146,14 +146,14 @@ impl Level {
 
     pub fn chunk_block_entities(&self, chunk: (i32, i32)) -> Vec<&BlockEntity> {
         match self.chunks.get(&chunk) {
-            Some(Slot::Loaded { entities, .. }) => entities.iter().collect(),
+            Some(Slot { entities, .. }) => entities.iter().collect(),
             _ => Vec::new(),
         }
     }
 
     pub fn block_entity(&self, pos: Pos) -> Option<&BlockEntity> {
         match self.chunks.get(&(pos[0] >> 4, pos[2] >> 4)) {
-            Some(Slot::Loaded { entities, .. }) => entities.get(pos),
+            Some(Slot { entities, .. }) => entities.get(pos),
             _ => None,
         }
     }
@@ -192,7 +192,7 @@ impl Level {
             return;
         }
         let (kind, state) = (entity.kind, self.block(pos));
-        if !matches!(self.chunks.get(&(pos[0] >> 4, pos[2] >> 4)), Some(Slot::Loaded { .. })) {
+        if !self.chunks.contains_key(&(pos[0] >> 4, pos[2] >> 4)) {
             return;
         }
         let entity = BlockEntity { state, ..entity };
@@ -277,7 +277,7 @@ impl Level {
     }
 
     pub(in crate::world) fn set_chunk_removed(&mut self, chunk: (i32, i32)) {
-        let Some(Slot::Loaded { entities, .. }) = self.chunks.get(&chunk) else {
+        let Some(Slot { entities, .. }) = self.chunks.get(&chunk) else {
             return;
         };
         let farewells: Vec<(Pos, Farewell)> =

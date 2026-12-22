@@ -6,14 +6,17 @@ mod simple_rooms;
 use calcite_data::BlockState;
 use calcite_worldgen::template::TemplateLevel;
 
-use crate::piece::Piece;
+use crate::legacy::LegacyData;
+use crate::piece::{Piece, PieceData};
 use crate::place::builder::Builder;
 use crate::place::frame::Frame;
 use crate::place::Placing;
 use crate::place::mobs::spawn_mob;
 use calcite_worldgen::template::Spawning;
 use calcite_worldgen::{block, state};
-use layout::{ChildKind, Layout, regenerate};
+use layout::{ChildKind, regenerate};
+
+pub use layout::Layout;
 
 const ELDER_GUARDIAN: &str = "minecraft:elder_guardian";
 
@@ -122,7 +125,12 @@ pub fn spawn_elder<L: TemplateLevel>(b: &mut Builder<L>, entities: &mut Spawning
 
 pub fn post_process<L: TemplateLevel>(piece: &mut Piece, chunk: [i32; 2], placing: &mut Placing<L>) {
     let frame = Frame::new(piece.bb, piece.orientation);
-    let layout = regenerate(placing.seed, chunk, &frame);
+    if !matches!(piece.data, PieceData::Legacy(LegacyData::Monument(_))) {
+        piece.data = PieceData::Legacy(LegacyData::Monument(Box::new(regenerate(placing.seed, chunk, &frame))));
+    }
+    let PieceData::Legacy(LegacyData::Monument(layout)) = &piece.data else {
+        unreachable!("the monument building's layout was just stored");
+    };
     let sea_level = placing.level.sea_level();
     {
         let mut b = Builder::new(&mut *placing.level, &mut *placing.random, placing.chunk_bb, frame);
@@ -133,7 +141,7 @@ pub fn post_process<L: TemplateLevel>(piece: &mut Piece, chunk: [i32; 2], placin
             let mut b = Builder::new(&mut *placing.level, &mut *placing.random, placing.chunk_bb, child.frame);
             let mut m = Monument { b: &mut b, sea_level };
             let mut spawning = Spawning { entities: &mut *placing.entities, finalize: placing.finalize };
-            place_child(&mut m, &layout, child.kind, child.room, &mut spawning);
+            place_child(&mut m, layout, child.kind, child.room, &mut spawning);
         }
     }
 }

@@ -196,8 +196,7 @@ pub fn step<A: Airspace>(
     let left_owner = state(entity).left_owner;
     let owner_root = owner.map(|party| party.root);
     let can_hit = |candidate: &Candidate<A::Target>| {
-        let spared = owner_root.is_some_and(|root| airspace.spares(root, candidate.struck.target));
-        !spared && (left_owner || owner_root.is_none_or(|root| root != candidate.root)) && !pierced.contains(&candidate.struck.target)
+        (left_owner || owner_root.is_none_or(|root| root != candidate.root)) && !pierced.contains(&candidate.struck.target)
     };
     let search = entity.bounding_box().expand_towards(entity.body.delta).inflate([SEARCH_REACH; 3]);
     let path = (from, block_hit.location);
