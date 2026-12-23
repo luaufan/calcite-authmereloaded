@@ -134,6 +134,15 @@ impl Synced {
         self.tick_count
     }
 
+    pub fn pass_steadily(&mut self, interval: i32) -> bool {
+        if !self.last_passengers.is_empty() || interval != NO_UPDATE_INTERVAL && self.tick_count % interval == 0 {
+            return false;
+        }
+        self.ticks_since_last_step += 1;
+        self.tick_count += 1;
+        true
+    }
+
     pub fn send_changes(&mut self, subject: &mut dyn Subject, pace: &Pace, riding: Riding) -> Vec<(Audience, Vec<u8>)> {
         subject.update_data_before_sync();
         let live = subject.live();

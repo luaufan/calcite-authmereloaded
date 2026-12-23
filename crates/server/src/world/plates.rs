@@ -1,4 +1,4 @@
-use calcite_data::{BlockState, PlateKind};
+use calcite_data::{Block, BlockState, PlateKind, RedstoneRule};
 use calcite_loot::SlotItems;
 use calcite_physics::{Aabb, CollisionContext, outline_shape};
 
@@ -31,6 +31,12 @@ pub struct Occupant {
     pub cart: Option<CartOccupant>,
 }
 
+impl Occupant {
+    fn is_in(&self, area: &Aabb) -> bool {
+        self.area.intersects(area) && (self.part || reaches(area, self.position))
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct CartOccupant {
     pub command_successes: Option<i32>,
@@ -44,12 +50,38 @@ pub enum CartCargo {
 }
 
 #[derive(Default)]
-pub struct Occupants(Vec<Occupant>);
+pub struct Occupants {
+    all: Vec<Occupant>,
+    carts: Vec<Occupant>,
+    uncounted: bool,
+}
+
+pub(in crate::world) fn senses_occupants(block: Block) -> bool {
+    matches!(block.redstone_rule(), RedstoneRule::Tripwire | RedstoneRule::Plate | RedstoneRule::Button)
+}
 
 impl Occupants {
-    pub fn refill(&mut self, fill: impl FnOnce(&mut Vec<Occupant>)) {
-        self.0.clear();
-        fill(&mut self.0);
+    pub fn count_all(&mut self, count: impl FnOnce(&mut Vec<Occupant>)) {
+        self.all.clear();
+        count(&mut self.all);
+        self.uncounted = false;
+    }
+
+    pub fn count_carts(&mut self, count: impl FnOnce(&mut Vec<Occupant>)) {
+        self.all.clear();
+        self.carts.clear();
+        count(&mut self.carts);
+        self.uncounted = true;
+    }
+
+    pub fn clear(&mut self) {
+        self.all.clear();
+        self.carts.clear();
+        self.uncounted = false;
+    }
+
+    pub(in crate::world) fn is_uncounted(&self) -> bool {
+        self.uncounted
     }
 
     fn count(&self, area: &Aabb, living_only: bool) -> usize {
@@ -58,7 +90,7 @@ impl Occupants {
     }
 
     fn found(&self, area: Aabb) -> impl Iterator<Item = &Occupant> + '_ {
-        self.0.iter().filter(move |occupant| occupant.area.intersects(&area) && (occupant.part || reaches(&area, occupant.position)))
+        self.all.iter().filter(move |occupant| occupant.is_in(&area))
     }
 
     fn any(&self, area: &Aabb) -> bool {
@@ -70,7 +102,7 @@ impl Occupants {
     }
 
     pub fn carts(&self, area: Aabb) -> impl Iterator<Item = &CartOccupant> + '_ {
-        self.found(area).filter_map(|occupant| occupant.cart.as_ref())
+        self.carts.iter().filter(move |occupant| occupant.is_in(&area)).filter_map(|occupant| occupant.cart.as_ref())
     }
 }
 

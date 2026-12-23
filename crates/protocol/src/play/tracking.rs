@@ -16,6 +16,7 @@ const LP_DATA_MASK: i64 = 32767;
 const PATH_LINEAR: i32 = 0;
 const PATH_STEPPED: i32 = 1;
 const MORE_SLOTS: u8 = 0x80;
+const WAYPOINT_BYTES: usize = 64;
 
 pub enum Delta<'a> {
     Linear([i16; 3]),
@@ -218,7 +219,7 @@ pub fn waypoint(
     icon: &WaypointIcon,
     shape: &WaypointShape,
 ) -> Result<Vec<u8>, crate::writer::EncodeError> {
-    let mut packet = PacketWriter::new(clientbound::WAYPOINT);
+    let mut packet = PacketWriter::with_capacity(clientbound::WAYPOINT, WAYPOINT_BYTES);
     packet
         .varint(operation)
         .bool(true)

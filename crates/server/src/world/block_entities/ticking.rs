@@ -94,6 +94,7 @@ struct Bound {
     ticker: Option<Ticker>,
     kind: u16,
     warned: bool,
+    seen: Option<(BlockState, u64)>,
     cooking_hint: Option<Arc<str>>,
     slot: usize,
 }
@@ -147,7 +148,7 @@ impl Tickers {
             self.bound.push(None);
             self.bound.len() as u64 - 1
         });
-        self.bound[id as usize] = Some(Bound { pos, ticker: Some(ticker), kind, warned: false, cooking_hint: None, slot: usize::MAX });
+        self.bound[id as usize] = Some(Bound { pos, ticker: Some(ticker), kind, warned: false, seen: None, cooking_hint: None, slot: usize::MAX });
         self.forget_memo(id);
         self.at.insert(pos, id);
         if self.ticking { self.pending.push(id) } else { self.list.push(id) }
@@ -315,11 +316,27 @@ impl Level {
         true
     }
 
+    fn bound_block(&mut self, id: u64, pos: Pos) -> BlockState {
+        let chunk = (pos[0] >> 4, pos[2] >> 4);
+        if let Some((state, writes)) = self.tickers.bound(id).and_then(|bound| bound.seen)
+            && self.chunks.quiet_since(chunk, writes)
+        {
+            self.touch_chunk(chunk);
+            return state;
+        }
+        let state = self.block(pos);
+        let seen = (self.is_in_valid_bounds(pos) && self.chunks.contains_key(&chunk)).then(|| (state, self.chunks.writes()));
+        if let Some(bound) = self.tickers.bound_mut(id) {
+            bound.seen = seen;
+        }
+        state
+    }
+
     fn tick_bound(&mut self, id: u64, pos: Pos, ticker: Ticker, kind: u16) -> Option<BlockEntityStep> {
         if ticker == Ticker::Hopper && self.tick_hopper_quickly(id, pos, kind) {
             return None;
         }
-        let state = self.block(pos);
+        let state = self.bound_block(id, pos);
         if state.block_entity_type() != Some(kind) {
             if let Some(bound) = self.tickers.bound_mut(id)
                 && !bound.warned

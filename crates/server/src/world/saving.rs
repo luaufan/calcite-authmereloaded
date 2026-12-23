@@ -1,8 +1,6 @@
 use std::sync::Arc;
 
-use calcite_world::SavedParts;
-
-use super::chunk_io::{Payload, SaveJob};
+use super::chunk_io::{FullParts, Payload, SaveJob};
 use super::chunk_report::Storage;
 use super::{Level, Slot, World};
 
@@ -82,13 +80,15 @@ impl Level {
             return None;
         }
         self.sync_column_light(chunk);
-        let (block_ticks, fluid_ticks) = self.packed_ticks(chunk);
+        let ticks = self.packed_ticks(chunk);
         let structures = self.structures.save(chunk);
+        self.chunks.compact(&chunk);
         let Some(crate::world::chunk_slots::Kept {
             chunk: data,
             entities,
             unsaved,
             worldgen_heights,
+            inhabited_time,
             ..
         }) = self.chunks.kept_mut(&chunk)
         else {
@@ -104,13 +104,12 @@ impl Level {
             pos: chunk,
             payload: Payload::Full {
                 chunk: Arc::clone(data),
-                parts: SavedParts {
+                parts: FullParts {
                     block_entities: entities.in_save_order().into_iter().map(|entity| entity.save_for_chunk()).collect(),
-                    block_ticks,
-                    fluid_ticks,
+                    ticks,
                     structures,
                     worldgen_heightmaps: worldgen_heights.primed(),
-                    noise_biomes: None,
+                    inhabited_time,
                 },
             },
             game_time,
@@ -194,7 +193,7 @@ impl World {
     pub fn save_chunks_eagerly(&mut self, index: usize, now: u64) {
         let game_time = self.data.game_time;
         for job in self.levels[index].save_eagerly(index, now, game_time) {
-            self.io.save(job);
+            self.io.save_later(job);
         }
     }
 

@@ -31,7 +31,7 @@ pub fn encode<'a>(
         }
     }
     let mut sections = Vec::with_capacity(4096);
-    for section in &chunk.sections {
+    for section in chunk.sections.iter() {
         sections.extend_from_slice(&(section.non_air as i16).to_be_bytes());
         sections.extend_from_slice(&(section.fluids as i16).to_be_bytes());
         write_container(&mut sections, &section.blocks);
@@ -65,18 +65,20 @@ pub fn encode<'a>(
 }
 
 pub(super) fn write_container(out: &mut Vec<u8>, container: &Container) {
-    out.push(container.bits);
-    match &container.palette {
-        Palette::Single(value) => write_varint(out, *value as i32),
+    out.push(container.bits());
+    match container.palette() {
+        Palette::Single(value) => write_varint(out, value as i32),
         Palette::Indirect(entries) => {
             write_varint(out, entries.len() as i32);
-            for &entry in entries {
+            for entry in entries.iter() {
                 write_varint(out, entry as i32);
             }
         }
         Palette::Global => {}
     }
-    for &long in container.data.iter() {
-        out.extend_from_slice(&long.to_be_bytes());
-    }
+    container.with_words(|words| {
+        for long in words {
+            out.extend_from_slice(&long.to_be_bytes());
+        }
+    });
 }

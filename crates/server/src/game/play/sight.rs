@@ -323,11 +323,11 @@ impl PlayListener {
     }
 
     pub fn transmit_range(&self) -> f64 {
-        self.attributes.value(WAYPOINT_TRANSMIT_RANGE)
+        self.attributes.signal_ranges().transmit
     }
 
     pub fn receive_range(&self) -> f64 {
-        self.attributes.value(WAYPOINT_RECEIVE_RANGE)
+        self.attributes.signal_ranges().receive
     }
 
     pub fn waypoint_source(&self) -> WaypointSource {

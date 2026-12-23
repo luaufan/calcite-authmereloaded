@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use calcite_data::{Block, BlockState};
 use calcite_nbt::{Compound, Tag};
@@ -10,6 +10,7 @@ use crate::block_biomes::BlockBiomes;
 use crate::block_entity::BlockEntity;
 use crate::blending::OldArea;
 use crate::retrogen::Retrogen;
+use crate::stored_blocks::{StoredSections, UnpackedBlocks};
 use crate::tags::BlockTag;
 use crate::ticks::Ticks;
 
@@ -100,24 +101,14 @@ pub const NARROW_BITS: u8 = 8;
 
 enum Blocks {
     Air,
+    Stored(Arc<dyn StoredSections>, usize),
     Narrow { palette: Vec<BlockState>, ids: Box<[u8; SECTION_BLOCKS]>, last: u8, bits: u8 },
     Wide(Box<[BlockState; SECTION_BLOCKS]>),
 }
 
-fn non_air_count(palette: &[BlockState], ids: &[u8; SECTION_BLOCKS]) -> u16 {
-    let highest = ids.iter().copied().max().unwrap_or(0);
-    assert!(usize::from(highest) < palette.len(), "every block id is in the palette");
-    let mut air = palette.iter().enumerate().filter(|(_, state)| state.is_air()).map(|(id, _)| id as u8);
-    let air_blocks = match (air.next(), air.next()) {
-        (None, _) => 0,
-        (Some(only), None) => ids.iter().filter(|&&id| id == only).count(),
-        _ => ids.iter().filter(|&&id| palette[usize::from(id)].is_air()).count(),
-    };
-    (SECTION_BLOCKS - air_blocks) as u16
-}
-
 pub enum SectionPalette<'a> {
     Air,
+    Stored,
     Narrow { palette: &'a [BlockState], ids: &'a [u8; SECTION_BLOCKS], bits: u8 },
     Wide(&'a [BlockState; SECTION_BLOCKS]),
 }
@@ -128,6 +119,7 @@ impl Blocks {
         match self {
             Blocks::Air => BlockState::AIR,
             Blocks::Narrow { palette, ids, .. } => palette[usize::from(ids[index])],
+            Blocks::Stored(stored, section) => stored.block_state(*section, index),
             Blocks::Wide(states) => states[index],
         }
     }
@@ -167,7 +159,25 @@ impl Blocks {
                 previous
             }
             Blocks::Wide(states) => std::mem::replace(&mut states[index], state),
+            Blocks::Stored(..) => {
+                self.unpack();
+                self.replace(index, state)
+            }
         }
+    }
+
+    fn unpack(&mut self) {
+        let Blocks::Stored(stored, section) = self else {
+            return;
+        };
+        *self = match stored.blocks(*section) {
+            UnpackedBlocks::Ids { palette, bits, ids } => {
+                let highest = ids.iter().copied().max().unwrap_or(0);
+                assert!(usize::from(highest) < palette.len(), "every block id is in the palette");
+                Blocks::Narrow { palette, ids, last: 0, bits }
+            }
+            UnpackedBlocks::States(states) => Blocks::Wide(states),
+        };
     }
 
     #[cold]
@@ -243,9 +253,31 @@ impl ChunkBiomeView {
 
 pub struct Section {
     blocks: Blocks,
-    biomes: BlockBiomes,
+    biomes: SectionBiomes,
     non_empty: u16,
     written: bool,
+}
+
+enum SectionBiomes {
+    Own(BlockBiomes),
+    Stored(Arc<dyn StoredSections>, usize, OnceLock<BlockBiomes>),
+}
+
+impl SectionBiomes {
+    #[inline]
+    fn get(&self) -> &BlockBiomes {
+        match self {
+            SectionBiomes::Own(biomes) => biomes,
+            SectionBiomes::Stored(stored, section, unpacked) => unpacked.get_or_init(|| stored.biomes(*section)),
+        }
+    }
+
+    fn visit(&self, visit: &mut dyn FnMut(Biome)) {
+        match self {
+            SectionBiomes::Own(biomes) => biomes.palette().iter().copied().for_each(visit),
+            SectionBiomes::Stored(stored, section, _) => stored.visit_biomes(*section, visit),
+        }
+    }
 }
 
 impl Section {
@@ -267,12 +299,18 @@ impl Section {
                     *value = u32::from(state.id());
                 }
             }
+            Blocks::Stored(stored, section) => {
+                for (index, value) in out.iter_mut().enumerate() {
+                    *value = u32::from(stored.block_state(*section, index).id());
+                }
+            }
         }
     }
 
     pub fn palette(&self) -> SectionPalette<'_> {
         match &self.blocks {
             Blocks::Air => SectionPalette::Air,
+            Blocks::Stored(..) => SectionPalette::Stored,
             Blocks::Narrow { palette, ids, bits, .. } => SectionPalette::Narrow { palette, ids, bits: *bits },
             Blocks::Wide(states) => SectionPalette::Wide(states),
         }
@@ -301,7 +339,9 @@ impl Section {
         mut match_state: impl FnMut(BlockState) -> Option<BlockState>,
     ) -> u32 {
         let base_xz = (((lz & 15) << 4) | (lx & 15)) as usize;
+        self.blocks.unpack();
         match &mut self.blocks {
+            Blocks::Stored(..) => 0,
             Blocks::Air => {
                 if skip_air {
                     return 0;
@@ -401,7 +441,9 @@ impl Section {
         let state_non_air = !state.is_air();
         let count = (ly_high - ly_low + 1) as u16;
         let base_xz = (((lz & 15) << 4) | (lx & 15)) as usize;
+        self.blocks.unpack();
         match &mut self.blocks {
+            Blocks::Stored(..) => {}
             Blocks::Air if state == BlockState::AIR => {}
             Blocks::Air => {
                 let mut ids = Box::new([0u8; SECTION_BLOCKS]);
@@ -467,7 +509,7 @@ impl Section {
     }
 
     pub fn biomes(&self) -> &BlockBiomes {
-        &self.biomes
+        self.biomes.get()
     }
 
     pub fn written(&self) -> bool {
@@ -586,7 +628,7 @@ impl ProtoChunk {
         let sections = (0..count)
             .map(|_| Section {
                 blocks: Blocks::Air,
-                biomes: BlockBiomes::uniform(plains),
+                biomes: SectionBiomes::Own(BlockBiomes::uniform(plains)),
                 non_empty: 0,
                 written: false,
             })
@@ -770,35 +812,13 @@ impl ProtoChunk {
         section.block_state(x, y, z)
     }
 
-    pub fn load_section_blocks(&mut self, section: usize, palette: Vec<BlockState>, bits: u8, id: impl Fn(usize) -> u32) {
-        let blocks = if bits > NARROW_BITS {
-            Blocks::Wide(Box::new(std::array::from_fn(|index| BlockState::from_id(id(index) as u16).unwrap_or(BlockState::AIR))))
-        } else if palette.is_empty() || palette == [BlockState::AIR] {
-            Blocks::Air
-        } else {
-            Blocks::Narrow { palette, ids: Box::new(std::array::from_fn(|index| id(index) as u8)), last: 0, bits }
+    pub fn load_stored(&mut self, stored: &Arc<dyn StoredSections>, section: usize, empty: bool, non_air: u16) {
+        self.sections[section] = Section {
+            blocks: if empty { Blocks::Air } else { Blocks::Stored(Arc::clone(stored), section) },
+            biomes: SectionBiomes::Stored(Arc::clone(stored), section, OnceLock::new()),
+            non_empty: non_air,
+            written: false,
         };
-        let non_empty = (0..SECTION_BLOCKS).filter(|&index| !blocks.get(index).is_air()).count() as u16;
-        let target = &mut self.sections[section];
-        target.blocks = blocks;
-        target.non_empty = non_empty;
-        target.written = false;
-    }
-
-    pub fn load_section_ids(&mut self, section: usize, palette: Vec<BlockState>, bits: u8, ids: Box<[u8; SECTION_BLOCKS]>) {
-        let blocks = if palette.is_empty() || palette == [BlockState::AIR] {
-            Blocks::Air
-        } else {
-            Blocks::Narrow { palette, ids, last: 0, bits }
-        };
-        let non_empty = match &blocks {
-            Blocks::Narrow { palette, ids, .. } => non_air_count(palette, ids),
-            _ => 0,
-        };
-        let target = &mut self.sections[section];
-        target.blocks = blocks;
-        target.non_empty = non_empty;
-        target.written = false;
     }
 
     #[inline]
@@ -915,29 +935,27 @@ impl ProtoChunk {
 
     pub fn biome(&self, x: i32, y: i32, z: i32) -> Biome {
         let y = y.clamp(self.min_y, self.max_y());
-        self.sections[self.section_index(y)].biomes.get(x, y, z)
+        self.sections[self.section_index(y)].biomes().get(x, y, z)
     }
 
     pub fn biome_view(&self) -> ChunkBiomeView {
-        ChunkBiomeView { min_y: self.min_y, sections: self.sections.iter().map(|section| section.biomes.clone()).collect() }
+        ChunkBiomeView { min_y: self.min_y, sections: self.sections.iter().map(|section| section.biomes().clone()).collect() }
     }
 
     pub fn add_possible_biomes(&self, mask: &mut BiomeMask) {
         for section in &self.sections {
-            for &biome in section.biomes.palette() {
-                mask.insert(biome);
-            }
+            section.biomes.visit(&mut |biome| mask.insert(biome));
         }
     }
 
     pub fn load_section_biomes(&mut self, section: usize, biomes: BlockBiomes) {
-        self.sections[section].biomes = biomes;
+        self.sections[section].biomes = SectionBiomes::Own(biomes);
     }
 
     pub fn fill_biomes(&mut self, mut fill: impl FnMut([i32; 3], &BlockBiomes) -> BlockBiomes) {
         for index in 0..self.sections.len() {
             let min = [self.min_block_x(), self.section_y(index) << 4, self.min_block_z()];
-            self.sections[index].biomes = fill(min, &self.sections[index].biomes);
+            self.sections[index].biomes = SectionBiomes::Own(fill(min, self.sections[index].biomes()));
         }
         self.biomes_filled = true;
     }

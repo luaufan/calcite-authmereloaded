@@ -1,8 +1,11 @@
 mod block_entity_order;
 mod draft;
 mod heightmaps;
+mod kept;
 mod retrogen;
 mod save;
+
+use std::sync::Arc;
 
 use calcite_data::DimensionType;
 use calcite_nbt::{Compound, Tag};
@@ -25,7 +28,7 @@ pub struct Proto {
     pub retrogen: Option<SavedRetrogen>,
     noise_biomes: Option<Vec<Container>>,
     present: Vec<Heightmap>,
-    worldgen: [Vec<u64>; 2],
+    worldgen: [Arc<[u64]>; 2],
     post_processing: Option<Tag>,
     generated: Option<Box<draft::Generated>>,
     entities: Vec<Compound>,
@@ -165,7 +168,7 @@ impl Proto {
     }
 
     pub fn prime(&mut self, kind: Heightmap) {
-        *self.heightmap_mut(kind) = kind.prime(&self.chunk);
+        *self.heightmap_mut(kind) = kind.prime(&self.chunk).into();
         if !self.present.contains(&kind) {
             self.present.push(kind);
         }
@@ -177,14 +180,14 @@ impl Proto {
         for column in 0..256 {
             packing.set(&mut longs, column, height);
         }
-        *self.heightmap_mut(kind) = longs;
+        *self.heightmap_mut(kind) = longs.into();
         if !self.present.contains(&kind) {
             self.present.push(kind);
         }
     }
 
     pub fn copy_heightmap(&mut self, from: Heightmap, to: Heightmap) {
-        *self.heightmap_mut(to) = self.heightmap(from).to_vec();
+        *self.heightmap_mut(to) = Arc::clone(self.shared_heightmap(from));
         if !self.present.contains(&to) {
             self.present.push(to);
         }
@@ -192,10 +195,8 @@ impl Proto {
 
     pub fn into_full(mut self) -> Chunk {
         if let Some(generated) = self.generated.take() {
-            let [block_ticks, fluid_ticks, post_processing] = draft::saved_tags(&generated);
-            self.chunk.kept.block_ticks = Some(block_ticks);
-            self.chunk.kept.fluid_ticks = Some(fluid_ticks);
-            self.post_processing = Some(post_processing);
+            self.chunk.kept.planned_ticks = Some(Box::new(draft::planned_ticks(&generated)));
+            self.post_processing = Some(draft::saved_post_processing(&generated));
         }
         self.chunk.kept.post_processing = self.post_processing.take();
         for &kind in Heightmap::after(ChunkStatus::Full) {
@@ -213,13 +214,17 @@ impl Proto {
     }
 
     fn heightmap(&self, kind: Heightmap) -> &[u64] {
+        self.shared_heightmap(kind)
+    }
+
+    fn shared_heightmap(&self, kind: Heightmap) -> &Arc<[u64]> {
         match kind.final_kind() {
-            Some(final_kind) => self.chunk.heightmap(final_kind),
+            Some(final_kind) => &self.chunk.heightmaps[final_kind as usize],
             None => &self.worldgen[usize::from(kind == Heightmap::OceanFloorWg)],
         }
     }
 
-    fn heightmap_mut(&mut self, kind: Heightmap) -> &mut Vec<u64> {
+    fn heightmap_mut(&mut self, kind: Heightmap) -> &mut Arc<[u64]> {
         match kind.final_kind() {
             Some(final_kind) => &mut self.chunk.heightmaps[final_kind as usize],
             None => &mut self.worldgen[usize::from(kind == Heightmap::OceanFloorWg)],

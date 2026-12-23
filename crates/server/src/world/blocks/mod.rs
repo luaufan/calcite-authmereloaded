@@ -197,6 +197,21 @@ impl Level {
         }
     }
 
+    pub fn conducts_redstone(&self, pos: Pos) -> bool {
+        let [x, y, z] = pos;
+        let known = self.is_in_valid_bounds(pos).then(|| self.chunks.get(&(x >> 4, z >> 4))).flatten().and_then(|Slot { chunk, .. }| {
+            let section = chunk.sections.get(chunk.section_index(y)?)?;
+            section.conducts_redstone(((y & 15) << 8 | (z & 15) << 4 | (x & 15)) as usize)
+        });
+        match known {
+            Some(conducts) => {
+                self.touch_chunk((x >> 4, z >> 4));
+                conducts
+            }
+            None => self.redstone_conductor(self.block(pos), pos),
+        }
+    }
+
     pub(in crate::world) fn chunk_blocks(&self, key: (i32, i32)) -> Option<impl Fn(Pos) -> BlockState + '_> {
         let Slot { chunk, .. } = self.chunks.get(&key)?;
         let (min_y, max_y, outside) = (self.min_y(), self.max_y(), *VOID_AIR);

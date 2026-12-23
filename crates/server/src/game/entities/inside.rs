@@ -148,7 +148,9 @@ impl Entity {
             mob_griefing: world.rules.boolean(MOB_GRIEFING),
             peaceful: false,
         };
-        let survey = survey(&self.body, &around, movements, false, accumulate);
+        let mut memo = self.body.inside_memo.take();
+        let survey = survey(&self.body, &around, movements, Some(&mut memo), accumulate);
+        self.body.inside_memo = memo;
         let mut insider = EntityInsider { entity: self, old_position, place: mob::Place { world, level, store }, effects };
         apply_block_effects(&mut insider, &around, survey);
     }

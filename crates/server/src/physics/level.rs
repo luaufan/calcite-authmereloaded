@@ -142,19 +142,38 @@ pub struct CollideKey {
     edges: ([f64; 2], [f64; 2]),
 }
 
-impl PartialEq for CollideKey {
-    fn eq(&self, other: &CollideKey) -> bool {
-        let boxes = |first: &Aabb, second: &Aabb| same_bits(&first.min, &second.min) && same_bits(&first.max, &second.max);
-        boxes(&self.area, &other.area)
-            && same_bits(&self.movement, &other.movement)
-            && self.on_ground == other.on_ground
-            && self.max_up_step == other.max_up_step
-            && self.support == other.support
-            && self.edges.0.map(f64::to_bits) == other.edges.0.map(f64::to_bits)
-            && self.edges.1.map(f64::to_bits) == other.edges.1.map(f64::to_bits)
-            && self.touched.len() == other.touched.len()
-            && self.touched.iter().zip(&other.touched).all(|(first, second)| boxes(first, second))
-            && self.context.same(&other.context)
+fn same_box(first: &Aabb, second: &Aabb) -> bool {
+    same_bits(&first.min, &second.min) && same_bits(&first.max, &second.max)
+}
+
+impl CollideKey {
+    fn of(mover: &Mover, movement: [f64; 3], edges: ([f64; 2], [f64; 2])) -> CollideKey {
+        CollideKey {
+            area: mover.area,
+            movement,
+            on_ground: mover.on_ground,
+            max_up_step: mover.max_up_step.to_bits(),
+            support: mover.support,
+            context: mover.context.clone(),
+            touched: touched(&mover.area.expand_towards(movement), mover.others).copied().collect(),
+            edges,
+        }
+    }
+
+    fn holds(&self, mover: &Mover, movement: [f64; 3], edges: ([f64; 2], [f64; 2])) -> bool {
+        same_box(&self.area, &mover.area)
+            && same_bits(&self.movement, &movement)
+            && self.on_ground == mover.on_ground
+            && self.max_up_step == mover.max_up_step.to_bits()
+            && self.support == mover.support
+            && self.edges.0.map(f64::to_bits) == edges.0.map(f64::to_bits)
+            && self.edges.1.map(f64::to_bits) == edges.1.map(f64::to_bits)
+            && self.touches_same(touched(&mover.area.expand_towards(movement), mover.others))
+            && self.context.same(mover.context)
+    }
+
+    fn touches_same<'a>(&self, mut now: impl Iterator<Item = &'a Aabb>) -> bool {
+        self.touched.iter().all(|before| now.next().is_some_and(|now| same_box(before, now))) && now.next().is_none()
     }
 }
 
@@ -165,17 +184,9 @@ fn same_bits(first: &[f64; 3], second: &[f64; 3]) -> bool {
 pub type CollideMemo = Option<Box<Recall<CollideKey, [f64; 3]>>>;
 
 pub fn remembered_collide(mover: &Mover, movement: [f64; 3], memo: &mut CollideMemo) -> [f64; 3] {
-    let key = CollideKey {
-        area: mover.area,
-        movement,
-        on_ground: mover.on_ground,
-        max_up_step: mover.max_up_step.to_bits(),
-        support: mover.support,
-        context: mover.context.clone(),
-        touched: touched(&mover.area.expand_towards(movement), mover.others).copied().collect(),
-        edges: mover.world.levels[mover.level].border.edges(),
-    };
-    mover.world.levels[mover.level].recall(memo, key, || collide(mover, movement))
+    let level = &mover.world.levels[mover.level];
+    let edges = level.border.edges();
+    level.recall_if(memo, |known| known.holds(mover, movement, edges), || CollideKey::of(mover, movement, edges), || collide(mover, movement))
 }
 
 fn entity_colliders(swept: Aabb, others: &[Aabb]) -> Vec<VoxelShape> {

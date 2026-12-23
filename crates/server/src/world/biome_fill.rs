@@ -17,7 +17,7 @@ impl Level {
     pub fn biome_data(&self, (x, z): (i32, i32)) -> Option<Vec<u8>> {
         let Slot { chunk, .. } = self.chunks.get(&(x, z))?;
         let mut sections = Vec::new();
-        for section in &chunk.sections {
+        for section in chunk.sections.iter() {
             write_container(&mut sections, &section.biomes);
         }
         let mut data = Vec::with_capacity(sections.len() + 5);

@@ -273,7 +273,7 @@ impl Body {
         }
     }
 
-    pub fn travel_with_input(&mut self, place: &Place, physique: &Physique, input: [f32; 3], speed: f32) {
+    pub(super) fn travel_through(&mut self, place: &Place, physique: &Physique, input: [f32; 3], speed: f32) {
         if self.travels_in_fluid(place, physique) {
             self.travel_in_fluid(place, physique, input, speed);
         } else if physique.fall_flying && !self.on_climbable(place, physique) {

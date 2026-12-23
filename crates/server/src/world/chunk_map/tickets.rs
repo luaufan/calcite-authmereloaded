@@ -28,6 +28,8 @@ impl Ticket {
 #[derive(Default)]
 pub struct Tickets {
     chunks: crate::world::pos_hash::PosMap<ChunkPos, Vec<Ticket>>,
+    timed: crate::world::pos_hash::PosSet<ChunkPos>,
+    simulated: crate::world::pos_hash::PosMap<ChunkPos, u8>,
     pub dirty: bool,
 }
 
@@ -40,7 +42,23 @@ impl Tickets {
             return false;
         }
         tickets.push(ticket);
+        if RULES.ticket_type(ticket.kind).timeout != 0 {
+            self.timed.insert(pos);
+        }
+        self.follow_simulation(pos);
         true
+    }
+
+    fn follow_simulation(&mut self, pos: ChunkPos) {
+        let lowest = self.chunks.get(&pos).and_then(|tickets| tickets.iter().filter(|ticket| RULES.ticket_type(ticket.kind).simulates).map(|ticket| ticket.level).min());
+        match lowest {
+            Some(level) => {
+                self.simulated.insert(pos, level);
+            }
+            None => {
+                self.simulated.remove(&pos);
+            }
+        }
     }
 
     pub fn remove(&mut self, pos: ChunkPos, ticket: Ticket) -> bool {
@@ -54,6 +72,7 @@ impl Tickets {
         if tickets.is_empty() {
             self.chunks.remove(&pos);
         }
+        self.follow_simulation(pos);
         self.dirty = true;
         true
     }
@@ -71,25 +90,29 @@ impl Tickets {
             .collect()
     }
 
-    pub fn lowest(&self, pos: ChunkPos, simulation: bool) -> Option<u8> {
+    pub fn lowest_simulating(&self, pos: ChunkPos) -> Option<u8> {
+        self.simulated.get(&pos).copied()
+    }
+
+    pub fn lowest_loading(&self, pos: ChunkPos) -> Option<u8> {
         self.chunks
             .get(&pos)?
             .iter()
-            .filter(|ticket| {
-                let kind = RULES.ticket_type(ticket.kind);
-                if simulation { kind.simulates } else { kind.loads }
-            })
+            .filter(|ticket| RULES.ticket_type(ticket.kind).loads)
             .map(|ticket| ticket.level)
             .min()
     }
 
     pub fn purge(&mut self, mut may_expire: impl FnMut(ChunkPos) -> bool) -> Vec<(ChunkPos, bool)> {
         let mut changed = Vec::new();
-        let mut positions: Vec<ChunkPos> = self.chunks.keys().copied().collect();
+        let mut positions: Vec<ChunkPos> = self.timed.iter().copied().collect();
         positions.sort_unstable();
         for pos in positions {
+            let Some(tickets) = self.chunks.get_mut(&pos) else {
+                self.timed.remove(&pos);
+                continue;
+            };
             let ready = may_expire(pos);
-            let tickets = self.chunks.get_mut(&pos).expect("listed positions have tickets");
             let before = tickets.len();
             let mut simulated = false;
             tickets.retain_mut(|ticket| {
@@ -101,11 +124,15 @@ impl Tickets {
                 simulated |= ticket.ticks_left < 0 && kind.simulates;
                 ticket.ticks_left >= 0
             });
+            if tickets.iter().all(|ticket| RULES.ticket_type(ticket.kind).timeout == 0) {
+                self.timed.remove(&pos);
+            }
             if tickets.len() != before {
                 changed.push((pos, simulated));
                 if tickets.is_empty() {
                     self.chunks.remove(&pos);
                 }
+                self.follow_simulation(pos);
             }
         }
         self.dirty = true;
@@ -122,10 +149,6 @@ impl Tickets {
 
     pub fn keep_dimension_active(&self, besides: TicketKind) -> bool {
         self.chunks.values().flatten().any(|ticket| ticket.kind != besides && RULES.ticket_type(ticket.kind).keeps_active)
-    }
-
-    pub fn positions(&self) -> impl Iterator<Item = ChunkPos> + '_ {
-        self.chunks.keys().copied()
     }
 
 }

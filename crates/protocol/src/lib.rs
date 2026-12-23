@@ -20,7 +20,7 @@ mod writer;
 
 pub use component::Component;
 pub use compression::{CompressionError, Compressor, Decompressor, MAX_UNCOMPRESSED};
-pub use frame::{FrameError, MAX_FRAME_BODY, fits_any_frame, frame, frame_into, frame_too_large, frame_uncompressed_into, split_frame};
+pub use frame::{FrameError, MAX_FRAME_BODY, fits_any_frame, frame, frame_header_into, frame_into, frame_too_large, frame_uncompressed_into, split_frame};
 pub use inbound::PacketError;
 pub use plain::plain_text;
 pub use profile::{Property, group_by_name, write_properties};

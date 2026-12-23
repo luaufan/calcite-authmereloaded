@@ -128,6 +128,8 @@ mod splashing;
 mod stinging;
 mod sulfur_contacts;
 mod hives;
+mod homes;
+pub mod kind_set;
 mod stack_components;
 mod sections;
 mod shooting;
@@ -163,6 +165,7 @@ use super::sounds::{PlacedSound, SoundEvent, sound_packet};
 use crate::world::falling::Fall;
 use crate::world::tnt::Primed;
 use crate::world::interaction::SOUND_SOURCE_BLOCKS;
+use kind_set::KindSet;
 use sections::{Sections, block_of, section_key};
 
 pub use dismount::{Alighting, Dismounted, dismount_location};
@@ -257,8 +260,8 @@ impl Entities {
 
     pub fn of_kinds(&self, wanted: impl Fn(usize) -> bool) -> impl Iterator<Item = &Entity> {
         let chosen: Vec<bool> = self.kind_counts.iter().enumerate().map(|(kind, &count)| count > 0 && wanted(kind)).collect();
-        let present = if chosen.contains(&true) { usize::MAX } else { 0 };
-        self.all().take(present).filter(move |entity| chosen[entity.kind])
+        let listed = if chosen.contains(&true) { self.order.as_slice() } else { &[] };
+        listed.iter().filter(move |listed| chosen.get(listed.kind as usize) == Some(&true)).filter_map(|listed| self.get(listed.id))
     }
 
     pub(in crate::game) fn all_mut(&mut self) -> impl Iterator<Item = &mut Entity> {
@@ -274,7 +277,11 @@ impl Entities {
     }
 
     pub(in crate::game) fn unmoved_mut(&mut self, id: i32) -> Option<&mut Entity> {
-        self.members.get_mut(&id).map(|entity| &mut **entity)
+        let reaches = &self.reaches;
+        self.members.get_mut(&id).map(|entity| {
+            reaches.forget_facts(entity.slot);
+            &mut **entity
+        })
     }
 
     pub(in crate::game) fn tracked_mut(&mut self, id: i32) -> Option<&mut dyn crate::game::tracking::Subject> {
@@ -290,7 +297,7 @@ impl Entities {
         entity.slot = self.reaches.claim();
         let group = self.sections.insert(entity.section, entity.id, entity.slot, entity.kind);
         self.reaches.join(entity.slot, group);
-        self.order.push(members::Listed { id: entity.id, kind: entity.kind as u32 });
+        self.order.push(members::Listed { id: entity.id, kind: entity.kind as u32, slot: entity.slot });
         self.order_version += 1;
         self.tag_index.get_mut().appended((self.order_version - 1, self.order_version), entity.id, Some(entity.tags.iter()));
         self.start_ticking_in(entity.id, entity.section);
@@ -386,6 +393,10 @@ impl Entities {
         }
     }
 
+    pub fn holds(&self, kind: usize) -> bool {
+        self.kind_counts.get(kind).is_some_and(|&count| count > 0)
+    }
+
     pub fn sections_holding(&self, kind: usize) -> PosSet<i64> {
         self.sections.holding(kind)
     }
@@ -407,14 +418,12 @@ impl Entities {
         found
     }
 
-    pub fn search_kinds(&self, area: &Aabb, wanted: impl Fn(usize) -> bool) -> Vec<i32> {
-        let mut known = vec![None; calcite_data::entity_types().len()];
-        let wanted = |kind: usize| *known[kind].get_or_insert_with(|| wanted(kind));
+    pub fn search_kinds(&self, area: &Aabb, wanted: KindSet) -> Vec<i32> {
         let mut found = Vec::new();
-        self.sections.visit_wanted(area, wanted, |section, group, ids, slots, kinds, wanted| {
+        self.sections.visit_wanted(area, &wanted, |section, group, ids, slots, kinds| {
             let accessible = self.accessible_section(section) && self.section_reaches(group, ids, slots, area);
             for ((&id, &slot), &kind) in ids.iter().zip(slots).zip(kinds) {
-                if wanted(usize::from(kind)) && (slot == NO_SLOT || accessible && self.reaches(id, slot, area)) {
+                if wanted.contains(usize::from(kind)) && (slot == NO_SLOT || accessible && self.reaches(id, slot, area)) {
                     found.push(id);
                 }
             }

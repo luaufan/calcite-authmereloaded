@@ -359,6 +359,8 @@ dependencies = [
  "libmimalloc-sys",
  "mimalloc",
  "rustix 1.1.6",
+ "tikv-jemalloc-sys",
+ "tikv-jemallocator",
 ]
 
 [[package]]
@@ -487,6 +489,7 @@ version = "0.1.0"
 dependencies = [
  "calcite-data",
  "calcite-parity",
+ "calcite-rows",
  "calcite-worldgen",
 ]
 
@@ -641,6 +644,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "calcite-rows"
+version = "0.1.0"
+dependencies = [
+ "triomphe",
+]
+
+[[package]]
 name = "calcite-server"
 version = "0.1.0"
 dependencies = [
@@ -675,6 +685,7 @@ dependencies = [
  "calcite-recipes",
  "calcite-registries",
  "calcite-reparse",
+ "calcite-rows",
  "calcite-snbt",
  "calcite-structures",
  "calcite-vanilla",
@@ -758,6 +769,7 @@ dependencies = [
  "calcite-nbt",
  "calcite-parity",
  "calcite-random",
+ "calcite-rows",
  "flate2",
  "serde",
  "serde_json",
@@ -3573,6 +3585,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "tikv-jemalloc-sys"
+version = "0.8.0+5.4.0-1-g27ab18cd0c6e61b78bd38b900d106509f257fd72"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0252802f9e9ec5523cf1d5c0c961757c30782f53f96f5828c874690ec93f1a05"
+dependencies = [
+ "cc",
+ "libc",
+]
+
+[[package]]
+name = "tikv-jemallocator"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "380809168633d1a59f03cb1f0a11bffc0223cfb5ae827cb8f0e8379a62238bb0"
+dependencies = [
+ "libc",
+ "tikv-jemalloc-sys",
+]
+
+[[package]]
 name = "tokio"
 version = "1.54.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3675,6 +3707,12 @@ name = "tracing-core"
 version = "0.1.36"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
+
+[[package]]
+name = "triomphe"
+version = "0.1.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0d15f4f5898bcfc5d8a8e45ed30b2f108d710c1a2e5489dbf80e078f707181bc"
 
 [[package]]
 name = "type-map"

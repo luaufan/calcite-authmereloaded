@@ -1,7 +1,7 @@
 use calcite_ai::Glimpse;
 use calcite_ai::brain::Living;
 
-use super::entity::Behavior;
+use super::entity::{Behavior, Entity};
 use super::{Entities, mob};
 use crate::world::pos_hash::{PosMap, PosSet};
 
@@ -17,11 +17,12 @@ pub struct Departed {
     last_seen: PosMap<i32, Living>,
     last_glimpsed: PosMap<i32, Glimpse>,
     intact: PosSet<i32>,
+    rememberers: PosMap<i32, i32>,
     raiders: PosMap<i32, DepartedRaider>,
 }
 
 impl Departed {
-    pub fn depart(&mut self, entity: &super::entity::Entity) {
+    pub fn depart(&mut self, entity: &Entity) {
         if let Some(raider) = mob::raider_of(entity)
             && let Some(raid) = raider.raid
         {
@@ -89,37 +90,45 @@ impl Entities {
         let mut wanted: Vec<i32> = self.departed.last_seen.keys().chain(self.departed.last_glimpsed.keys()).copied().collect();
         wanted.sort_unstable();
         wanted.dedup();
-        let total = wanted.len();
-        let mask = wanted.iter().fold(0u64, |mask, &id| mask | id_bit(id));
-        let gone = |id: &i32| mask & id_bit(*id) != 0 && wanted.binary_search(id).is_ok();
-        let mut remembered: PosSet<i32> = PosSet::default();
-        for entity in self.members.values() {
-            if remembered.len() == total {
-                return;
+        let rememberers = &self.departed.rememberers;
+        let mut remembered: PosMap<i32, i32> = wanted
+            .iter()
+            .filter_map(|&id| {
+                let holder = *rememberers.get(&id)?;
+                self.members.get(&holder)?.departed_in_mind().any(|held| held == id).then_some((id, holder))
+            })
+            .collect();
+        if remembered.len() < wanted.len() {
+            let mask = wanted.iter().fold(0u64, |mask, &id| mask | id_bit(id));
+            for (&holder, entity) in &self.members {
+                for id in entity.departed_in_mind().filter(|id| mask & id_bit(*id) != 0 && wanted.binary_search(id).is_ok()) {
+                    remembered.insert(id, holder);
+                }
+                if remembered.len() == wanted.len() {
+                    break;
+                }
             }
-            let Behavior::Mob(mob) = &entity.behavior else {
-                continue;
-            };
-            if let Some(thinker) = mob.thinker.as_deref() {
-                remembered.extend(
-                    thinker
-                        .mind
-                        .memories
-                        .values()
-                        .flat_map(|(_, value, _)| value.entities().iter().copied())
-                        .filter(gone),
-                );
-            }
-            remembered.extend(
-                mob.selectors
-                    .goals
-                    .running()
-                    .filter_map(|goal| goal.held_entity())
-                    .filter(gone),
-            );
         }
-        self.departed.last_seen.retain(|id, _| remembered.contains(id));
-        self.departed.last_glimpsed.retain(|id, _| remembered.contains(id));
-        self.departed.intact.retain(|id| remembered.contains(id));
+        self.departed.rememberers = remembered;
+        let remembered = &self.departed.rememberers;
+        if remembered.len() == wanted.len() {
+            return;
+        }
+        self.departed.last_seen.retain(|id, _| remembered.contains_key(id));
+        self.departed.last_glimpsed.retain(|id, _| remembered.contains_key(id));
+        self.departed.intact.retain(|id| remembered.contains_key(id));
+    }
+}
+
+impl Entity {
+    fn departed_in_mind(&self) -> impl Iterator<Item = i32> + '_ {
+        let mob = match &self.behavior {
+            Behavior::Mob(mob) => Some(mob),
+            _ => None,
+        };
+        mob.into_iter().flat_map(|mob| {
+            let memories = mob.thinker.as_deref().into_iter().flat_map(|thinker| thinker.mind.memories.values().flat_map(|(_, value, _)| value.entities().iter().copied()));
+            memories.chain(mob.selectors.goals.running().filter_map(|goal| goal.held_entity()))
+        })
     }
 }

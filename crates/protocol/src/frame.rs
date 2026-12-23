@@ -55,11 +55,16 @@ pub fn frame(body: &[u8]) -> Result<Vec<u8>, EncodeError> {
     Ok(out)
 }
 
-pub fn frame_into(out: &mut Vec<u8>, body: &[u8]) -> Result<(), EncodeError> {
-    if body.len() > MAX_FRAME_BODY {
+pub fn frame_header_into(out: &mut Vec<u8>, body_len: usize) -> Result<(), EncodeError> {
+    if body_len > MAX_FRAME_BODY {
         return Err(EncodeError::FrameTooLarge);
     }
-    write_varint(out, body.len() as i32);
+    write_varint(out, body_len as i32);
+    Ok(())
+}
+
+pub fn frame_into(out: &mut Vec<u8>, body: &[u8]) -> Result<(), EncodeError> {
+    frame_header_into(out, body.len())?;
     out.extend_from_slice(body);
     Ok(())
 }

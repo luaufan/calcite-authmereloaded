@@ -1,9 +1,9 @@
-use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use calcite_data::{Block, BlockState, Direction, FluidState, FluidType, LiquidContainer};
 use calcite_random::RandomSource;
 
+use crate::world::pos_hash::PosMap;
 use super::super::Level;
 use super::super::blocks::{Pos, UPDATE_ALL, UPDATE_LIMIT, named};
 use super::{HORIZONTAL, LAVA};
@@ -20,8 +20,8 @@ static STONE: LazyLock<Block> = LazyLock::new(|| named("minecraft:stone"));
 
 #[derive(Default)]
 struct SpreadContext {
-    states: HashMap<Pos, BlockState>,
-    holes: HashMap<Pos, bool>,
+    states: PosMap<Pos, BlockState>,
+    holes: PosMap<Pos, bool>,
 }
 
 impl Level {

@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use crate::key_hasher::FastSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tick {
@@ -11,7 +11,7 @@ pub struct Tick {
 #[derive(Default)]
 pub struct Ticks {
     list: Vec<Tick>,
-    scheduled: HashSet<(u16, [i32; 3])>,
+    scheduled: FastSet<(u16, [i32; 3])>,
 }
 
 impl Ticks {

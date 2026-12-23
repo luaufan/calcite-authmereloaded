@@ -7,6 +7,10 @@ use super::kills::entity_conditions_hold;
 use super::listeners::{InventoryContents, ingredients_match, inventory_matches, item_match};
 use super::{PlayerAdvancements, Rewards};
 
+fn enters(trigger: &Trigger, state: calcite_data::BlockState) -> bool {
+    matches!(trigger, Trigger::EnterBlock(test) if calcite_loot::state_matches(test, state))
+}
+
 impl PlayerAdvancements {
     pub fn awaits_tick(&self) -> bool {
         !self.registered(&self.set.listeners.tick).is_empty()
@@ -98,10 +102,12 @@ impl PlayerAdvancements {
         self.award_all(matched, rewards);
     }
 
+    pub fn watches_entering(&self, state: calcite_data::BlockState) -> bool {
+        self.registered.enter_block.iter().any(|&key| self.listening(key) && enters(self.set.trigger(key), state))
+    }
+
     pub fn enter_block(&mut self, state: calcite_data::BlockState, rewards: &mut Rewards) {
-        let matched = self.matching(&self.registered.enter_block, rewards, |trigger| {
-            matches!(trigger, Trigger::EnterBlock(test) if calcite_loot::state_matches(test, state))
-        });
+        let matched = self.matching(&self.registered.enter_block, rewards, |trigger| enters(trigger, state));
         self.award_all(matched, rewards);
     }
 

@@ -11,6 +11,7 @@ use calcite_data::{Block, BlockState, registry};
 use calcite_protocol::play::{self, Particles};
 use calcite_protocol::write_varint;
 use calcite_random::RandomSource;
+use calcite_world::Chunk;
 
 use super::{MobKind, MobState};
 use super::view::MobCtx;
@@ -132,6 +133,14 @@ pub fn set_can_break_doors(mob: &mut MobState, can_break_doors: bool) {
     }
 }
 
+fn holds_eggs(chunk: &Chunk, y: i32) -> bool {
+    let egg = *TURTLE_EGG_BLOCK;
+    chunk
+        .section_index(y)
+        .and_then(|index| chunk.sections.get(index))
+        .is_some_and(|section| section.blocks.maybe_has(|id| u16::try_from(id).ok().and_then(BlockState::from_id).is_some_and(|state| state.block() == egg)))
+}
+
 impl BlockRemoverView for MobCtx<'_> {
     fn mob_griefing(&self) -> bool {
         self.me.world.rules.boolean(MOB_GRIEFING)
@@ -139,6 +148,20 @@ impl BlockRemoverView for MobCtx<'_> {
 
     fn is_block_to_remove(&self, block: [i32; 3]) -> bool {
         self.me.world.block_state(self.me.level, block).block() == *TURTLE_EGG_BLOCK
+    }
+
+    fn may_hold_removal_target(&self, from: [i32; 3], to: [i32; 3]) -> bool {
+        let level = &self.me.world.levels[self.me.level];
+        let sections = |axis: usize| from[axis] >> 4..=to[axis] >> 4;
+        let mut found = false;
+        for x in sections(0) {
+            for z in sections(2) {
+                if let Some(chunk) = level.chunk_without_loading(x, z) {
+                    found |= sections(1).any(|y| holds_eggs(chunk, y << 4));
+                }
+            }
+        }
+        found
     }
 
     fn removal_targets(&self) -> impl Fn([i32; 3]) -> bool + '_ {
@@ -163,10 +186,7 @@ impl BlockRemoverView for MobCtx<'_> {
             let may_hold = match sections.get() {
                 Some((seen, may_hold)) if seen == section => may_hold,
                 _ => {
-                    let may_hold = usize::try_from((y - chunk.min_y) >> 4)
-                        .ok()
-                        .and_then(|index| chunk.sections.get(index))
-                        .is_some_and(|section| section.blocks.maybe_has(|id| u16::try_from(id).ok().and_then(BlockState::from_id).is_some_and(|state| state.block() == egg)));
+                    let may_hold = holds_eggs(chunk, y);
                     sections.set(Some((section, may_hold)));
                     may_hold
                 }

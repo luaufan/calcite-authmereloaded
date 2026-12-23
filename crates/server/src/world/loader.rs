@@ -132,7 +132,7 @@ fn prime_missing_heightmaps(chunk: &mut Chunk, nbt: &Compound) {
         };
         let stored = saved.and_then(|saved| saved.long_array(kind.key()));
         if stored.is_none_or(|longs| longs.len() != chunk.heightmap(final_kind).len()) {
-            chunk.heightmaps[final_kind as usize] = kind.prime(chunk);
+            chunk.heightmaps[final_kind as usize] = kind.prime(chunk).into();
         }
     }
 }

@@ -1,4 +1,3 @@
-use calcite_ai::PlayerGlimpse;
 use calcite_random::RandomSource;
 
 use super::{MobKind, mob_mut};
@@ -38,7 +37,7 @@ pub fn requires_custom_persistence(entity: &Entity) -> bool {
         || matches!(&mob.kind, MobKind::Raider(raider) if raider.raid.is_some())
 }
 
-pub fn check_despawn(entity: &mut Entity, players: &[PlayerGlimpse], peaceful: bool) -> bool {
+pub fn check_despawn(entity: &mut Entity, witnesses: &[[f64; 3]], peaceful: bool) -> bool {
     if !super::is_mob(entity) {
         return false;
     }
@@ -61,16 +60,14 @@ pub fn check_despawn(entity: &mut Entity, players: &[PlayerGlimpse], peaceful: b
     };
     let fish = matches!(mob.kind, MobKind::Aquatic(super::aquatic::Aquatic::Fish(_)) | MobKind::Axolotl(_));
     let persistent = mob.persistence_required || custom_persistence;
-    let mut nearest: Option<f64> = None;
-    for player in players.iter().filter(|player| !player.spectator) {
-        let distance = player.glimpse.distance_to_sqr(position);
-        if nearest.is_none_or(|best| distance < best) {
-            nearest = Some(distance);
-        }
-    }
-    let Some(distance) = nearest else {
+    if witnesses.is_empty() {
         return false;
-    };
+    }
+    let distance = witnesses.iter().fold(f64::INFINITY, |best, witness| {
+        let [dx, dy, dz] = [0, 1, 2].map(|axis| witness[axis] - position[axis]);
+        let distance = dx * dx + dy * dy + dz * dz;
+        if distance < best { distance } else { best }
+    });
     let far = remove_when_far_away(&mob.kind, (&entity.data, entity.tick_count), distance) && !(fish && entity.custom_name.is_some());
     if !persistent && distance > f64::from(despawn * despawn) && far {
         return true;

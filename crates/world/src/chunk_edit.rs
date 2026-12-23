@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use calcite_data::BlockState;
 
 use crate::chunk::{Chunk, HeightmapKind, Section, biome_registry, state as state_of, weights};
@@ -5,12 +7,11 @@ use crate::container::{Container, Kind, Palette, ceil_log2};
 
 const LAYER_BLOCKS: u16 = 256;
 
-
 impl Section {
     pub fn set_block(&mut self, [x, y, z]: [usize; 3], state: BlockState) -> BlockState {
         let index = ((y << 4 | z) << 4) | x;
         let global_bits = ceil_log2(BlockState::count());
-        let bits_before = self.blocks.bits;
+        let bits_before = self.blocks.bits();
         let old = self
             .blocks
             .get_and_set(Kind::Blocks, global_bits, index, u32::from(state.id()));
@@ -32,22 +33,30 @@ impl Section {
         self.odd_shapes += odd_shapes;
         self.inside_effects += inside_effects;
         self.comparators += comparators;
+        self.forget_ticking_cells();
         old
     }
 
     pub fn fill_layer(&mut self, y: usize, state: BlockState) {
         let indices = y << 8..(y + 1) << 8;
-        let removed = match self.blocks.palette {
+        let removed = match self.blocks.palette() {
             Palette::Single(value) => weights(state_of(value)).map(|weight| weight * LAYER_BLOCKS),
             _ => indices.clone().map(|index| weights(state_of(self.blocks.get(index)))).fold([0; 7], |sum, weight| [0, 1, 2, 3, 4, 5, 6].map(|field| sum[field] + weight[field])),
         };
-        let bits_before = self.blocks.bits;
+        let bits_before = self.blocks.bits();
         self.blocks.fill(Kind::Blocks, ceil_log2(BlockState::count()), indices, u32::from(state.id()));
-        self.ticking_ids.placed(&self.blocks, bits_before, y << 8, state);
+        self.ticking_ids.layer_placed(&self.blocks, bits_before, y, state);
         let added = weights(state).map(|weight| weight * LAYER_BLOCKS);
         let counts = [&mut self.non_air, &mut self.fluids, &mut self.ticking_blocks, &mut self.ticking_fluids, &mut self.odd_shapes, &mut self.inside_effects, &mut self.comparators];
         for (field, count) in counts.into_iter().enumerate() {
             *count = *count - removed[field] + added[field];
+        }
+        self.forget_ticking_cells();
+    }
+
+    fn forget_ticking_cells(&mut self) {
+        if self.ticking_blocks == 0 {
+            self.ticking_ids.cells = 0;
         }
     }
 }
@@ -57,11 +66,11 @@ impl Chunk {
         let global_bits = ceil_log2(biome_registry().len());
         let [min_x, min_z] = [self.x << 4, self.z << 4];
         let min_section = self.min_y >> 4;
-        for (offset, section) in self.sections.iter_mut().enumerate() {
+        for (offset, section) in Arc::make_mut(&mut self.sections).iter_mut().enumerate() {
             let min_y = (min_section + offset as i32) << 4;
-            let first = match &section.biomes.palette {
-                Palette::Single(value) => *value,
-                Palette::Indirect(entries) => entries[0],
+            let first = match section.biomes.palette() {
+                Palette::Single(value) => value,
+                Palette::Indirect(entries) => entries.iter().next().unwrap_or(0),
                 Palette::Global => 0,
             };
             let mut fresh = Container::single(first);
@@ -99,6 +108,13 @@ pub struct SetBlock {
 }
 
 impl Chunk {
+    pub fn compact(&mut self) {
+        for section in Arc::get_mut(&mut self.sections).into_iter().flatten() {
+            section.blocks.compact();
+            section.biomes.compact();
+        }
+    }
+
     pub fn section_index(&self, y: i32) -> Option<usize> {
         usize::try_from((y - self.min_y) >> 4)
             .ok()
@@ -107,11 +123,11 @@ impl Chunk {
 
     pub fn set_block(&mut self, x: usize, y: i32, z: usize, state: BlockState) -> Option<SetBlock> {
         let index = self.section_index(y)?;
-        let section = &mut self.sections[index];
-        let was_empty = section.has_only_air();
+        let was_empty = self.sections[index].has_only_air();
         if was_empty && state.is_air() {
             return None;
         }
+        let section = &mut Arc::make_mut(&mut self.sections)[index];
         let old = section.set_block([x, (y & 15) as usize, z], state);
         if old == state {
             return None;
@@ -130,7 +146,7 @@ impl Chunk {
         let Some(index) = self.section_index(y) else {
             return;
         };
-        self.sections[index].fill_layer((y & 15) as usize, state);
+        Arc::make_mut(&mut self.sections)[index].fill_layer((y & 15) as usize, state);
     }
 
     fn update_heightmap(&mut self, kind: HeightmapKind, x: usize, y: i32, z: usize, state: BlockState) {
@@ -156,6 +172,6 @@ impl Chunk {
 
     fn set_height(&mut self, kind: HeightmapKind, x: usize, z: usize, height: i32) {
         let packing = self.height_packing();
-        packing.set(&mut self.heightmaps[kind as usize], x + z * 16, (height - self.min_y) as u64);
+        packing.set(Arc::make_mut(&mut self.heightmaps[kind as usize]), x + z * 16, (height - self.min_y) as u64);
     }
 }

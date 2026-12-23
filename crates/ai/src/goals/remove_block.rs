@@ -22,6 +22,10 @@ pub trait BlockRemoverView: MobView {
 
     fn is_block_to_remove(&self, block: [i32; 3]) -> bool;
 
+    fn may_hold_removal_target(&self, _from: [i32; 3], _to: [i32; 3]) -> bool {
+        true
+    }
+
     fn removal_targets(&self) -> impl Fn([i32; 3]) -> bool + '_;
 
     fn set_delta_y(&mut self, y: f64);
@@ -72,9 +76,11 @@ impl<C: BlockRemoverView> Goal<C> for RemoveBlockGoal {
             self.seek.next_start_tick -= 1;
             return false;
         }
-        let valid = mob.removal_targets();
-        let found = self.seek.find_nearest_block(mob, |_, block| valid(block));
-        drop(valid);
+        let (from, to) = self.seek.reach(mob);
+        let found = mob.may_hold_removal_target(from, to) && {
+            let valid = mob.removal_targets();
+            self.seek.find_nearest_block(mob, |_, block| valid(block))
+        };
         if found {
             self.seek.next_start_tick = reduced_tick_delay(WAIT_AFTER_FOUND);
             return true;

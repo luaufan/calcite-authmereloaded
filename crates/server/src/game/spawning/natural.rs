@@ -4,7 +4,6 @@ use calcite_data::{Spawner, entity_types, mob_categories, mob_category, spawn_ty
 use calcite_physics::entity_can_stand_on;
 use calcite_random::RandomSource;
 use calcite_world::{Clocks, HeightmapKind};
-use calcite_worldgen::feature::LevelReader;
 
 use super::mobs::{can_spawn_at, random_spawn_at};
 use super::obstruction::{Obstacles, check_spawn_obstruction};
@@ -241,7 +240,7 @@ impl Spawning<'_> {
     }
 
     pub fn spawn_category_for_position(&mut self, budget: &mut dyn Budget, category: usize, chunk: ChunkPos, start: [i32; 3]) {
-        if self.level.redstone_conductor(self.level.block(start), start) {
+        if self.level.conducts_redstone(start) {
             return;
         }
         let y = start[1];

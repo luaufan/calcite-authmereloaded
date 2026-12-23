@@ -1,13 +1,15 @@
-use std::sync::{Arc, LazyLock};
+use std::sync::LazyLock;
 
-pub const LAYER_BYTES: usize = 2048;
+use calcite_rows::{NIBBLE_BYTES, Nibbles};
+
+pub const LAYER_BYTES: usize = NIBBLE_BYTES;
 const PLANE_BYTES: usize = 128;
 
 #[derive(Clone, Debug)]
 enum Backing {
     Uniform(u8),
     Owned(Box<[u8; LAYER_BYTES]>),
-    Shared(Arc<[u8; LAYER_BYTES]>),
+    Shared(Nibbles),
 }
 
 #[derive(Clone, Debug)]
@@ -20,6 +22,7 @@ impl PartialEq for DataLayer {
         match (&self.backing, &other.backing) {
             (Backing::Uniform(a), Backing::Uniform(b)) => a == b,
             (Backing::Uniform(_), _) | (_, Backing::Uniform(_)) => false,
+            (Backing::Shared(a), Backing::Shared(b)) => a == b,
             _ => self.raw() == other.raw(),
         }
     }
@@ -42,39 +45,29 @@ impl DataLayer {
         DataLayer { backing: Backing::Owned(Box::new(bytes)) }
     }
 
-    pub fn from_shared(bytes: Arc<[u8; LAYER_BYTES]>) -> DataLayer {
-        DataLayer { backing: Backing::Shared(bytes) }
+    pub fn from_shared(nibbles: Nibbles) -> DataLayer {
+        DataLayer { backing: Backing::Shared(nibbles) }
     }
 
-    pub fn shared(&self) -> Arc<[u8; LAYER_BYTES]> {
+    pub fn shared(&self) -> Nibbles {
         match &self.backing {
-            Backing::Uniform(default) => Arc::clone(filled_array(*default)),
-            Backing::Owned(bytes) => Arc::new(**bytes),
-            Backing::Shared(data) => Arc::clone(data),
+            Backing::Uniform(default) => filled(*default).clone(),
+            Backing::Owned(bytes) => Nibbles::new(bytes),
+            Backing::Shared(data) => data.clone(),
         }
     }
 
     pub(crate) fn share_uniform(&mut self) {
-        let slice: &[u8; LAYER_BYTES] = match &self.backing {
+        let shared = match &self.backing {
             Backing::Uniform(_) => return,
-            Backing::Owned(bytes) => bytes,
-            Backing::Shared(data) => data,
+            Backing::Owned(bytes) => Nibbles::new(bytes),
+            Backing::Shared(data) => match data.uniform() {
+                Some(value) if !data.is_same(filled(value)) => data.clone(),
+                _ => return,
+            },
         };
-        let first = slice[0];
-        if first >> 4 == first & 15 {
-            let filled = filled_array(first);
-            let already = matches!(&self.backing, Backing::Shared(data) if Arc::ptr_eq(data, filled));
-            if !already && *slice == **filled {
-                self.backing = Backing::Shared(Arc::clone(filled));
-                return;
-            }
-        }
-        if let Backing::Owned(_) = &self.backing {
-            let owned = std::mem::replace(&mut self.backing, Backing::Uniform(0));
-            if let Backing::Owned(bytes) = owned {
-                self.backing = Backing::Shared(Arc::from(bytes));
-            }
-        }
+        let uniform = shared.uniform();
+        self.backing = Backing::Shared(uniform.map_or(shared, |value| filled(value).clone()));
     }
 
     pub fn get(&self, x: i32, y: i32, z: i32) -> u8 {
@@ -90,7 +83,7 @@ impl DataLayer {
         match &self.backing {
             Backing::Uniform(default) => *default,
             Backing::Owned(data) => data[index >> 1] >> (4 * (index & 1)) & 15,
-            Backing::Shared(data) => data[index >> 1] >> (4 * (index & 1)) & 15,
+            Backing::Shared(data) => data.get(index),
         }
     }
 
@@ -129,7 +122,7 @@ impl DataLayer {
     fn promote_owned(&mut self) {
         let owned = match &self.backing {
             Backing::Uniform(default) => Box::new([*default | *default << 4; LAYER_BYTES]),
-            Backing::Shared(arc) => Box::new(**arc),
+            Backing::Shared(data) => Box::new(data.to_bytes()),
             Backing::Owned(_) => return,
         };
         self.backing = Backing::Owned(owned);
@@ -139,15 +132,15 @@ impl DataLayer {
         match &self.backing {
             Backing::Uniform(default) => [*default | *default << 4; LAYER_BYTES],
             Backing::Owned(data) => **data,
-            Backing::Shared(data) => **data,
+            Backing::Shared(data) => data.to_bytes(),
         }
     }
 
-    pub fn raw(&self) -> Option<&[u8; LAYER_BYTES]> {
+    pub fn raw(&self) -> Option<[u8; LAYER_BYTES]> {
         match &self.backing {
             Backing::Uniform(_) => None,
-            Backing::Owned(data) => Some(data),
-            Backing::Shared(data) => Some(data),
+            Backing::Owned(data) => Some(**data),
+            Backing::Shared(data) => Some(data.to_bytes()),
         }
     }
 
@@ -171,9 +164,8 @@ impl DataLayer {
     }
 }
 
-fn filled_array(value: u8) -> &'static Arc<[u8; LAYER_BYTES]> {
-    static FILLED: LazyLock<[Arc<[u8; LAYER_BYTES]>; 16]> =
-        LazyLock::new(|| std::array::from_fn(|value| Arc::new([(value as u8) * 17; LAYER_BYTES])));
+fn filled(value: u8) -> &'static Nibbles {
+    static FILLED: LazyLock<[Nibbles; 16]> = LazyLock::new(|| std::array::from_fn(|value| Nibbles::new(&[(value as u8) * 17; LAYER_BYTES])));
     &FILLED[usize::from(value & 15)]
 }
 

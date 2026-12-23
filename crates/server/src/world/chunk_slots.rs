@@ -7,6 +7,7 @@ use calcite_world::Chunk;
 
 use super::block_entities::BlockEntities;
 use super::blocks::Pos;
+use super::chunk_stamps::ChunkStamps;
 use super::{Slot, pos_hash, worldgen_heights};
 
 type ChunkPos = (i32, i32);
@@ -25,6 +26,7 @@ pub(super) struct ChunkSlots {
     generation: u64,
     writes: u64,
     rewrites: u64,
+    stamps: ChunkStamps,
     remembered: Box<[Cell<Remembered>]>,
 }
 
@@ -35,12 +37,13 @@ pub(super) struct Kept<'a> {
     pub unsaved: &'a mut bool,
     pub imposter: &'a mut bool,
     pub worldgen_heights: &'a mut worldgen_heights::WorldgenHeights,
+    pub inhabited_time: i64,
 }
 
 impl Default for ChunkSlots {
     fn default() -> ChunkSlots {
         let empty = Remembered { pos: 0, stamp: 0 };
-        ChunkSlots { map: pos_hash::PosMap::default(), generation: 1, writes: 1, rewrites: 1, remembered: (0..REMEMBERED).map(|_| Cell::new(empty)).collect() }
+        ChunkSlots { map: pos_hash::PosMap::default(), generation: 1, writes: 1, rewrites: 1, stamps: ChunkStamps::default(), remembered: (0..REMEMBERED).map(|_| Cell::new(empty)).collect() }
     }
 }
 
@@ -54,31 +57,48 @@ impl Deref for ChunkSlots {
 
 impl ChunkSlots {
     pub fn get_mut(&mut self, pos: &ChunkPos) -> Option<&mut Slot> {
-        self.generation += 1;
-        self.writes += 1;
-        self.rewrites += 1;
+        self.rewritten(*pos);
         self.map.get_mut(pos)
     }
 
     pub fn insert(&mut self, pos: ChunkPos, slot: Slot) -> Option<Slot> {
-        self.generation += 1;
-        self.writes += 1;
-        self.rewrites += 1;
+        self.rewritten(pos);
         self.map.insert(pos, slot)
     }
 
     pub fn remove(&mut self, pos: &ChunkPos) -> Option<Slot> {
-        self.generation += 1;
-        self.writes += 1;
-        self.rewrites += 1;
+        self.rewritten(*pos);
         self.map.remove(pos)
     }
 
+    fn rewritten(&mut self, pos: ChunkPos) {
+        self.generation += 1;
+        self.rewrites += 1;
+        self.written(pos);
+    }
+
+    fn written(&mut self, pos: ChunkPos) {
+        self.writes += 1;
+        self.stamps.mark(pos, self.writes);
+    }
+
+    pub fn quiet_since(&self, pos: ChunkPos, writes: u64) -> bool {
+        self.stamps.quiet_since(pos, writes)
+    }
+
+    pub fn relight(&mut self, pos: &ChunkPos) -> Option<&mut Slot> {
+        self.map.get_mut(pos)
+    }
+
+    pub fn compact(&mut self, pos: &ChunkPos) {
+        if let Some(chunk) = self.map.get_mut(pos).and_then(|slot| Arc::get_mut(&mut slot.chunk)) {
+            chunk.compact();
+        }
+    }
+
     pub fn inhabit(&mut self, pos: &ChunkPos) {
-        if let Some(Slot { chunk, .. }) = self.map.get_mut(pos) {
-            self.generation += 1;
-            self.rewrites += 1;
-            Arc::make_mut(chunk).kept.inhabited_time += 1;
+        if let Some(Slot { inhabited_time, .. }) = self.map.get_mut(pos) {
+            *inhabited_time += 1;
         }
     }
 
@@ -105,7 +125,7 @@ impl ChunkSlots {
     }
 
     pub fn block_mut(&mut self, block: Pos) -> Option<&mut Slot> {
-        self.writes += 1;
+        self.written((block[0] >> 4, block[2] >> 4));
         let cell = &self.remembered[slot_of(block)];
         if cell.get().pos == packed(block) {
             cell.set(Remembered { pos: 0, stamp: 0 });
@@ -133,6 +153,6 @@ fn packed([x, y, z]: Pos) -> u64 {
 }
 
 fn kept(slot: &mut Slot) -> Kept<'_> {
-    let Slot { chunk, entities, packet, unsaved, imposter, worldgen_heights } = slot;
-    Kept { chunk, entities, packet, unsaved, imposter, worldgen_heights }
+    let Slot { chunk, entities, packet, unsaved, imposter, worldgen_heights, inhabited_time } = slot;
+    Kept { chunk, entities, packet, unsaved, imposter, worldgen_heights, inhabited_time: *inhabited_time }
 }

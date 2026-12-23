@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use calcite_protocol::Component;
 
 use super::entities::pushing::Pushee;
@@ -285,5 +287,5 @@ struct PlayerTickSetup {
     level: usize,
     obstacles: Vec<Aabb>,
     rivals: Vec<Rival>,
-    pushees: Vec<Pushee>,
+    pushees: Arc<Vec<Pushee>>,
 }

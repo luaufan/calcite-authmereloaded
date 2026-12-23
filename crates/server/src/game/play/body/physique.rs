@@ -1,7 +1,3 @@
-use calcite_data::attribute_ids::{
-    AIR_DRAG_MODIFIER, BOUNCINESS, FRICTION_MODIFIER, GRAVITY, JUMP_STRENGTH, MOVEMENT_EFFICIENCY, MOVEMENT_SPEED, STEP_HEIGHT,
-    WATER_MOVEMENT_EFFICIENCY,
-};
 use calcite_data::effect_ids::{DOLPHINS_GRACE, JUMP_BOOST, LEVITATION, SLOW_FALLING};
 
 use super::collider::Collider;
@@ -18,14 +14,14 @@ const JUMP_BOOST_PER_LEVEL: f32 = 0.1;
 const AIR_DRAG: f32 = 0.98;
 const OMNIDIRECTIONAL_AIR_DRAG: f32 = 0.91;
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 pub struct Immersion {
     pub in_water: bool,
     pub in_lava: bool,
     pub shallow_lava: bool,
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 pub struct Afflicted {
     pub levitation: Option<i32>,
     pub slow_falling: bool,
@@ -71,7 +67,7 @@ impl Grip {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 enum EmissionRule {
     Fixed(Emission),
     Player,
@@ -85,7 +81,7 @@ pub enum FallRule {
     Boat { passenger: bool },
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Physique {
     pub(super) fall: FallRule,
     pub(super) max_up_step: f32,
@@ -132,20 +128,21 @@ pub struct Physique {
 
 impl Physique {
     pub fn of(attributes: &Attributes, data: &EntityData, bearing: &Bearing, immersion: Immersion, afflicted: Afflicted) -> Physique {
+        let gait = attributes.gait();
         Physique {
             fall: FallRule::Landing,
-            max_up_step: attributes.value(STEP_HEIGHT) as f32,
-            gravity: attributes.value(GRAVITY),
-            friction_modifier: attributes.value(FRICTION_MODIFIER) as f32,
-            air_drag_modifier: attributes.value(AIR_DRAG_MODIFIER) as f32,
+            max_up_step: gait.step_height,
+            gravity: gait.gravity,
+            friction_modifier: gait.friction_modifier,
+            air_drag_modifier: gait.air_drag_modifier,
             air_drag: AIR_DRAG,
-            bounciness: attributes.value(BOUNCINESS),
+            bounciness: gait.bounciness,
             living: true,
             simulates: true,
-            movement_efficiency: attributes.value(MOVEMENT_EFFICIENCY) as f32,
-            jump_strength: attributes.value(JUMP_STRENGTH) as f32,
-            speed: attributes.value(MOVEMENT_SPEED) as f32,
-            water_efficiency: attributes.value(WATER_MOVEMENT_EFFICIENCY) as f32,
+            movement_efficiency: gait.movement_efficiency,
+            jump_strength: gait.jump_strength,
+            speed: gait.speed,
+            water_efficiency: gait.water_efficiency,
             water_slow_down: WATER_SLOW_DOWN,
             flying: bearing.flying,
             spectator: bearing.spectator,
@@ -178,20 +175,21 @@ impl Physique {
     }
 
     pub fn living(attributes: &Attributes, gravity: f64, step_sound: StepSound) -> Physique {
+        let gait = attributes.gait();
         Physique {
             fall: FallRule::Landing,
-            max_up_step: attributes.value(STEP_HEIGHT) as f32,
+            max_up_step: gait.step_height,
             gravity,
-            friction_modifier: attributes.value(FRICTION_MODIFIER) as f32,
-            air_drag_modifier: attributes.value(AIR_DRAG_MODIFIER) as f32,
+            friction_modifier: gait.friction_modifier,
+            air_drag_modifier: gait.air_drag_modifier,
             air_drag: AIR_DRAG,
-            bounciness: attributes.value(BOUNCINESS),
+            bounciness: gait.bounciness,
             living: true,
             simulates: true,
-            movement_efficiency: attributes.value(MOVEMENT_EFFICIENCY) as f32,
-            jump_strength: attributes.value(JUMP_STRENGTH) as f32,
-            speed: attributes.value(MOVEMENT_SPEED) as f32,
-            water_efficiency: attributes.value(WATER_MOVEMENT_EFFICIENCY) as f32,
+            movement_efficiency: gait.movement_efficiency,
+            jump_strength: gait.jump_strength,
+            speed: gait.speed,
+            water_efficiency: gait.water_efficiency,
             water_slow_down: WATER_SLOW_DOWN,
             flying: false,
             spectator: false,

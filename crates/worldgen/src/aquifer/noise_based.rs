@@ -1,11 +1,10 @@
-use std::collections::HashMap;
-use std::hash::{BuildHasherDefault, Hasher};
 
 use calcite_data::BlockState;
 use calcite_random::{PositionalRandomFactory, RandomSource};
 
 use crate::compile::Function;
 use crate::context::SamplerContext;
+use crate::key_hasher::FastMap;
 use crate::mth::{block_key, block_key_x, block_key_y, block_key_z};
 use crate::random_state::RandomState;
 use crate::seeding::Positional;
@@ -14,31 +13,6 @@ use crate::volume::Volume;
 use super::{FluidPicker, FluidStatus, Samplers};
 
 mod cell_fluid;
-
-#[derive(Default)]
-struct KeyHasher(u64);
-
-impl Hasher for KeyHasher {
-    fn write(&mut self, bytes: &[u8]) {
-        for &b in bytes {
-            self.0 = self.0.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(u64::from(b));
-        }
-    }
-
-    fn write_i64(&mut self, value: i64) {
-        let mut x = value as u64;
-        x ^= x >> 30;
-        x = x.wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        x ^= x >> 27;
-        self.0 = x;
-    }
-
-    fn finish(&self) -> u64 {
-        self.0
-    }
-}
-
-type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<KeyHasher>>;
 
 const X_RANGE: i32 = 10;
 const Y_RANGE: i32 = 9;

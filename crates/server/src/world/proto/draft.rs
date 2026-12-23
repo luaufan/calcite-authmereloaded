@@ -1,12 +1,15 @@
+use std::sync::Arc;
+
 use calcite_data::{Block, BlockState};
 use calcite_nbt::{Compound, Tag};
 use calcite_worldgen::blending::OldArea;
 use calcite_worldgen::block_entity::BlockEntity;
 use calcite_worldgen::ticks::{Tick, Ticks};
-use calcite_worldgen::chunk::{NARROW_BITS, SECTION_BIOMES, SECTION_BLOCKS, SectionPalette};
+use calcite_worldgen::chunk::{SECTION_BIOMES, SectionPalette};
 use calcite_worldgen::{Biome, BlockBiomes, ChunkBiomes, ChunkStatus as RawStatus, HeightmapKind, ProtoChunk};
-use calcite_world::{Container, ContainerKind, HeightPacking, Palette, biome_registry, ceil_log2};
+use calcite_world::{Container, ContainerKind, HeightPacking, PlannedTick, PlannedTicks, biome_registry, ceil_log2};
 
+use super::kept::{Kept, holds_only_plain_air};
 use super::{Heightmap, PENDING, Proto, SavedRetrogen};
 use crate::world::block_entities::{Spawner, occupant};
 use crate::world::chunk_map::ChunkStatus;
@@ -26,12 +29,27 @@ pub(super) struct Generated {
 }
 
 pub(super) fn saved_tags(generated: &Generated) -> [Tag; 3] {
-    let post_processing = generated
+    [ticks(&generated.blocks, block_name), ticks(&generated.fluids, fluid_name), saved_post_processing(generated)]
+}
+
+pub(super) fn saved_post_processing(generated: &Generated) -> Tag {
+    let sections = generated
         .post_processing
         .iter()
         .map(|offsets| Tag::List(offsets.iter().map(|&offset| Tag::Short(offset as i16)).collect()))
         .collect();
-    [ticks(&generated.blocks, block_name), ticks(&generated.fluids, fluid_name), Tag::List(post_processing)]
+    Tag::List(sections)
+}
+
+pub(super) fn planned_ticks(generated: &Generated) -> PlannedTicks {
+    let planned = |ticks: &Ticks| {
+        ticks
+            .list()
+            .iter()
+            .map(|tick| PlannedTick { kind: u32::from(tick.kind), position: tick.position, delay: tick.delay, priority: tick.priority })
+            .collect()
+    };
+    PlannedTicks { blocks: planned(&generated.blocks), fluids: planned(&generated.fluids) }
 }
 
 impl Draft {
@@ -40,22 +58,9 @@ impl Draft {
         let chunk = &proto.chunk;
         let height = chunk.sections.len() as i32 * 16;
         let mut raw = ProtoChunk::new(chunk.x, chunk.z, chunk.min_y, height);
+        let stored = Kept::of(chunk);
         for (index, section) in chunk.sections.iter().enumerate() {
-            let blocks = &section.blocks;
-            match &blocks.palette {
-                Palette::Single(value) if *value == u32::from(BlockState::AIR.id()) => {}
-                Palette::Single(value) => raw.load_section_ids(index, vec![block_state(*value)], 0, Box::new([0; SECTION_BLOCKS])),
-                Palette::Indirect(entries) if blocks.bits <= NARROW_BITS => {
-                    let mut ids = Box::new([0; SECTION_BLOCKS]);
-                    blocks.unpack_ids_into(&mut ids[..]);
-                    raw.load_section_ids(index, entries.iter().map(|&id| block_state(id)).collect(), blocks.bits, ids)
-                }
-                Palette::Indirect(entries) => {
-                    raw.load_section_blocks(index, entries.iter().map(|&id| block_state(id)).collect(), blocks.bits, |slot| blocks.id_at(slot))
-                }
-                Palette::Global => raw.load_section_blocks(index, Vec::new(), blocks.bits, |slot| blocks.get(slot)),
-            }
-            raw.load_section_biomes(index, block_biomes(&section.biomes));
+            raw.load_stored(&stored, index, holds_only_plain_air(section), section.non_air);
         }
         if let Some(noise_biomes) = &proto.noise_biomes {
             let grid = raw.noise_biomes_mut();
@@ -126,29 +131,28 @@ impl Draft {
     pub fn into_proto(self) -> Proto {
         let Draft { mut proto, raw } = self;
         let block_bits = ceil_log2(BlockState::count());
-        for (index, section) in proto.chunk.sections.iter_mut().enumerate() {
+        let mut below = Container::single(0);
+        for (index, section) in Arc::make_mut(&mut proto.chunk.sections).iter_mut().enumerate() {
             let source = raw.section(index);
             if raw.biomes_filled() {
-                section.biomes = biome_container(source.biomes());
+                section.biomes = biome_container(source.biomes()).shared_with(&below);
+                below = section.biomes.clone();
             }
             if !source.written() {
                 continue;
             }
             match source.palette() {
+                SectionPalette::Stored => {}
                 SectionPalette::Air => section.replace_blocks(Container::single(u32::from(BlockState::AIR.id()))),
                 SectionPalette::Narrow { palette, bits: 0, .. } => section.replace_blocks(Container::single(u32::from(palette[0].id()))),
                 SectionPalette::Narrow { palette, ids, bits } => section.replace_blocks_narrow(palette, ids, bits),
-                SectionPalette::Wide(states) => section.replace_blocks(Container::from_ids(
-                    ContainerKind::Blocks,
-                    Palette::Global,
-                    block_bits,
-                    |slot| u32::from(states[slot].id()),
-                )),
+                SectionPalette::Wide(states) => section.replace_blocks(Container::global(ContainerKind::Blocks, block_bits, |slot| u32::from(states[slot].id()))),
             }
         }
         proto.noise_biomes = raw.noise_biomes().map(noise_containers);
         if proto.status >= ChunkStatus::Terrain {
             let mut heights = [0u16; 256];
+            let mut shared: Vec<Arc<[u64]>> = Vec::with_capacity(Heightmap::ALL.len());
             for kind in Heightmap::ALL {
                 let raw_k = raw_kind(kind);
                 if !raw.has_heightmap(raw_k) {
@@ -157,7 +161,9 @@ impl Draft {
                 for (column, slot) in heights.iter_mut().enumerate() {
                     *slot = (raw.first_available(raw_k, (column & 15) as i32, (column >> 4) as i32) - raw.min_y()) as u16;
                 }
-                *proto.heightmap_mut(kind) = pack_heights(proto.chunk.height_packing(), &heights);
+                let packed: Arc<[u64]> = pack_heights(proto.chunk.height_packing(), &heights).into();
+                *proto.heightmap_mut(kind) = shared.iter().find(|known| **known == packed).cloned().unwrap_or(packed);
+                shared.push(Arc::clone(proto.shared_heightmap(kind)));
                 if !proto.present.contains(&kind) {
                     proto.present.push(kind);
                 }
@@ -180,34 +186,12 @@ impl Draft {
     }
 }
 
-fn block_biomes(container: &Container) -> BlockBiomes {
-    match &container.palette {
-        Palette::Single(value) => BlockBiomes::uniform(*value as Biome),
-        Palette::Indirect(entries) => BlockBiomes::from_packed(
-            entries.iter().map(|&value| value as Biome).collect(),
-            container.bits,
-            &container.data,
-        ),
-        Palette::Global => {
-            let mut palette: Vec<Biome> = Vec::new();
-            for slot in 0..ContainerKind::Biomes.entry_count() {
-                let biome = container.get(slot) as Biome;
-                if !palette.contains(&biome) {
-                    palette.push(biome);
-                }
-            }
-            BlockBiomes::loaded(palette, container.bits, |slot| container.get(slot) as Biome)
-        }
-    }
-}
-
 fn biome_container(biomes: &BlockBiomes) -> Container {
     let palette = biomes.palette();
     if biomes.bits() == 0 {
         return Container::single(u32::from(palette[0]));
     }
-    let entries = palette.iter().map(|&biome| u32::from(biome)).collect();
-    Container::from_ids(ContainerKind::Biomes, Palette::Indirect(entries), biomes.bits(), |slot| biomes.id(slot) as u32)
+    Container::indirect(ContainerKind::Biomes, palette, biomes.bits(), |slot| biomes.id(slot) as u32)
 }
 
 fn noise_containers(grid: &ChunkBiomes) -> Vec<Container> {
@@ -242,10 +226,6 @@ fn raw_kind(kind: Heightmap) -> HeightmapKind {
         Heightmap::MotionBlocking => HeightmapKind::MotionBlocking,
         Heightmap::MotionBlockingNoLeaves => HeightmapKind::MotionBlockingNoLeaves,
     }
-}
-
-fn block_state(id: u32) -> BlockState {
-    u16::try_from(id).ok().and_then(BlockState::from_id).unwrap_or(BlockState::AIR)
 }
 
 fn unpack_quart(slot: usize) -> [i32; 3] {

@@ -201,7 +201,7 @@ impl Scenario {
         self.out.push(format!("{label} blocks={hash}"));
         for x in -RADIUS..=RADIUS {
             for z in -RADIUS..=RADIUS {
-                let (blocks, fluids) = self.shell.level.packed_ticks((x, z));
+                let (blocks, fluids) = self.shell.level.packed_ticks((x, z)).encoded();
                 for tick in blocks.into_iter().chain(fluids) {
                     let int = |key: &str| tick.get(key).and_then(Tag::int_value).unwrap_or(0);
                     let name = tick.string("i").unwrap_or_default();

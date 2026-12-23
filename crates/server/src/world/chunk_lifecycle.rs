@@ -141,8 +141,9 @@ impl World {
         let game_time = self.data.game_time;
         let drops = self.levels[index].chunk_map.take_drops();
         for &pos in &drops {
-            if let Some(job) = self.levels[index].unload(index, pos, game_time) {
-                self.io.save(job);
+            match self.levels[index].unload(index, pos, game_time) {
+                Some(job) => self.io.save(job),
+                None => self.io.save_held(index, pos),
             }
         }
         drops
@@ -159,7 +160,7 @@ impl World {
             for pos in held {
                 self.levels[index].sync_column_light(pos);
             }
-            let mut protos: Vec<((i32, i32), Proto)> = self.levels[index].protos.drain().collect();
+            let mut protos: Vec<((i32, i32), Box<Proto>)> = self.levels[index].protos.drain().collect();
             protos.sort_unstable_by_key(|(pos, _)| *pos);
             for (pos, proto) in protos {
                 if let Some(job) = self.levels[index].proto_job(index, pos, proto, game_time) {
@@ -205,7 +206,7 @@ impl Level {
         job
     }
 
-    fn proto_job(&mut self, level: usize, pos: (i32, i32), proto: Proto, game_time: i64) -> Option<SaveJob> {
+    fn proto_job(&mut self, level: usize, pos: (i32, i32), proto: Box<Proto>, game_time: i64) -> Option<SaveJob> {
         if !proto.unsaved {
             return None;
         }
@@ -218,7 +219,7 @@ impl Level {
         Some(SaveJob {
             level,
             pos,
-            payload: Payload::Proto(Box::new(proto), structures),
+            payload: Payload::Proto(proto, structures),
             game_time,
         })
     }

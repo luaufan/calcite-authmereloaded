@@ -13,7 +13,7 @@ use crate::performance::{self, Area, Performance};
 use crate::wake::Wake;
 
 use super::chunk_map::{ChunkPos, Step};
-use super::light::{LightBlocks, LightEdits};
+use super::light::{LightBlocks, LightChange};
 use super::loader::{Finished, Read, Source, finish};
 use calcite_lighting::ChunkSkyLightSources;
 use calcite_structures::StructureStart;
@@ -30,7 +30,7 @@ pub type Job = Box<dyn FnOnce() -> Generated + Send>;
 
 pub enum Returned {
     Draft(Box<Draft>),
-    Settled(Box<Proto>, LightEdits, Box<ChunkSkyLightSources>, LightBlocks),
+    Settled(Box<Proto>, Option<LightChange>),
 }
 
 pub enum Output {

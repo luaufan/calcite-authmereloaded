@@ -43,10 +43,7 @@ impl Game {
         self.profiler.push("tickSpawningChunks");
         self.tick_spawning(level);
         self.profiler.pop_push("tickTickingChunks");
-        let ticking: Vec<(i32, i32)> = self.shared.world.levels[level].chunk_map.random_ticking_chunks().collect();
-        for chunk in ticking {
-            self.shared.world.levels[level].tick_chunk(chunk, &rules);
-        }
+        self.shared.world.levels[level].tick_random_chunks(&rules);
         if level == OVERWORLD_INDEX && self.shared.world.rules.boolean(SPAWN_MOBS) {
             self.profiler.pop_push("customSpawners");
             self.tick_custom_spawners(level);

@@ -20,14 +20,37 @@ pub struct Recall<K, T> {
 
 impl Level {
     pub fn recall<K: PartialEq, T: Clone>(&self, memo: &mut Option<Box<Recall<K, T>>>, key: K, read: impl FnOnce() -> T) -> T {
-        let stamp = Stamp { level: std::ptr::from_ref(self) as usize, writes: self.chunk_writes(), revision: self.chunk_map.revision() };
-        if let Some(seen) = memo.as_deref()
-            && seen.stamp == stamp
-            && seen.key == key
-        {
-            self.replay(&seen.trace);
-            return seen.value.clone();
+        let known = |seen: &K| *seen == key;
+        if let Some(value) = self.recalled(memo, known) {
+            return value;
         }
+        self.learn(memo, key, read)
+    }
+
+    pub fn recall_if<K, T: Clone>(&self, memo: &mut Option<Box<Recall<K, T>>>, known: impl FnOnce(&K) -> bool, key: impl FnOnce() -> K, read: impl FnOnce() -> T) -> T {
+        match self.recalled(memo, known) {
+            Some(value) => value,
+            None => self.learn(memo, key(), read),
+        }
+    }
+
+    fn stamp(&self) -> Stamp {
+        Stamp { level: std::ptr::from_ref(self) as usize, writes: self.chunk_writes(), revision: self.chunk_map.revision() }
+    }
+
+    pub fn recalled<K, T: Clone>(&self, memo: &mut Option<Box<Recall<K, T>>>, known: impl FnOnce(&K) -> bool) -> Option<T> {
+        let seen = memo.as_deref_mut()?;
+        let stamp = self.stamp();
+        if seen.stamp.level != stamp.level || !known(&seen.key) || seen.stamp != stamp && !self.unchanged(&seen.stamp, &seen.trace) {
+            return None;
+        }
+        seen.stamp = stamp;
+        self.replay(&seen.trace);
+        Some(seen.value.clone())
+    }
+
+    pub fn learn<K, T: Clone>(&self, memo: &mut Option<Box<Recall<K, T>>>, key: K, read: impl FnOnce() -> T) -> T {
+        let stamp = self.stamp();
         let (value, trace) = self.chunk_reads.traced(read);
         let fresh = Recall { stamp: if trace.exact() { stamp } else { NEVER }, key, trace, value: value.clone() };
         match memo {
@@ -35,6 +58,13 @@ impl Level {
             None => *memo = Some(Box::new(fresh)),
         }
         value
+    }
+
+    fn unchanged(&self, stamp: &Stamp, trace: &Trace) -> bool {
+        trace.reads().all(|read| {
+            let (Read::Touch(chunk) | Read::Peek(chunk, _) | Read::Miss(chunk)) = read;
+            self.chunks.quiet_since(chunk, stamp.writes) && self.chunk_map.quiet_since(chunk, stamp.revision)
+        })
     }
 
     fn replay(&self, trace: &Trace) {

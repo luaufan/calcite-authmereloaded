@@ -5,6 +5,7 @@ use calcite_data::game_rule_ids::MOB_GRIEFING;
 use super::rabbit::{JUMP_SOUND, jump_pitch};
 use super::hostility::mob_combatant;
 use super::view::MobCtx;
+use crate::game::entities::kind_set::KindSet;
 use crate::game::entities::player_kind;
 use crate::game::entities::data::SILENT;
 use crate::game::entities::tick::Effect;
@@ -54,8 +55,7 @@ impl AvoiderView for MobCtx<'_> {
     fn avoidable(&self, threats: Threats, inflate: [f64; 3]) -> Vec<Combatant> {
         let area = self.nearby_box(inflate);
         let class = threat_class(threats);
-        let player = player_kind();
-        let wanted = |kind: usize| if kind == player { class.is_none() } else { class.is_some_and(|class| entity_is(kind, class)) };
+        let wanted = class.map_or_else(|| KindSet::one(player_kind()), |class| KindSet::of_class(class).without(player_kind()));
         self.store
             .search_kinds(&area, wanted)
             .into_iter()

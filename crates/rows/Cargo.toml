@@ -1,0 +1,12 @@
+[package]
+name = "calcite-rows"
+description = "Keeps the repeated words of a section's data once, readable in place"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+triomphe.workspace = true
+
+[lints]
+workspace = true

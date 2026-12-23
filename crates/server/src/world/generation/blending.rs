@@ -146,7 +146,7 @@ impl Level {
     fn store_blending(&mut self, pos: ChunkPos, packed: &Packed) {
         let proto = match self.drafts.get_mut(&pos) {
             Some(draft) => Some(&mut draft.proto),
-            None => self.protos.get_mut(&pos),
+            None => self.protos.get_mut(&pos).map(|proto| &mut **proto),
         };
         if let Some(proto) = proto {
             proto.chunk.kept.blending_data = Some(packed.to_tag());

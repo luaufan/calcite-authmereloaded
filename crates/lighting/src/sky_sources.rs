@@ -9,17 +9,17 @@ const COLUMNS: usize = 256;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChunkSkyLightSources {
     min_y: i32,
-    lowest: Box<[i32; COLUMNS]>,
+    lowest: Box<[i16; COLUMNS]>,
 }
 
 impl ChunkSkyLightSources {
     pub fn new(level_min_y: i32) -> ChunkSkyLightSources {
         let min_y = level_min_y - 1;
-        ChunkSkyLightSources { min_y, lowest: Box::new([min_y; COLUMNS]) }
+        ChunkSkyLightSources { min_y, lowest: Box::new([min_y as i16; COLUMNS]) }
     }
 
     pub fn fill_from(&mut self, blocks: &impl ChunkBlocks) {
-        self.lowest.fill(self.min_y);
+        self.lowest.fill(self.min_y as i16);
         let Some(top) = (0..blocks.section_count()).rev().find(|&section| !blocks.has_only_air(section)) else {
             return;
         };
@@ -48,11 +48,11 @@ impl ChunkSkyLightSources {
                         continue;
                     }
                     if is_edge_occluded(top_states[col], bottom_state) {
-                        self.lowest[col] = (base_y + 16).max(self.min_y);
+                        self.lowest[col] = (base_y + 16).max(self.min_y) as i16;
                         done[col] = true;
                         remaining -= 1;
                     } else if self_occludes {
-                        self.lowest[col] = (base_y + 15).max(self.min_y);
+                        self.lowest[col] = (base_y + 15).max(self.min_y) as i16;
                         done[col] = true;
                         remaining -= 1;
                     } else {
@@ -77,7 +77,7 @@ impl ChunkSkyLightSources {
                     }
                     let bottom_state = u16::try_from(id).ok().and_then(BlockState::from_id).unwrap_or(BlockState::AIR);
                     if is_edge_occluded(top_states[col], bottom_state) {
-                        self.lowest[col] = top_y.max(self.min_y);
+                        self.lowest[col] = top_y.max(self.min_y) as i16;
                         done[col] = true;
                         remaining -= 1;
                     } else {
@@ -90,7 +90,7 @@ impl ChunkSkyLightSources {
 
     pub fn update(&mut self, blocks: &impl ChunkBlocks, x: i32, y: i32, z: i32) -> bool {
         let index = index(x, z);
-        let current = self.lowest[index];
+        let current = i32::from(self.lowest[index]);
         if y + 1 < current {
             return false;
         }
@@ -101,7 +101,7 @@ impl ChunkSkyLightSources {
         let Some(edge) = updated else {
             return false;
         };
-        self.lowest[index] = edge;
+        self.lowest[index] = edge as i16;
         true
     }
 
@@ -137,12 +137,12 @@ impl ChunkSkyLightSources {
     }
 
     pub fn lowest_source_y(&self, x: i32, z: i32) -> i32 {
-        self.extend_below_world(self.lowest[index(x, z)])
+        self.extend_below_world(i32::from(self.lowest[index(x, z)]))
     }
 
     pub fn highest_lowest_source_y(&self) -> i32 {
         let highest = self.lowest.iter().copied().max().expect("a chunk has columns");
-        self.extend_below_world(highest)
+        self.extend_below_world(i32::from(highest))
     }
 
     fn extend_below_world(&self, value: i32) -> i32 {

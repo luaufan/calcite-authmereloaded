@@ -1,12 +1,11 @@
-use std::collections::HashMap;
-
 use super::Entities;
 use super::sections::chunk_of_key;
+use crate::world::pos_hash::PosMap;
 
 #[derive(Default)]
 pub struct TickList {
     slots: Vec<Option<i32>>,
-    index: HashMap<i32, usize>,
+    index: PosMap<i32, usize>,
 }
 
 impl TickList {

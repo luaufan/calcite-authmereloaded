@@ -22,7 +22,7 @@ impl Connection<'_> {
                 self.phase = Phase::Status { requested: true };
                 match &self.state.replies.current().status {
                     Some(reply) => {
-                        self.out.extend_from_slice(reply);
+                        self.out.bytes.extend_from_slice(reply);
                         Flow::Continue
                     }
                     None => Flow::Close,

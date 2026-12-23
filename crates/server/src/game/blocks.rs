@@ -51,7 +51,15 @@ impl Game {
         let mut pause = self.shared.world.tick_block_ticks(level, self.entities[level].entities_loaded());
         while let Some(paused) = pause {
             let outcome = match paused {
-                BlockTickPause::Command(request) => Some(self.run_block_command(level, request)),
+                BlockTickPause::Command(request) => {
+                    let outcome = self.run_block_command(level, request);
+                    self.prepare_occupants(level);
+                    Some(outcome)
+                }
+                BlockTickPause::Occupants => {
+                    self.count_level_occupants(level);
+                    None
+                }
                 BlockTickPause::Effects => {
                     if self.settle_level_effects(level, &mut lent) {
                         self.prepare_occupants(level);

@@ -15,6 +15,7 @@ calcite-items.workspace = true
 calcite-advancements.workspace = true
 calcite-loot.workspace = true
 calcite-registries.workspace = true
+calcite-rows.workspace = true
 calcite-recipes.workspace = true
 calcite-protocol.workspace = true
 calcite-java.workspace = true

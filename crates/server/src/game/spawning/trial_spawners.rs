@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use calcite_data::game_rule_ids::{SPAWN_MOBS, SPAWNER_BLOCKS_WORK};
 use calcite_protocol::play::pack_position;
 
@@ -23,7 +25,7 @@ struct Tick {
     pos: Pos,
     ominous: bool,
     state: TrialState,
-    config: TrialSpawnerConfig,
+    config: Arc<TrialSpawnerConfig>,
 }
 
 fn distance_sqr(a: Pos, b: Pos) -> i64 {

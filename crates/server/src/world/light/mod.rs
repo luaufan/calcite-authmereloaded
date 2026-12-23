@@ -8,7 +8,6 @@ mod view;
 mod worker;
 
 use std::cell::Cell;
-use std::sync::Arc;
 
 use calcite_data::{BlockState, DimensionType};
 use calcite_lighting::{ChunkSkyLightSources, ColumnLight, DataLayer, LightLayer, has_different_light_properties};
@@ -22,7 +21,9 @@ use view::ChunkView;
 use tasks::BATCH;
 use worker::{Event, LightCmd, LightDone, LightThread};
 
-pub use generated::{LightEdits, light_edits};
+#[cfg(test)]
+pub use generated::LightEdits;
+pub use generated::{LightChange, light_edits};
 pub use packet::write_light_data;
 pub use view::LightBlocks;
 
@@ -174,10 +175,10 @@ impl Level {
             }
             let section_y = min_section + index as i32;
             if let Some(bytes) = block {
-                saved.push((LightLayer::Block, section_y, DataLayer::from_shared(Arc::clone(bytes))));
+                saved.push((LightLayer::Block, section_y, DataLayer::from_shared(bytes.clone())));
             }
             if let Some(bytes) = sky {
-                saved.push((LightLayer::Sky, section_y, DataLayer::from_shared(Arc::clone(bytes))));
+                saved.push((LightLayer::Sky, section_y, DataLayer::from_shared(bytes.clone())));
             }
         }
         let lighted = chunk.kept.light_correct;

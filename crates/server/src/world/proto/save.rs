@@ -26,6 +26,7 @@ pub fn serialize_proto(proto: &Proto, structures: Compound, dimension: &Dimensio
         structures,
         worldgen_heightmaps: Default::default(),
         noise_biomes: proto.noise_biomes().map(<[_]>::to_vec),
+        inhabited_time: proto.chunk.kept.inhabited_time,
     };
     let mut tag = serialize(&proto.chunk, dimension, parts, game_time);
     tag.insert(STATUS.to_owned(), Tag::String(proto.status.name().to_owned()));

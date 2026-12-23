@@ -1,5 +1,6 @@
 use super::Game;
 use super::play::TeleportFacts;
+use super::entities::kind_set::KindSet;
 use super::entities::pushing::pushable;
 use super::entities::{Entities, Entity, boat, minecart, mob};
 use crate::messages::ConnectionId;
@@ -74,7 +75,7 @@ impl Game {
 
     fn colliders_in(&self, level: usize, area: &Aabb, source: &Collider) -> Vec<Aabb> {
         let store = &self.entities[level];
-        let candidates = if source.vehicle { store.search_with_players(area) } else { store.search_kinds(area, may_be_collided_with) };
+        let candidates = if source.vehicle { store.search_with_players(area) } else { store.search_kinds(area, hard_kinds()) };
         candidates
             .into_iter()
             .filter(|other| *other != source.id)
@@ -110,6 +111,11 @@ pub(in crate::game) fn no_hard_collision(store: &Entities, area: &Aabb, root: Op
         .map(Entity::bounding_box)
         .collect();
     no_entity_collision(area, &colliders)
+}
+
+fn hard_kinds() -> KindSet {
+    static HARD: std::sync::OnceLock<KindSet> = std::sync::OnceLock::new();
+    *HARD.get_or_init(|| KindSet::of(may_be_collided_with))
 }
 
 fn may_be_collided_with(kind: usize) -> bool {

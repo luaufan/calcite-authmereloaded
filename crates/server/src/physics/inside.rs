@@ -1,12 +1,16 @@
-use calcite_data::{BlockState, FluidType, InsideShape};
+use std::sync::LazyLock;
+
+use calcite_data::{Block, BlockState, FluidType, InsideRule, InsideShape};
 use calcite_physics::{
     Aabb, CollisionContext, FluidState, VoxelShape, axis_step_order, blocks_intersected_between, box_shape, collided_along_vector,
-    collision_shape, or, outline_shape,
+    collision_shape, on_pos_below, or, outline_shape,
 };
+use calcite_world::Chunk;
 
 use super::Dimensions;
 use super::level::LevelView;
 use crate::world::portal_kind::resets_player_fall;
+use crate::world::recall::Recall;
 use crate::world::{BlockIntersection, ChunkState, World};
 
 const MAX_ITERATIONS: i32 = 16;
@@ -15,6 +19,10 @@ const MAX_MOVEMENTS: usize = 100;
 const FAR: f64 = 0.999_990_000_000_252_6;
 const SAME_END: f32 = 9.999_999_4e-11;
 const CURSOR_CAPACITY: usize = 8;
+const LEGACY_OFFSET: f32 = 0.2;
+const REACH: f64 = 1.0e-4;
+
+static WATER_SOURCE: LazyLock<BlockState> = LazyLock::new(|| Block::from_name("minecraft:water").expect("water is a vanilla block").default_state());
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Movement {
@@ -34,6 +42,30 @@ pub struct Intersection {
     pub centered: bool,
     pub cursor: [i32; 3],
 }
+
+impl Intersection {
+    fn inert(&self) -> bool {
+        !self.fluid && !self.centered && self.state.block().inside_rule() == InsideRule::None
+    }
+}
+
+#[derive(Clone)]
+pub struct StillKey {
+    position: [f64; 3],
+    support: Option<[i32; 3]>,
+    movements: Vec<Movement>,
+    size: Dimensions,
+    context: CollisionContext,
+}
+
+#[derive(Clone)]
+pub struct Footing {
+    pub pos: [i32; 3],
+    pub state: BlockState,
+    pub intersections: Vec<Intersection>,
+}
+
+pub type InsideMemo = Option<Box<Recall<StillKey, Footing>>>;
 
 #[derive(Default)]
 pub struct Crossing {
@@ -70,32 +102,90 @@ pub fn final_movements(mut movements: Vec<Movement>, old: [f64; 3], position: [f
     movements
 }
 
+struct Swept {
+    min: [f64; 3],
+    max: [f64; 3],
+}
+
+impl Swept {
+    fn of(size: Dimensions, movements: &[Movement]) -> Option<Swept> {
+        let mut areas = movements.iter().flat_map(|movement| [movement.from, movement.to]).map(|position| size.area(position));
+        let first = areas.next()?;
+        Some(areas.fold(Swept { min: first.min, max: first.max }, |swept, area| Swept {
+            min: [0, 1, 2].map(|axis| swept.min[axis].min(area.min[axis])),
+            max: [0, 1, 2].map(|axis| swept.max[axis].max(area.max[axis])),
+        }))
+    }
+
+    fn chunk(&self) -> Option<(i32, i32)> {
+        let chunk = |corner: [f64; 3], margin: i32| ((corner[0].floor() as i32 + margin) >> 4, (corner[2].floor() as i32 + margin) >> 4);
+        let low = chunk(self.min, -1);
+        (low == chunk(self.max, 1)).then_some(low)
+    }
+
+    fn is_quiet(&self, chunk: &Chunk) -> bool {
+        let lowest = chunk.min_y >> 4;
+        let (low, high) = (self.min[1].floor() as i32 - 1, self.max[1].floor() as i32 + 1);
+        !((low >> 4)..=(high >> 4)).any(|section| {
+            usize::try_from(section - lowest).ok().and_then(|index| chunk.sections.get(index)).is_some_and(|section| section.has_inside_effects())
+        })
+    }
+
+    fn is_submerged(&self, chunk: &Chunk) -> bool {
+        let low = self.min.map(|value| (value - REACH).floor() as i32);
+        let high = self.max.map(|value| (value + REACH).floor() as i32);
+        (low[1]..=high[1] + 1).all(|y| {
+            (low[2]..=high[2]).all(|z| (low[0]..=high[0]).all(|x| chunk.block((x & 15) as usize, y, (z & 15) as usize) == *WATER_SOURCE))
+        })
+    }
+
+    fn in_water(&self) -> Intersection {
+        let pos = self.min.map(|value| value.floor() as i32);
+        Intersection { pos, state: *WATER_SOURCE, step: 0, block: true, fluid: true, precise: true, centered: false, cursor: pos }
+    }
+}
+
 impl Walker<'_> {
-    pub fn quiet_chunk(&self, movements: &[Movement]) -> Option<(i32, i32)> {
-        if movements.is_empty() || self.world.levels[self.level].watches_block_intersections() {
-            return None;
+    pub fn footing(&self, (position, support): ([f64; 3], Option<[i32; 3]>), movements: &[Movement]) -> Footing {
+        self.footing_with((position, support), || self.intersections(movements))
+    }
+
+    fn footing_with(&self, (position, support): ([f64; 3], Option<[i32; 3]>), intersections: impl FnOnce() -> Vec<Intersection>) -> Footing {
+        let block = |pos: [i32; 3]| self.world.block_state(self.level, pos);
+        let pos = on_pos_below(position, support, LEGACY_OFFSET, block);
+        Footing { pos, state: block(pos), intersections: intersections() }
+    }
+
+    pub fn remembered_footing(&self, (position, support): ([f64; 3], Option<[i32; 3]>), movements: &[Movement], memo: &mut InsideMemo) -> Footing {
+        let level = &self.world.levels[self.level];
+        let still = movements.iter().all(|movement| movement.from == movement.to);
+        if !still || level.watches_block_intersections() {
+            return self.footing_with((position, support), || self.lively_intersections(movements));
         }
-        let mut low = [i32::MAX; 3];
-        let mut high = [i32::MIN; 3];
-        for position in movements.iter().flat_map(|movement| [movement.from, movement.to]) {
-            let area = self.size.area(position);
-            for axis in 0..3 {
-                low[axis] = low[axis].min(area.min[axis].floor() as i32 - 1);
-                high[axis] = high[axis].max(area.max[axis].floor() as i32 + 1);
-            }
-        }
-        let chunk = (low[0] >> 4, low[2] >> 4);
-        if chunk != (high[0] >> 4, high[2] >> 4) {
-            return None;
-        }
-        let ChunkState::Loaded(loaded) = self.world.chunk(self.level, chunk.0, chunk.1) else {
-            return None;
+        let known = |key: &StillKey| key.position == position && key.support == support && key.movements == movements && key.size == self.size && key.context.same(self.context);
+        let key = || StillKey { position, support, movements: movements.to_vec(), size: self.size, context: self.context.clone() };
+        level.recall_if(memo, known, key, || {
+            self.footing_with((position, support), || {
+                let found = self.lively_intersections(movements);
+                if found.iter().all(Intersection::inert) { Vec::new() } else { found }
+            })
+        })
+    }
+
+    fn lively_intersections(&self, movements: &[Movement]) -> Vec<Intersection> {
+        let level = &self.world.levels[self.level];
+        let Some(swept) = Swept::of(self.size, movements).filter(|_| !level.watches_block_intersections()) else {
+            return self.intersections(movements);
         };
-        let lowest = loaded.min_y >> 4;
-        let busy = ((low[1] >> 4)..=(high[1] >> 4)).any(|section| {
-            usize::try_from(section - lowest).ok().and_then(|index| loaded.sections.get(index)).is_some_and(|section| section.has_inside_effects())
-        });
-        (!busy).then_some(chunk)
+        let Some(key) = swept.chunk() else {
+            return self.intersections(movements);
+        };
+        let ChunkState::Loaded(chunk) = self.world.chunk(self.level, key.0, key.1) else {
+            return self.intersections(movements);
+        };
+        let found = if swept.is_quiet(chunk) { Vec::new() } else if swept.is_submerged(chunk) { vec![swept.in_water()] } else { return self.intersections(movements) };
+        level.touch_chunk(key);
+        found
     }
 
     pub fn intersections(&self, movements: &[Movement]) -> Vec<Intersection> {

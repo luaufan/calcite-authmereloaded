@@ -1,7 +1,8 @@
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, PoisonError, RwLock};
 
 use calcite_data::{Block, BlockState, DimensionType, InsideRule};
 use calcite_nbt::{Compound, Tag};
+use calcite_rows::{NIBBLE_BYTES, Nibbles};
 
 use crate::container::{Container, Kind, ceil_log2, palette_entries};
 use crate::height_packing::HeightPacking;
@@ -10,7 +11,6 @@ use crate::upgrade_data::UpgradeData;
 
 const FULL: &str = "minecraft:full";
 pub const STATUS: &str = "status";
-pub const LIGHT_BYTES: usize = 2048;
 pub const WORLDGEN_HEIGHTMAP_KEYS: [&str; 2] = ["OCEAN_FLOOR_WG", "WORLD_SURFACE_WG"];
 const PLAINS: &str = "minecraft:plains";
 const BIOMES: &str = "minecraft:worldgen/biome";
@@ -32,7 +32,7 @@ pub struct Section {
 }
 
 impl Section {
-    fn new(blocks: Container, biomes: Container) -> Section {
+    pub(crate) fn new(blocks: Container, biomes: Container) -> Section {
         let mut section = Section { blocks: Container::single(0), biomes, non_air: 0, fluids: 0, ticking_blocks: 0, ticking_fluids: 0, odd_shapes: 0, inside_effects: 0, comparators: 0, ticking_ids: TickingIds::default() };
         section.replace_blocks(blocks);
         section
@@ -41,7 +41,7 @@ impl Section {
     pub fn replace_blocks(&mut self, blocks: Container) {
         [self.non_air, self.fluids, self.ticking_blocks, self.ticking_fluids, self.odd_shapes, self.inside_effects, self.comparators] = blocks.counts(|id| weights(state(id)));
         self.blocks = blocks;
-        self.ticking_ids = TickingIds::of(&self.blocks);
+        self.ticking_ids = TickingIds::of(&self.blocks, self.ticking_blocks > 0);
     }
 
     pub fn replace_blocks_narrow(&mut self, palette: &[BlockState], ids: &[u8; 4096], bits: u8) {
@@ -60,13 +60,9 @@ impl Section {
             }
         }
         [self.non_air, self.fluids, self.ticking_blocks, self.ticking_fluids, self.odd_shapes, self.inside_effects, self.comparators] = totals;
-        self.blocks = Container::from_ids(
-            Kind::Blocks,
-            crate::container::Palette::Indirect(palette.iter().map(|state| u32::from(state.id())).collect()),
-            bits,
-            |slot| u32::from(ids[slot]),
-        );
-        self.ticking_ids = TickingIds::of(&self.blocks);
+        let values: Vec<u16> = palette.iter().map(|state| state.id()).collect();
+        self.blocks = Container::blocks_from_bytes(&values, bits, ids);
+        self.ticking_ids = TickingIds::of_bytes(&self.blocks, palette, ids, self.ticking_blocks > 0);
     }
 
     pub fn has_only_air(&self) -> bool {
@@ -75,6 +71,10 @@ impl Section {
 
     pub fn is_randomly_ticking(&self) -> bool {
         self.ticking_blocks > 0 || self.ticking_fluids > 0
+    }
+
+    pub fn ticking_cells(&self) -> u64 {
+        self.ticking_ids.cells
     }
 
     #[inline]
@@ -147,6 +147,20 @@ impl HeightmapKind {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct PlannedTick {
+    pub kind: u32,
+    pub position: [i32; 3],
+    pub delay: i32,
+    pub priority: i32,
+}
+
+#[derive(Clone, Default)]
+pub struct PlannedTicks {
+    pub blocks: Vec<PlannedTick>,
+    pub fluids: Vec<PlannedTick>,
+}
+
 #[derive(Clone, Default)]
 pub struct Kept {
     pub inhabited_time: i64,
@@ -154,9 +168,33 @@ pub struct Kept {
     pub blending_data: Option<Tag>,
     pub block_ticks: Option<Tag>,
     pub fluid_ticks: Option<Tag>,
+    pub planned_ticks: Option<Box<PlannedTicks>>,
     pub post_processing: Option<Tag>,
     pub upgrade_data: Option<UpgradeData>,
     pub worldgen_heightmaps: [Option<Vec<u64>>; 2],
+}
+
+#[derive(Clone)]
+struct Bare {
+    sections: Arc<[Section]>,
+    heights: Arc<[u64]>,
+}
+
+impl Bare {
+    fn of(sections: usize) -> Bare {
+        static BARE: RwLock<Vec<Bare>> = RwLock::new(Vec::new());
+        let known = |kept: &[Bare]| kept.iter().find(|bare| bare.sections.len() == sections).cloned();
+        let shared = known(&BARE.read().unwrap_or_else(PoisonError::into_inner));
+        shared.unwrap_or_else(|| {
+            let mut kept = BARE.write().unwrap_or_else(PoisonError::into_inner);
+            known(&kept).unwrap_or_else(|| {
+                let empty = Section::new(Container::single(0), Container::single(plains()));
+                let bare = Bare { sections: vec![empty; sections].into(), heights: vec![0; HeightPacking::for_sections(sections).longs()].into() };
+                kept.push(bare.clone());
+                bare
+            })
+        })
+    }
 }
 
 #[derive(Clone)]
@@ -164,30 +202,25 @@ pub struct Chunk {
     pub x: i32,
     pub z: i32,
     pub min_y: i32,
-    pub sections: Vec<Section>,
-    pub sky_light: Vec<Option<Arc<[u8; LIGHT_BYTES]>>>,
-    pub block_light: Vec<Option<Arc<[u8; LIGHT_BYTES]>>>,
-    pub heightmaps: [Vec<u64>; 4],
+    pub sections: Arc<[Section]>,
+    pub sky_light: Vec<Option<Nibbles>>,
+    pub block_light: Vec<Option<Nibbles>>,
+    pub heightmaps: [Arc<[u64]>; 4],
     pub block_entities: Vec<Compound>,
     pub kept: Kept,
 }
 
 impl Chunk {
     pub fn empty(x: i32, z: i32, dimension: &DimensionType) -> Chunk {
-        let plains = plains();
-        let sections = (0..dimension.section_count())
-            .map(|_| Section::new(Container::single(0), Container::single(plains)))
-            .collect();
-        let light_count = dimension.section_count() + 2;
-        let longs = HeightPacking::for_sections(dimension.section_count()).longs();
+        let Bare { sections, heights } = Bare::of(dimension.section_count());
         Chunk {
             x,
             z,
             min_y: dimension.min_y,
             sections,
-            sky_light: vec![None; light_count],
-            block_light: vec![None; light_count],
-            heightmaps: std::array::from_fn(|_| vec![0; longs]),
+            sky_light: Vec::new(),
+            block_light: Vec::new(),
+            heightmaps: std::array::from_fn(|_| Arc::clone(&heights)),
             block_entities: Vec::new(),
             kept: Kept::default(),
         }
@@ -334,7 +367,7 @@ fn parse_full(
             .and_then(|heightmaps| heightmaps.long_array(kind.key()))
             .filter(|longs| longs.len() == expected_longs)
             .map_or_else(
-                || vec![0; expected_longs],
+                || vec![0; expected_longs].into(),
                 |longs| longs.iter().map(|&long| long as u64).collect(),
             )
     });
@@ -353,6 +386,7 @@ fn parse_full(
         blending_data: nbt.get("blending_data").cloned(),
         block_ticks: nbt.get("block_ticks").cloned(),
         fluid_ticks: nbt.get("fluid_ticks").cloned(),
+        planned_ticks: None,
         post_processing: nbt.get("PostProcessing").cloned(),
         upgrade_data: nbt.compound("UpgradeData").map(|tag| UpgradeData::read(tag, dimension.section_count())),
         worldgen_heightmaps: WORLDGEN_HEIGHTMAP_KEYS.map(|key| {
@@ -392,11 +426,11 @@ fn plains() -> u32 {
     biome_registry().iter().position(|name| *name == PLAINS).expect("plains is a biome") as u32
 }
 
-fn light_layer(section: &Compound, key: &str) -> Result<Option<Arc<[u8; LIGHT_BYTES]>>, String> {
+fn light_layer(section: &Compound, key: &str) -> Result<Option<Nibbles>, String> {
     match section.byte_array(key) {
         None => Ok(None),
-        Some(bytes) if bytes.len() == LIGHT_BYTES => {
-            Ok(Some(Arc::new(std::array::from_fn(|index| bytes[index] as u8))))
+        Some(bytes) if bytes.len() == NIBBLE_BYTES => {
+            Ok(Some(Nibbles::new(&std::array::from_fn(|index| bytes[index] as u8))))
         }
         Some(bytes) => Err(format!(
             "DataLayer should be 2048 bytes not: {}",

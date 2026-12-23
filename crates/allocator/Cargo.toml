@@ -3,11 +3,15 @@ name = "calcite-allocator"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
-description = "Installs mimalloc as the global allocator and tunes it to hand freed memory back to the system."
-
-[dependencies]
-mimalloc.workspace = true
-libmimalloc-sys.workspace = true
+description = "Installs the global allocator, jemalloc on x86-64 Linux and mimalloc elsewhere, and tunes it to hand freed memory back to the system."
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix.workspace = true
+
+[target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dependencies]
+tikv-jemallocator.workspace = true
+tikv-jemalloc-sys.workspace = true
+
+[target.'cfg(not(all(target_os = "linux", target_arch = "x86_64")))'.dependencies]
+mimalloc.workspace = true
+libmimalloc-sys.workspace = true

@@ -33,6 +33,23 @@ pub struct Trace {
     exact: bool,
 }
 
+impl Read {
+    fn covers(self, later: Read) -> bool {
+        match (self, later) {
+            (Read::Touch(seen), Read::Touch(pos) | Read::Peek(pos, _)) | (Read::Peek(seen, _), Read::Peek(pos, _)) => seen == pos,
+            _ => self == later,
+        }
+    }
+}
+
+fn repeats(reads: &[Option<Read>], read: Read) -> bool {
+    match *reads {
+        [.., Some(last)] if last.covers(read) => true,
+        [.., Some(first), Some(middle), Some(last)] => first.covers(last) && middle.covers(read) && !matches!(read, Read::Miss(_)),
+        _ => false,
+    }
+}
+
 impl Default for Trace {
     fn default() -> Trace {
         Trace::new()
@@ -47,7 +64,7 @@ impl Trace {
     fn note(&mut self, read: Read, steady: bool) {
         self.exact &= steady;
         let used = self.reads.iter().take_while(|slot| slot.is_some()).count();
-        if used > 0 && self.reads[used - 1] == Some(read) {
+        if repeats(&self.reads[..used], read) {
             return;
         }
         match self.reads.get_mut(used) {
@@ -187,5 +204,56 @@ impl ChunkReads {
 
     pub(super) fn forget_attempts(&self) {
         self.attempted.borrow_mut().clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use calcite_random::{LegacyRandom, RandomSource};
+
+    use super::{CACHED, ChunkReads, Read, Trace};
+
+    fn play(reads: impl Iterator<Item = Read>, start: [Option<((i32, i32), bool)>; CACHED]) -> ([Option<((i32, i32), bool)>; CACHED], Vec<(i32, i32)>) {
+        let chunks = ChunkReads::default();
+        chunks.recent.set(start);
+        for read in reads {
+            match read {
+                Read::Touch(pos) => chunks.touch(pos, || false),
+                Read::Peek(pos, present) => chunks.peek(pos, present),
+                Read::Miss(pos) => chunks.miss(pos),
+            }
+        }
+        (chunks.recent.get(), chunks.take_touched())
+    }
+
+    #[test]
+    fn a_trace_replays_like_every_read() {
+        let mut random = LegacyRandom::new(7);
+        let mut shortened = 0;
+        for _ in 0..200_000 {
+            let mut draw = |bound: i32| random.next_int_bounded(bound);
+            let spread = 2 + draw(4);
+            let mut start = [None; CACHED];
+            for slot in 0..CACHED {
+                let entry = ((draw(6), 0), draw(4) > 0);
+                if draw(5) > 0 && !start.iter().flatten().any(|&(pos, _)| pos == entry.0) {
+                    start[slot] = Some(entry);
+                }
+            }
+            let reads: Vec<Read> = (0..1 + draw(12))
+                .map(|_| match (draw(3), (draw(spread), 0)) {
+                    (0, pos) => Read::Peek(pos, pos.0 != 3),
+                    (_, pos) if pos.0 == 3 => Read::Miss(pos),
+                    (_, pos) => Read::Touch(pos),
+                })
+                .collect();
+            let mut trace = Trace::new();
+            reads.iter().for_each(|&read| trace.note(read, true));
+            if trace.exact() {
+                shortened += reads.len() - trace.reads().count();
+                assert_eq!(play(reads.iter().copied(), start), play(trace.reads(), start), "{:?}", reads.len());
+            }
+        }
+        assert!(shortened > 100_000);
     }
 }

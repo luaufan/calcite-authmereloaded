@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use calcite_codec as codec;
 use calcite_items::ItemStack;
 use calcite_nbt::{Compound, Tag};
@@ -153,7 +155,7 @@ impl TrialSpawner {
         tag
     }
 
-    pub fn active_config(&self, ominous: bool) -> TrialSpawnerConfig {
+    pub fn active_config(&self, ominous: bool) -> Arc<TrialSpawnerConfig> {
         let holder = if ominous { &self.ominous_config } else { &self.normal_config };
         holder.value().unwrap_or_default()
     }

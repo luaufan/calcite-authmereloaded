@@ -171,6 +171,10 @@ impl LevelTicks {
         }
     }
 
+    pub fn upcoming(&self) -> Option<&ScheduledTick> {
+        self.this_tick.front()
+    }
+
     pub fn next(&mut self) -> Option<ScheduledTick> {
         let tick = self.this_tick.pop_front()?;
         if !self.this_tick_keys.is_empty() {

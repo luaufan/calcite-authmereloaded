@@ -5,6 +5,7 @@ use super::tuning::tuning;
 use crate::messages::ConnectionId;
 use crate::physics::Aabb;
 use crate::world::Level;
+use crate::world::pos_hash::PosMap;
 
 pub type ChunkPos = (i32, i32);
 
@@ -18,45 +19,53 @@ pub struct SpawnPlayer {
     pub alive: bool,
 }
 
-const GRID_SHIFT: i32 = 4;
+const ZONE_SHIFT: i32 = 3;
+
+struct Near {
+    x: f64,
+    z: f64,
+    player: usize,
+}
 
 pub struct NearPlayers {
-    natural: crate::world::pos_hash::PosSet<ChunkPos>,
     order: Vec<ChunkPos>,
     players: Vec<SpawnPlayer>,
-    grid: crate::world::pos_hash::PosMap<ChunkPos, Vec<usize>>,
-    span: i32,
+    zones: PosMap<ChunkPos, Vec<Near>>,
 }
 
 impl NearPlayers {
     pub fn new(level: &Level, players: &[SpawnPlayer]) -> NearPlayers {
-        let order = level.chunk_map.spawn_candidates();
-        NearPlayers::with(order.iter().copied().collect(), order, players.to_vec())
+        NearPlayers::with(level.chunk_map.spawn_candidates(), players.to_vec())
     }
 
     #[cfg(test)]
     pub fn only(players: Vec<SpawnPlayer>) -> NearPlayers {
-        NearPlayers::with(Default::default(), Vec::new(), players)
+        NearPlayers::with(Vec::new(), players)
     }
 
-    fn with(natural: crate::world::pos_hash::PosSet<ChunkPos>, order: Vec<ChunkPos>, players: Vec<SpawnPlayer>) -> NearPlayers {
-        let mut grid: crate::world::pos_hash::PosMap<ChunkPos, Vec<usize>> = Default::default();
+    fn with(order: Vec<ChunkPos>, players: Vec<SpawnPlayer>) -> NearPlayers {
+        let reach_chunks = (tuning().natural.spawn_block_distance_sqr.sqrt() / 16.0).ceil() as i32;
+        let span = (reach_chunks + (1 << ZONE_SHIFT) - 1) >> ZONE_SHIFT;
+        let mut zones: PosMap<ChunkPos, Vec<Near>> = PosMap::default();
         for (index, player) in players.iter().enumerate().filter(|(_, player)| !player.spectator) {
-            let cell = [0, 2].map(|axis| (calcite_java::mth::floor(player.position[axis]) >> 4) >> GRID_SHIFT);
-            grid.entry((cell[0], cell[1])).or_default().push(index);
+            let [x, _, z] = player.position;
+            let [zone_x, zone_z] = [x, z].map(|axis| (calcite_java::mth::floor(axis) >> 4) >> ZONE_SHIFT);
+            for near_x in zone_x - span..=zone_x + span {
+                for near_z in zone_z - span..=zone_z + span {
+                    zones.entry((near_x, near_z)).or_default().push(Near { x, z, player: index });
+                }
+            }
         }
-        let reach_chunks = (tuning().natural.spawn_block_distance_sqr.sqrt() / 16.0).ceil() as i32 + 1;
-        let span = (reach_chunks >> GRID_SHIFT) + 1;
-        NearPlayers { natural, order, players, grid, span }
+        NearPlayers { order, players, zones }
     }
 
-    fn nearby(&self, (x, z): ChunkPos) -> impl Iterator<Item = usize> + '_ {
-        let (cell_x, cell_z) = (x >> GRID_SHIFT, z >> GRID_SHIFT);
-        (cell_x - self.span..=cell_x + self.span)
-            .flat_map(move |grid_x| (cell_z - self.span..=cell_z + self.span).map(move |grid_z| (grid_x, grid_z)))
-            .filter_map(|cell| self.grid.get(&cell))
-            .flatten()
-            .copied()
+    fn close(&self, (x, z): ChunkPos) -> impl Iterator<Item = usize> + '_ {
+        let limit = tuning().natural.spawn_block_distance_sqr;
+        let [center_x, center_z] = [x, z].map(|axis| f64::from((axis << 4) + 8));
+        self.zones.get(&(x >> ZONE_SHIFT, z >> ZONE_SHIFT)).into_iter().flatten().filter_map(move |near| {
+            let (dx, dz) = (center_x - near.x, center_z - near.z);
+            (dx * dx + dz * dz < limit).then_some(near.player)
+        })
     }
 
     pub fn all(&self) -> &[SpawnPlayer] {
@@ -64,20 +73,11 @@ impl NearPlayers {
     }
 
     pub fn chunk_count(&self) -> i32 {
-        self.natural.len() as i32
+        self.order.len() as i32
     }
 
     pub fn candidates(&self) -> impl Iterator<Item = ChunkPos> + '_ {
         self.order.iter().copied()
-    }
-
-    fn player_close(player: &SpawnPlayer, (x, z): ChunkPos) -> bool {
-        if player.spectator {
-            return false;
-        }
-        let dx = f64::from((x << 4) + 8) - player.position[0];
-        let dz = f64::from((z << 4) + 8) - player.position[2];
-        dx * dx + dz * dz < tuning().natural.spawn_block_distance_sqr
     }
 
     pub fn close_for_spawning(&self, players_nearby: Option<bool>, chunk: ChunkPos) -> bool {
@@ -85,41 +85,33 @@ impl NearPlayers {
     }
 
     pub fn any_close(&self, chunk: ChunkPos) -> bool {
-        self.nearby(chunk).any(|index| NearPlayers::player_close(&self.players[index], chunk))
-    }
-
-    fn add_close(&self, chunk: ChunkPos, close: &mut Vec<usize>) -> std::ops::Range<usize> {
-        let start = close.len();
-        if self.natural.contains(&chunk) {
-            close.extend(self.nearby(chunk).filter(|&index| NearPlayers::player_close(&self.players[index], chunk)));
-            close[start..].sort_unstable();
-        }
-        start..close.len()
+        self.close(chunk).next().is_some()
     }
 }
 
 struct LocalCaps {
-    near: crate::world::pos_hash::PosMap<ChunkPos, std::ops::Range<usize>>,
-    close: Vec<usize>,
-    counts: Vec<Option<Vec<i32>>>,
+    categories: usize,
+    counts: Vec<i32>,
 }
 
 impl LocalCaps {
-    fn add(&mut self, players: &NearPlayers, chunk: ChunkPos, category: usize) {
-        let LocalCaps { near, close, counts } = self;
-        let near = near.entry(chunk).or_insert_with(|| players.add_close(chunk, close)).clone();
-        for &player in &close[near] {
-            if counts.len() <= player {
-                counts.resize(player + 1, None);
-            }
-            counts[player].get_or_insert_with(|| vec![0; mob_categories().len()])[category] += 1;
+    fn new(players: &NearPlayers) -> LocalCaps {
+        let categories = mob_categories().len();
+        LocalCaps { categories, counts: vec![0; players.all().len() * categories] }
+    }
+
+    fn add(&mut self, level: &Level, players: &NearPlayers, chunk: ChunkPos, category: usize) {
+        if !level.chunk_map.is_spawn_candidate(chunk) {
+            return;
+        }
+        for player in players.close(chunk) {
+            self.counts[player * self.categories + category] += 1;
         }
     }
 
-    fn can_spawn(&mut self, players: &NearPlayers, chunk: ChunkPos, category: usize) -> bool {
-        let LocalCaps { near, close, counts } = self;
-        let near = near.entry(chunk).or_insert_with(|| players.add_close(chunk, close)).clone();
-        close[near].iter().any(|&player| counts.get(player).and_then(Option::as_ref).is_none_or(|counts| counts[category] < mob_categories()[category].max))
+    fn can_spawn(&self, players: &NearPlayers, candidate: ChunkPos, category: usize) -> bool {
+        let max = mob_categories()[category].max;
+        players.close(candidate).any(|player| self.counts[player * self.categories + category] < max)
     }
 }
 
@@ -154,7 +146,7 @@ impl SpawnState {
             chunk_count: players.chunk_count(),
             counts: vec![0; mob_categories().len()],
             charges: Vec::new(),
-            caps: LocalCaps { near: Default::default(), close: Vec::new(), counts: Vec::new() },
+            caps: LocalCaps::new(players),
             last_checked: None,
             last_charge: 0.0,
         };
@@ -167,7 +159,7 @@ impl SpawnState {
                 state.add_charge(entity.block, charge);
             }
             if entity.mob {
-                state.caps.add(players, chunk, entity.category);
+                state.caps.add(level, players, chunk, entity.category);
             }
             state.counts[entity.category] += 1;
         }
@@ -198,8 +190,8 @@ impl SpawnState {
         self.counts[category] < max
     }
 
-    pub fn can_spawn_local(&mut self, players: &NearPlayers, category: usize, chunk: ChunkPos) -> bool {
-        self.caps.can_spawn(players, chunk, category)
+    pub fn can_spawn_local(&self, players: &NearPlayers, category: usize, candidate: ChunkPos) -> bool {
+        self.caps.can_spawn(players, candidate, category)
     }
 
     pub fn can_spawn(&mut self, level: &Level, kind: usize, block: [i32; 3]) -> bool {
@@ -221,6 +213,6 @@ impl SpawnState {
         };
         self.add_charge(block, charge);
         self.counts[category] += 1;
-        self.caps.add(players, (block[0] >> 4, block[2] >> 4), category);
+        self.caps.add(level, players, (block[0] >> 4, block[2] >> 4), category);
     }
 }

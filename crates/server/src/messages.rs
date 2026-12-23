@@ -93,6 +93,10 @@ impl SharedPacket {
         let (cached_at, encoded) = self.encoded.get_or_init(|| (threshold, encode(&self.bytes)));
         (*cached_at == threshold).then_some(&**encoded)
     }
+
+    pub fn body(&self) -> &[u8] {
+        self.encoded.get().map_or(&self.bytes, |(_, encoded)| encoded)
+    }
 }
 
 const AVERAGE_WEIGHT: f32 = 0.75;

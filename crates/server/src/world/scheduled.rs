@@ -2,8 +2,10 @@
 use calcite_data::game_rule_ids::{LAVA_SOURCE_CONVERSION, WATER_SOURCE_CONVERSION};
 use calcite_data::{Block, FluidType, identifier, registry};
 use calcite_nbt::{Compound, Tag};
+use calcite_world::{PlannedTick, PlannedTicks};
 
 use super::blocks::Pos;
+use super::plates::senses_occupants;
 use super::ticks::{ChunkTicks, LevelTicks, MAX_TICKS_PER_TICK, SavedTick, ScheduledTick, chunk_key, unpack_key};
 use super::{CommandOutcome, CommandRequest, Level, World};
 use crate::log;
@@ -13,6 +15,7 @@ pub const EXTREMELY_HIGH: i32 = -3;
 pub const VERY_HIGH: i32 = -2;
 pub const HIGH: i32 = -1;
 pub const NORMAL: i32 = 0;
+const EXTREMELY_LOW: i32 = 3;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::world) enum TickKind {
@@ -22,6 +25,7 @@ pub(in crate::world) enum TickKind {
 
 pub enum BlockTickPause {
     Command(CommandRequest),
+    Occupants,
     Effects,
 }
 
@@ -31,6 +35,11 @@ pub struct Scheduled {
     fluids: LevelTicks,
     sub_ticks: i64,
     game_time: i64,
+}
+
+pub struct PackedTicks {
+    blocks: Vec<SavedTick>,
+    fluids: Vec<SavedTick>,
 }
 
 impl Level {
@@ -74,10 +83,19 @@ impl Level {
         self.scheduled.blocks.schedule_copies(ticks, offset);
     }
 
-    pub(in crate::world) fn add_tick_containers(&mut self, (x, z): (i32, i32), blocks: Option<Tag>, fluids: Option<Tag>) {
+    pub(in crate::world) fn add_tick_containers(&mut self, (x, z): (i32, i32), [blocks, fluids]: [Option<Tag>; 2]) {
         let key = chunk_key(x, z);
         let blocks = saved_ticks(blocks, key, |name| Block::from_name(name).map(|block| u32::from(block.id())));
         let fluids = saved_ticks(fluids, key, fluid_id);
+        self.add_saved_ticks((x, z), blocks, fluids);
+    }
+
+    pub(in crate::world) fn add_planned_ticks(&mut self, (x, z): (i32, i32), planned: PlannedTicks) {
+        let key = chunk_key(x, z);
+        self.add_saved_ticks((x, z), placed_ticks(planned.blocks, key), placed_ticks(planned.fluids, key));
+    }
+
+    fn add_saved_ticks(&mut self, (x, z): (i32, i32), blocks: Vec<SavedTick>, fluids: Vec<SavedTick>) {
         self.scheduled.blocks.add_chunk(x, z, ChunkTicks::from_saved(blocks));
         self.scheduled.fluids.add_chunk(x, z, ChunkTicks::from_saved(fluids));
     }
@@ -92,27 +110,10 @@ impl Level {
         self.scheduled.fluids.remove_chunk(x, z);
     }
 
-    pub(in crate::world) fn packed_ticks(&self, (x, z): (i32, i32)) -> (Vec<Compound>, Vec<Compound>) {
+    pub(in crate::world) fn packed_ticks(&self, (x, z): (i32, i32)) -> PackedTicks {
         let time = self.scheduled.game_time;
-        let pack = |ticks: &LevelTicks, name: &dyn Fn(u32) -> String| {
-            ticks
-                .chunk(x, z)
-                .map(|chunk| chunk.pack(time).into_iter().map(|tick| encode(tick, name)).collect())
-                .unwrap_or_default()
-        };
-        let block_name = |id: u32| {
-            u16::try_from(id)
-                .ok()
-                .and_then(Block::from_id)
-                .map_or_else(String::new, |block| block.name().to_owned())
-        };
-        let fluid_name = |id: u32| {
-            registry(FLUIDS)
-                .and_then(|fluids| fluids.name_of(id as usize))
-                .unwrap_or_default()
-                .to_owned()
-        };
-        (pack(&self.scheduled.blocks, &block_name), pack(&self.scheduled.fluids, &fluid_name))
+        let pack = |ticks: &LevelTicks| ticks.chunk(x, z).map(|chunk| chunk.pack(time)).unwrap_or_default();
+        PackedTicks { blocks: pack(&self.scheduled.blocks), fluids: pack(&self.scheduled.fluids) }
     }
 
     pub(in crate::world) fn tick_scheduled(
@@ -133,7 +134,13 @@ impl Level {
     }
 
     pub(in crate::world) fn drain_scheduled(&mut self, kind: TickKind) -> bool {
-        while let Some(tick) = self.scheduled.ticks(kind).next() {
+        loop {
+            if kind == TickKind::Blocks && self.awaits_occupants() {
+                return false;
+            }
+            let Some(tick) = self.scheduled.ticks(kind).next() else {
+                break;
+            };
             match kind {
                 TickKind::Blocks => {
                     let state = self.block(tick.pos);
@@ -155,9 +162,15 @@ impl Level {
         true
     }
 
+    fn awaits_occupants(&self) -> bool {
+        self.occupants.is_uncounted()
+            && self.scheduled.blocks.upcoming().and_then(|tick| u16::try_from(tick.kind).ok()).and_then(Block::from_id).is_some_and(senses_occupants)
+    }
+
     fn block_tick_pause(&mut self, finished: bool) -> Option<BlockTickPause> {
         match self.take_command_request() {
             Some(request) => Some(BlockTickPause::Command(request)),
+            None if !finished && !self.has_reaching_effects() && self.awaits_occupants() => Some(BlockTickPause::Occupants),
             None if !finished => Some(BlockTickPause::Effects),
             None => None,
         }
@@ -238,6 +251,18 @@ fn fluid_id(name: &str) -> Option<u32> {
     registry(FLUIDS)?.id_of(name).map(|id| id as u32)
 }
 
+fn placed_ticks(planned: Vec<PlannedTick>, chunk: i64) -> Vec<SavedTick> {
+    planned
+        .into_iter()
+        .map(|tick| SavedTick { kind: tick.kind, pos: tick.position, delay: tick.delay, priority: tick.priority.clamp(EXTREMELY_HIGH, EXTREMELY_LOW) })
+        .filter(|tick| in_chunk(tick, chunk))
+        .collect()
+}
+
+fn in_chunk(tick: &SavedTick, chunk: i64) -> bool {
+    chunk_key(tick.pos[0] >> 4, tick.pos[2] >> 4) == chunk
+}
+
 fn saved_ticks(list: Option<Tag>, chunk: i64, kind: impl Fn(&str) -> Option<u32>) -> Vec<SavedTick> {
     let Some(Tag::List(entries)) = list else {
         return Vec::new();
@@ -254,11 +279,30 @@ fn saved_ticks(list: Option<Tag>, chunk: i64, kind: impl Fn(&str) -> Option<u32>
                 kind: kind(&name)?,
                 pos: [int("x")?, int("y")?, int("z")?],
                 delay: int("t")?,
-                priority: int("p")?.clamp(-3, 3),
+                priority: int("p")?.clamp(EXTREMELY_HIGH, EXTREMELY_LOW),
             })
         })
-        .filter(|tick| chunk_key(tick.pos[0] >> 4, tick.pos[2] >> 4) == chunk)
+        .filter(|tick| in_chunk(tick, chunk))
         .collect()
+}
+
+impl PackedTicks {
+    pub(in crate::world) fn encoded(self) -> (Vec<Compound>, Vec<Compound>) {
+        let block_name = |id: u32| {
+            u16::try_from(id)
+                .ok()
+                .and_then(Block::from_id)
+                .map_or_else(String::new, |block| block.name().to_owned())
+        };
+        let fluid_name = |id: u32| {
+            registry(FLUIDS)
+                .and_then(|fluids| fluids.name_of(id as usize))
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let encoded = |ticks: Vec<SavedTick>, name: &dyn Fn(u32) -> String| ticks.into_iter().map(|tick| encode(tick, name)).collect();
+        (encoded(self.blocks, &block_name), encoded(self.fluids, &fluid_name))
+    }
 }
 
 fn encode(tick: SavedTick, name: &dyn Fn(u32) -> String) -> Compound {

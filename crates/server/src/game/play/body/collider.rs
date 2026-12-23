@@ -2,7 +2,7 @@ use calcite_physics::{CollidingEntity, CollisionContext, VoxelShape, strider_liq
 
 use super::{Body, Physique, Y};
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 pub struct Collider {
     pub falling_block: bool,
     pub living: bool,

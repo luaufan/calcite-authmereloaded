@@ -6,6 +6,8 @@ use calcite_java::mth::floor;
 use calcite_world::pos_hash::{PosMap, PosSet};
 
 use super::cells::CellIndex;
+use super::homes::Homes;
+use super::kind_set::KindSet;
 use crate::physics::Aabb;
 
 const SECTION_SHIFT: i32 = 4;
@@ -23,6 +25,7 @@ pub struct Sections {
     keys: BTreeSet<i64>,
     groups: u32,
     free_groups: Vec<u32>,
+    homes: Homes,
 }
 
 #[derive(Default)]
@@ -30,7 +33,7 @@ struct Listed {
     ids: Vec<i32>,
     slots: Vec<u32>,
     kinds: Vec<u16>,
-    present: Vec<(u16, u32)>,
+    present: KindSet,
     group: u32,
     index: RefCell<Option<CellIndex>>,
 }
@@ -52,6 +55,10 @@ pub fn chunk_of_key(key: i64) -> (i32, i32) {
     ((key >> X_OFFSET) as i32, unpack_z(key) as i32)
 }
 
+fn unpack(key: i64) -> [i64; 3] {
+    [key >> X_OFFSET, unpack_y(key), unpack_z(key)]
+}
+
 fn unpack_y(key: i64) -> i64 {
     key << 44 >> 44
 }
@@ -62,6 +69,7 @@ fn unpack_z(key: i64) -> i64 {
 
 impl Sections {
     pub fn insert(&mut self, key: i64, id: i32, slot: u32, kind: usize) -> (u32, bool) {
+        self.homes.settle(kind, key);
         let fresh = !self.members.contains_key(&key);
         let listed = self.members.entry(key).or_insert_with(|| {
             self.keys.insert(key);
@@ -75,10 +83,7 @@ impl Sections {
         listed.slots.push(slot);
         listed.kinds.push(kind as u16);
         *listed.index.get_mut() = None;
-        match listed.present.iter_mut().find(|(present, _)| usize::from(*present) == kind) {
-            Some((_, count)) => *count += 1,
-            None => listed.present.push((kind as u16, 1)),
-        }
+        listed.present.insert(kind);
         (listed.group, fresh)
     }
 
@@ -89,12 +94,10 @@ impl Sections {
                 listed.ids.remove(index);
                 listed.slots.remove(index);
                 let kind = listed.kinds.remove(index);
-                if let Some(at) = listed.present.iter().position(|&(present, _)| present == kind) {
-                    listed.present[at].1 -= 1;
-                    if listed.present[at].1 == 0 {
-                        listed.present.swap_remove(at);
-                    }
+                if !listed.kinds.contains(&kind) {
+                    listed.present.remove(usize::from(kind));
                 }
+                self.homes.leave(usize::from(kind), key);
             }
             if listed.ids.is_empty() {
                 self.free_groups.push(listed.group);
@@ -127,7 +130,7 @@ impl Sections {
     pub fn holding(&self, kind: usize) -> PosSet<i64> {
         self.members
             .iter()
-            .filter(|(_, listed)| listed.present.iter().any(|&(present, _)| usize::from(present) == kind))
+            .filter(|(_, listed)| listed.present.contains(kind))
             .map(|(&key, _)| key)
             .collect()
     }
@@ -149,12 +152,16 @@ impl Sections {
         self.visit_listed([x_range, y_range, z_range], by_column, |key, listed| see(key, listed.group, &listed.ids, &listed.slots, &listed.index));
     }
 
-    pub fn visit_wanted(&self, area: &Aabb, mut wanted: impl FnMut(usize) -> bool, mut see: impl FnMut(i64, u32, &[i32], &[u32], &[u16], &mut dyn FnMut(usize) -> bool)) {
-        let [x_range, y_range, z_range] = crate::world::entity_reach::section_reach(area);
+    pub fn visit_wanted(&self, area: &Aabb, wanted: &KindSet, mut see: impl FnMut(i64, u32, &[i32], &[u32], &[u16])) {
+        let ranges = crate::world::entity_reach::section_reach(area);
+        if !self.homes.may_hold(wanted, unpack, &ranges) {
+            return;
+        }
+        let [x_range, y_range, z_range] = ranges;
         let by_column = z_range.end() - z_range.start() < COLUMN_LOOKUPS;
         self.visit_listed([x_range, y_range, z_range], by_column, |key, listed| {
-            if listed.present.iter().any(|&(kind, _)| wanted(usize::from(kind))) {
-                see(key, listed.group, &listed.ids, &listed.slots, &listed.kinds, &mut wanted);
+            if !(listed.present & *wanted).is_empty() {
+                see(key, listed.group, &listed.ids, &listed.slots, &listed.kinds);
             }
         });
     }

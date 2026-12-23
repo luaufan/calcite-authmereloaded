@@ -96,8 +96,8 @@ impl Game {
     pub(super) fn lend_loose_items(&mut self, level: usize) {
         let mut loose = LooseItems::default();
         let store = &self.entities[level];
-        let holding = store.sections_holding(super::entities::item_kind());
-        let hoppers = if holding.is_empty() { Vec::new() } else { self.shared.world.levels[level].hopper_positions() };
+        let hoppers = if store.holds(super::entities::item_kind()) { self.shared.world.levels[level].hopper_positions() } else { Vec::new() };
+        let holding = if hoppers.is_empty() { Default::default() } else { store.sections_holding(super::entities::item_kind()) };
         for hopper in hoppers {
             let area = suck_area(hopper);
             if !super::entities::Entities::may_hold(&area, &holding) {

@@ -38,6 +38,7 @@ calcite-gamefiles = { path = "crates/gamefiles" }
 calcite-byte-compare = { path = "crates/byte-compare" }
 calcite-console = { path = "crates/console" }
 calcite-reparse = { path = "crates/reparse" }
+calcite-rows = { path = "crates/rows" }
 calcite-allocator = { path = "crates/allocator" }
 calcite-mark = { path = "crates/mark" }
 core-math = "1.4"
@@ -58,8 +59,11 @@ backtrace = "0.3"
 getrandom = { version = "0.4", features = ["sys_rng"] }
 socket2 = "0.6"
 mimalloc = { version = "0.1", default-features = false }
+tikv-jemallocator = { version = "0.8", default-features = false, features = ["disable_cache_oblivious"] }
+tikv-jemalloc-sys = { version = "0.8", default-features = false }
 libmimalloc-sys = { version = "0.1", default-features = false, features = ["extended"] }
 smallvec = "1"
+triomphe = { version = "0.1", default-features = false, features = ["std"] }
 rustix = { version = "1", default-features = false, features = ["std", "fs", "process", "thread"] }
 windows = { version = "0.62", features = ["System_Diagnostics"] }
 windows-registry = "0.6"

@@ -115,7 +115,7 @@ impl TemplateLevel for Growing<'_> {
     }
 
     fn inhabited_time(&self, pos: Pos) -> i64 {
-        self.level_ref().chunk_without_loading(pos[0] >> 4, pos[2] >> 4).map_or(0, |chunk| chunk.kept.inhabited_time)
+        self.level_ref().inhabited_time((pos[0] >> 4, pos[2] >> 4)).unwrap_or(0)
     }
 
     fn with_bystanders<T>(&mut self, random: &mut LegacyRandom, draw: impl FnOnce(&mut AnyRandom, &dyn Bystanders) -> T) -> T {

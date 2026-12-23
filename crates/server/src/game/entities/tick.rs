@@ -72,7 +72,7 @@ impl Game {
             let despawns = rest.is_none()
                 && self.entities[level]
                     .unmoved_mut(id)
-                    .is_some_and(|entity| !entity.removed && (mob::check_despawn(entity, &onlookers.glimpses, peaceful) || peaceful && super::projectile::bullet::bullet_of(entity).is_some()));
+                    .is_some_and(|entity| !entity.removed && (mob::check_despawn(entity, &onlookers.witnesses, peaceful) || peaceful && super::projectile::bullet::bullet_of(entity).is_some()));
             self.profiler.pop();
             match rest {
                 Some(Rest::Outside) => continue,
@@ -190,6 +190,7 @@ impl Game {
                 }
             }
         });
+        onlookers.note_witnesses();
     }
 
     fn refresh_onlooker(&self, level: usize, connection: crate::messages::ConnectionId, onlookers: &mut Onlookers) -> bool {
@@ -216,6 +217,7 @@ impl Game {
             return false;
         };
         onlookers.glimpses[index] = self.player_glimpse(player);
+        onlookers.note_witnesses();
         let store = &self.entities[level];
         onlookers.pushees[index] = self.shared.world.levels[level].chunk_reads.muted(|| player.pushee(&self.shared, &self.scoreboard, store));
         onlookers.keepers[index] = player.keeper();
@@ -347,7 +349,9 @@ impl Game {
             };
             (discarded, removed, paused) = finished;
         }
-        if let Some(villager) = self.entities[level].unmoved_mut(id).and_then(mob::villager_of_mut) {
+        if self.entities[level].get(id).is_some_and(|entity| mob::villager_of(entity).is_some())
+            && let Some(villager) = self.entities[level].unmoved_mut(id).and_then(mob::villager_of_mut)
+        {
             villager.trade_facts = None;
         }
         if removed && !discarded {

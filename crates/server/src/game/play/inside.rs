@@ -88,7 +88,7 @@ impl PlayListener {
         let body = &self.movement.body;
         let survey = shared.world.reading_loaded(level, |world| {
             let around = surroundings(world, level, size, &context, peaceful);
-            let survey = survey(body, &around, movements, true, true);
+            let survey = survey(body, &around, movements, None, true);
             in_rain(body, &around);
             survey
         });
@@ -99,6 +99,9 @@ impl PlayListener {
         apply_block_effects(&mut insider, &around, survey);
         let entered = insider.entered;
         for (slid, state) in entered {
+            if !slid && !self.advancements.watches_entering(state) {
+                continue;
+            }
             let (advancements, mut rewards) = self.rewards(arena.commands, shared, arena.scores.board, announcements);
             if slid {
                 advancements.slide_down_block(state, &mut rewards);

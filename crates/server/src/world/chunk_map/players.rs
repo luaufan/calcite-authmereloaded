@@ -10,6 +10,7 @@ use super::tickets::Ticket;
 pub type PlayerId = u64;
 
 const TRACKED_DISTANCE: i32 = 32;
+const AREA_SIDE: usize = 2 * TRACKED_DISTANCE as usize + 1;
 const UNTRACKED_LEVEL: u8 = TRACKED_DISTANCE as u8 + 2;
 
 pub enum TicketChange {
@@ -102,17 +103,19 @@ impl PlayerTickets {
             return Vec::new();
         }
         let now: Vec<ChunkPos> = self.per_chunk.keys().copied().collect();
-        let mut visited: crate::world::pos_hash::PosSet<ChunkPos> = Default::default();
-        for centre in std::mem::take(&mut self.touched) {
-            for pos in square(centre, TRACKED_DISTANCE) {
-                if visited.insert(pos) && tracked_level(&self.flushed, pos) != tracked_level(&now, pos) {
+        let areas: Vec<[TrackedArea; 2]> = std::mem::take(&mut self.touched).into_iter().map(|centre| [TrackedArea::around(centre, &self.flushed), TrackedArea::around(centre, &now)]).collect();
+        for [before, after] in &areas {
+            for ((pos, old), new) in square(before.centre, TRACKED_DISTANCE).zip(&before.levels).zip(&after.levels) {
+                if old != new {
                     self.to_update.insert(pack(pos));
                 }
             }
         }
         let mut events = Vec::new();
         for pos in self.to_update.iter().map(unpack) {
-            let (old, new) = (tracked_level(&self.flushed, pos), tracked_level(&now, pos));
+            let Some((old, new)) = areas.iter().find_map(|[before, after]| Some((before.level(pos)?, after.level(pos)?))) else {
+                continue;
+            };
             events.push(Throttled::Moved(pos, new));
             let (saw, sees) = (i32::from(old) <= self.view_distance, i32::from(new) <= self.view_distance);
             match (saw, sees) {
@@ -184,6 +187,35 @@ impl PlayerTickets {
     }
 }
 
+struct TrackedArea {
+    centre: ChunkPos,
+    levels: Vec<u8>,
+}
+
+impl TrackedArea {
+    fn around(centre: ChunkPos, occupied: &[ChunkPos]) -> TrackedArea {
+        let mut levels = vec![u8::MAX; AREA_SIDE * AREA_SIDE];
+        for (x, z) in occupied.iter().map(|&(x, z)| (x - centre.0, z - centre.1)).filter(|(x, z)| x.abs().max(z.abs()) <= 2 * TRACKED_DISTANCE) {
+            let across: [u8; AREA_SIDE] = std::array::from_fn(|column| (z + TRACKED_DISTANCE - column as i32).unsigned_abs() as u8);
+            for (row, line) in levels.as_chunks_mut::<AREA_SIDE>().0.iter_mut().enumerate() {
+                let along = (x + TRACKED_DISTANCE - row as i32).unsigned_abs() as u8;
+                for (level, &across) in line.iter_mut().zip(&across) {
+                    *level = (*level).min(across.max(along));
+                }
+            }
+        }
+        for level in levels.iter_mut().filter(|level| i32::from(**level) > TRACKED_DISTANCE) {
+            *level = UNTRACKED_LEVEL;
+        }
+        TrackedArea { centre, levels }
+    }
+
+    fn level(&self, (x, z): ChunkPos) -> Option<u8> {
+        let within = |axis: i32, centre: i32| usize::try_from(axis - centre + TRACKED_DISTANCE).ok().filter(|&offset| offset < AREA_SIDE);
+        Some(self.levels[within(x, self.centre.0)? * AREA_SIDE + within(z, self.centre.1)?])
+    }
+}
+
 fn tracked_level(occupied: &[ChunkPos], (x, z): ChunkPos) -> u8 {
     occupied
         .iter()
@@ -203,4 +235,22 @@ fn unpack(key: i64) -> ChunkPos {
 
 fn square((x, z): ChunkPos, radius: i32) -> impl Iterator<Item = ChunkPos> {
     (x - radius..=x + radius).flat_map(move |x| (z - radius..=z + radius).map(move |z| (x, z)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{TRACKED_DISTANCE, TrackedArea, square, tracked_level};
+
+    #[test]
+    fn an_area_holds_the_level_of_each_of_its_chunks() {
+        let occupied = [(0, 0), (-40, 12), (33, -61), (64, 64), (65, 0), (-900, 4)];
+        for centre in [(0, 0), (1, 0), (-33, 31), (500, 500)] {
+            let area = TrackedArea::around(centre, &occupied);
+            for (pos, &level) in square(centre, TRACKED_DISTANCE).zip(&area.levels) {
+                assert_eq!(level, tracked_level(&occupied, pos), "{pos:?} around {centre:?}");
+                assert_eq!(area.level(pos), Some(level));
+            }
+            assert_eq!(area.level((centre.0 + TRACKED_DISTANCE + 1, centre.1)), None);
+        }
+    }
 }

@@ -10,9 +10,11 @@ use calcite_nbt::Compound;
 use calcite_world::{Chunk, ChunkStorage, ReadFailure, SavedParts, serialize};
 
 use super::chunk_report::{ChunkReporter, Storage};
+use super::held_saves::HeldSaves;
 use super::loader::{Read, Request};
 use super::region_log::{log_region_reports, log_stream_problem};
 use super::save_pacing::{Next, Pacing};
+use super::scheduled::PackedTicks;
 use super::workers::{Dispatch, Work};
 use super::proto::{Proto, serialize_proto};
 use crate::log::{self, IO_THREAD};
@@ -20,8 +22,31 @@ use crate::performance::{self, Area, Performance};
 use crate::nbt_strings;
 
 pub enum Payload {
-    Full { chunk: Arc<Chunk>, parts: SavedParts },
+    Full { chunk: Arc<Chunk>, parts: FullParts },
     Proto(Box<Proto>, Compound),
+}
+
+pub struct FullParts {
+    pub block_entities: Vec<Compound>,
+    pub ticks: PackedTicks,
+    pub structures: Compound,
+    pub worldgen_heightmaps: [Option<Vec<u64>>; 2],
+    pub inhabited_time: i64,
+}
+
+impl FullParts {
+    fn encoded(self) -> SavedParts {
+        let (block_ticks, fluid_ticks) = self.ticks.encoded();
+        SavedParts {
+            block_entities: self.block_entities,
+            block_ticks,
+            fluid_ticks,
+            structures: self.structures,
+            worldgen_heightmaps: self.worldgen_heightmaps,
+            noise_biomes: None,
+            inhabited_time: self.inhabited_time,
+        }
+    }
 }
 
 pub struct SaveJob {
@@ -40,6 +65,8 @@ pub struct EntityRead {
 enum Message {
     Read(Request),
     Save(SaveJob),
+    SaveLater(SaveJob),
+    SaveHeld(usize, (i32, i32)),
     ReadEntities(usize, (i32, i32)),
     SaveEntities(usize, (i32, i32), Option<Compound>),
     Flush(Sender<()>),
@@ -101,6 +128,18 @@ impl ChunkIo {
         }
     }
 
+    pub fn save_later(&self, job: SaveJob) {
+        if let Some(jobs) = &self.jobs {
+            let _ = jobs.send(Message::SaveLater(job));
+        }
+    }
+
+    pub fn save_held(&self, level: usize, pos: (i32, i32)) {
+        if let Some(jobs) = &self.jobs {
+            let _ = jobs.send(Message::SaveHeld(level, pos));
+        }
+    }
+
     pub fn read_entities(&self, level: usize, pos: (i32, i32)) {
         if let Some(jobs) = &self.jobs {
             let _ = jobs.send(Message::ReadEntities(level, pos));
@@ -144,16 +183,36 @@ impl ChunkIo {
 fn work(waiting: &Receiver<Message>, levels: &[LevelFiles], (reads, entity_reads): (&Dispatch, &Sender<EntityRead>), performance: &Performance) {
     let mut io = Io { levels, reads, entity_reads, performance, storages: HashMap::new(), entity_storages: HashMap::new() };
     let mut pacing = Pacing::new();
+    let mut held = HeldSaves::default();
     loop {
-        match pacing.next(waiting, calcite_allocator::release_thread_frees) {
+        let next = match pacing.next(waiting, held.next_due(), calcite_allocator::release_thread_frees) {
+            Next::Due => match held.take_due() {
+                Some(job) => Next::Received(Message::Save(job)),
+                None => continue,
+            },
+            Next::Received(Message::SaveLater(job)) => {
+                held.hold(job);
+                continue;
+            }
+            Next::Received(Message::SaveHeld(level, pos)) => match held.take((level, pos)) {
+                Some(job) => Next::Received(Message::Save(job)),
+                None => continue,
+            },
+            next => next,
+        };
+        match next {
+            Next::Due => {}
             Next::Closed => {
-                for message in pacing.take_all() {
+                for message in pacing.take_all().into_iter().chain(held.take_all().into_iter().map(Message::Save)) {
                     io.handle(message);
                 }
                 break;
             }
             Next::Deferred(message) => io.write_paced(message, &mut pacing, performance),
             Next::Received(message) if message.writes() => {
+                if let Message::Save(job) = &message {
+                    held.take((job.level, job.pos));
+                }
                 if pacing.resting() {
                     pacing.defer(message);
                 } else {
@@ -163,6 +222,9 @@ fn work(waiting: &Receiver<Message>, levels: &[LevelFiles], (reads, entity_reads
             Next::Received(message) => {
                 for pending in pacing.take_matching(|pending| message.waits_for(pending)) {
                     io.handle(pending);
+                }
+                for job in message.awaited(&mut held) {
+                    io.handle(Message::Save(job));
                 }
                 if !io.handle(message) {
                     break;
@@ -185,6 +247,17 @@ impl Message {
             (Message::Scan(level, pos, _), Message::Save(job)) => job.level == *level && job.pos == *pos,
             (Message::ReadEntities(level, pos), Message::SaveEntities(saved, at, _)) => saved == level && at == pos,
             _ => false,
+        }
+    }
+}
+
+impl Message {
+    fn awaited(&self, held: &mut HeldSaves) -> Vec<SaveJob> {
+        match self {
+            Message::Flush(_) | Message::Stop => held.take_all(),
+            Message::Read(request) => held.take((request.level, (request.x, request.z))).into_iter().collect(),
+            Message::Scan(level, pos, _) => held.take((*level, *pos)).into_iter().collect(),
+            _ => Vec::new(),
         }
     }
 }
@@ -214,14 +287,14 @@ impl Io<'_> {
                 let nbt = loaded(storage, (request.x, request.z));
                 self.reads.send(Work::Parse(Read { request, nbt }));
             }
-            Message::Save(job) => {
+            Message::Save(job) | Message::SaveLater(job) => {
                 let LevelFiles { regions, dimension_type, reporter, .. } = &levels[job.level];
                 let level = self.performance.deflate_level();
                 let storage = self.storages.entry(job.level).or_insert_with(|| ChunkStorage::reporting(regions.clone()));
                 storage.set_deflate_level(level);
                 let (x, z) = job.pos;
                 let tag = match job.payload {
-                    Payload::Full { chunk, parts } => serialize(&chunk, dimension_type, parts, job.game_time),
+                    Payload::Full { chunk, parts } => serialize(&chunk, dimension_type, parts.encoded(), job.game_time),
                     Payload::Proto(proto, structures) => serialize_proto(&proto, structures, dimension_type, job.game_time),
                 };
                 let written = storage.write(x, z, &tag);
@@ -259,6 +332,7 @@ impl Io<'_> {
                 let storage = self.storages.entry(level).or_insert_with(|| ChunkStorage::reporting(levels[level].regions.clone()));
                 let _ = reply.send(read(storage, (x, z)));
             }
+            Message::SaveHeld(..) => {}
             Message::Stop => return false,
         }
         true

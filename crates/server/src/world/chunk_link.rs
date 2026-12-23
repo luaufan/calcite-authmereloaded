@@ -198,7 +198,7 @@ impl Level {
                 let status = proto.status;
                 let keeps_light = proto.retrogen.as_ref().is_some_and(SavedRetrogen::keeps_light);
                 self.check_poi_consistency(position, &proto.chunk);
-                self.protos.insert(position, *proto);
+                self.protos.insert(position, proto);
                 if status >= ChunkStatus::InitializeLight || keeps_light {
                     self.light_generated(position, status < ChunkStatus::Light);
                 }

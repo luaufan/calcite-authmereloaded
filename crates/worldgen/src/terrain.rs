@@ -1,7 +1,7 @@
-use std::collections::HashMap;
 
 use calcite_data::BlockState;
 
+use crate::key_hasher::FastMap;
 use crate::aquifer::{Aquifer, FluidPicker};
 use crate::base_column::NoiseColumn;
 use crate::biome::{Biome, BiomeSource};
@@ -240,7 +240,7 @@ impl NoiseGenerator {
 }
 
 #[derive(Default)]
-pub struct CarverBiomes(HashMap<[i32; 2], Biome>);
+pub struct CarverBiomes(FastMap<[i32; 2], Biome>);
 
 const DENSITY_SLAB_Y: i32 = 64;
 

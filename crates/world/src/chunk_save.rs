@@ -14,6 +14,7 @@ pub struct SavedParts {
     pub structures: Compound,
     pub worldgen_heightmaps: [Option<Vec<u64>>; 2],
     pub noise_biomes: Option<Vec<Container>>,
+    pub inhabited_time: i64,
 }
 
 pub fn serialize(chunk: &Chunk, dimension: &DimensionType, parts: SavedParts, game_time: i64) -> Compound {
@@ -23,7 +24,7 @@ pub fn serialize(chunk: &Chunk, dimension: &DimensionType, parts: SavedParts, ga
     tag.insert("yPos".to_owned(), Tag::Int(dimension.min_section()));
     tag.insert("zPos".to_owned(), Tag::Int(chunk.z));
     tag.insert("LastUpdate".to_owned(), Tag::Long(game_time));
-    tag.insert("InhabitedTime".to_owned(), Tag::Long(chunk.kept.inhabited_time));
+    tag.insert("InhabitedTime".to_owned(), Tag::Long(parts.inhabited_time));
     tag.insert(STATUS.to_owned(), Tag::String(FULL.to_owned()));
     if let Some(blending) = &chunk.kept.blending_data {
         tag.insert("blending_data".to_owned(), blending.clone());
@@ -71,12 +72,12 @@ fn sections(chunk: &Chunk, dimension: &DimensionType, noise_biomes: Option<&[Con
             }
         }
         if let Some(Some(light)) = chunk.block_light.get(light_index) {
-            section.insert("BlockLight".to_owned(), light_array(light.as_slice()));
+            section.insert("BlockLight".to_owned(), light_array(&light.to_bytes()));
         }
         if dimension.has_skylight
             && let Some(Some(light)) = chunk.sky_light.get(light_index)
         {
-            section.insert("SkyLight".to_owned(), light_array(light.as_slice()));
+            section.insert("SkyLight".to_owned(), light_array(&light.to_bytes()));
         }
         if !section.is_empty() {
             let y = dimension.min_section() - 1 + light_index as i32;

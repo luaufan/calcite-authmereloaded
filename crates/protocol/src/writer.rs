@@ -42,7 +42,11 @@ pub struct PacketWriter(Vec<u8>);
 
 impl PacketWriter {
     pub fn new(id: i32) -> PacketWriter {
-        let mut out = Vec::with_capacity(32);
+        PacketWriter::with_capacity(id, 32)
+    }
+
+    pub fn with_capacity(id: i32, capacity: usize) -> PacketWriter {
+        let mut out = Vec::with_capacity(capacity);
         write_varint(&mut out, id);
         PacketWriter(out)
     }

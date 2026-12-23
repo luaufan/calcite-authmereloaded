@@ -18,6 +18,7 @@ calcite-java.workspace = true
 calcite-math.workspace = true
 calcite-nbt.workspace = true
 calcite-random.workspace = true
+calcite-rows.workspace = true
 
 [dev-dependencies]
 calcite-parity.workspace = true

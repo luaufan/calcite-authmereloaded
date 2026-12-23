@@ -59,9 +59,9 @@ impl ChunkBlocks for LightBlocks {
         let Some(blocks) = &self.sections[section] else {
             return false;
         };
-        match &blocks.palette {
-            Palette::Single(id) => emits_light(*id),
-            Palette::Indirect(entries) => entries.iter().any(|&id| emits_light(id)),
+        match blocks.palette() {
+            Palette::Single(id) => emits_light(id),
+            Palette::Indirect(entries) => entries.iter().any(emits_light),
             Palette::Global => true,
         }
     }
@@ -87,7 +87,7 @@ impl ChunkBlocks for LightBlocks {
         let Some(blocks) = &self.sections[section] else {
             return Some(u32::from(BlockState::AIR.id()));
         };
-        if let Palette::Single(id) = blocks.palette {
+        if let Palette::Single(id) = blocks.palette() {
             return Some(id);
         }
         blocks.unpack_into(out);
@@ -96,9 +96,9 @@ impl ChunkBlocks for LightBlocks {
 }
 
 fn for_each_light_emitter_in(blocks: &Container, mut visit: impl FnMut(usize, BlockState)) {
-    match &blocks.palette {
+    match blocks.palette() {
         Palette::Single(id) => {
-            let block = state(*id);
+            let block = state(id);
             if block.light().emission() != 0 {
                 for index in 0..4096 {
                     visit(index, block);
@@ -108,7 +108,7 @@ fn for_each_light_emitter_in(blocks: &Container, mut visit: impl FnMut(usize, Bl
         Palette::Indirect(entries) if entries.len() <= 256 => {
             let mut emitters = [None::<BlockState>; 256];
             let mut any = false;
-            for (slot, &id) in entries.iter().enumerate() {
+            for (slot, id) in entries.iter().enumerate() {
                 let block = state(id);
                 if block.light().emission() != 0 {
                     emitters[slot] = Some(block);
@@ -118,27 +118,29 @@ fn for_each_light_emitter_in(blocks: &Container, mut visit: impl FnMut(usize, Bl
             if !any {
                 return;
             }
-            let bits = usize::from(blocks.bits);
+            let bits = usize::from(blocks.bits());
             if bits == 0 {
                 return;
             }
             let mask = (1u64 << bits) - 1;
             let per_long = 64 / bits;
             let mut index = 0usize;
-            for &long in blocks.data.iter() {
-                let count = per_long.min(4096 - index);
-                let mut word = long;
-                for _ in 0..count {
-                    let pid = (word & mask) as usize;
-                    word >>= bits;
-                    if pid < entries.len()
-                        && let Some(block) = emitters[pid]
-                    {
-                        visit(index, block);
+            blocks.with_words(|words| {
+                for &long in words {
+                    let count = per_long.min(4096 - index);
+                    let mut word = long;
+                    for _ in 0..count {
+                        let pid = (word & mask) as usize;
+                        word >>= bits;
+                        if pid < entries.len()
+                            && let Some(block) = emitters[pid]
+                        {
+                            visit(index, block);
+                        }
+                        index += 1;
                     }
-                    index += 1;
                 }
-            }
+            });
         }
         _ => {
             let mut ids = [0u32; 4096];
@@ -154,7 +156,7 @@ fn for_each_light_emitter_in(blocks: &Container, mut visit: impl FnMut(usize, Bl
 }
 
 fn for_each_in_container(blocks: &Container, mut visit: impl FnMut(usize, BlockState)) {
-    if let Palette::Single(id) = blocks.palette {
+    if let Palette::Single(id) = blocks.palette() {
         let block = state(id);
         for index in 0..4096 {
             visit(index, block);
@@ -207,9 +209,9 @@ impl ChunkBlocks for ChunkView<'_> {
     }
 
     fn may_emit_light(&self, section: usize) -> bool {
-        match &self.sections[section].blocks.palette {
-            Palette::Single(id) => emits_light(*id),
-            Palette::Indirect(entries) => entries.iter().any(|&id| emits_light(id)),
+        match self.sections[section].blocks.palette() {
+            Palette::Single(id) => emits_light(id),
+            Palette::Indirect(entries) => entries.iter().any(emits_light),
             Palette::Global => true,
         }
     }
@@ -224,7 +226,7 @@ impl ChunkBlocks for ChunkView<'_> {
 
     fn section_blocks(&self, section: usize, out: &mut [u32; 4096]) -> Option<u32> {
         let blocks = &self.sections[section].blocks;
-        if let Palette::Single(id) = blocks.palette {
+        if let Palette::Single(id) = blocks.palette() {
             return Some(id);
         }
         blocks.unpack_into(out);

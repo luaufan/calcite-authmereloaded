@@ -3,7 +3,7 @@ use calcite_data::InsideRule;
 use crate::game::Game;
 use crate::game::entities::mob::dragon::is_dragon;
 use crate::game::entities::slot_items::entity_slots;
-use crate::game::entities::{Behavior, Entity, minecart, vehicle, vibration_source};
+use crate::game::entities::{Behavior, Entities, Entity, minecart, vehicle, vibration_source};
 use crate::world::game_events::Source;
 use crate::world::plates::{CartCargo, CartOccupant, Occupant, Occupants};
 use crate::world::redstone::{container_signal, plate_signal};
@@ -15,7 +15,13 @@ impl Game {
     pub(in crate::game) fn prepare_occupants(&mut self, level: usize) {
         self.apply_cargo_unpacks(level);
         let mut occupants = std::mem::take(&mut self.shared.world.levels[level].occupants);
-        occupants.refill(|filled| self.count_occupants(level, filled));
+        occupants.count_carts(|carts| self.count_carts(level, carts));
+        self.shared.world.levels[level].occupants = occupants;
+    }
+
+    pub(in crate::game) fn count_level_occupants(&mut self, level: usize) {
+        let mut occupants = std::mem::take(&mut self.shared.world.levels[level].occupants);
+        occupants.count_all(|filled| self.count_occupants(level, filled));
         self.shared.world.levels[level].occupants = occupants;
     }
 
@@ -25,7 +31,7 @@ impl Game {
             return;
         }
         self.apply_cargo_unpacks(level);
-        self.shared.world.levels[level].occupants.refill(|_| {});
+        self.shared.world.levels[level].occupants.clear();
     }
 
     pub(in crate::game) fn settle_cart_reads(&mut self, level: usize) {
@@ -58,13 +64,17 @@ impl Game {
 
     fn occupants(&self, level: usize) -> Occupants {
         let mut occupants = Occupants::default();
-        occupants.refill(|filled| self.count_occupants(level, filled));
+        occupants.count_all(|filled| self.count_occupants(level, filled));
         occupants
     }
 
-    fn count_occupants(&self, level: usize, filled: &mut Vec<Occupant>) {
+    fn count_carts(&self, level: usize, carts: &mut Vec<Occupant>) {
         let store = &self.entities[level];
-        let entities = store.all().filter(|entity| !entity.removed && !entity.ignores_block_triggers()).map(|entity| Occupant {
+        carts.extend(store.of_kinds(minecart::is_minecart).filter(|entity| !entity.removed && !entity.ignores_block_triggers()).map(|entity| self.occupant(store, entity)));
+    }
+
+    fn occupant(&self, store: &Entities, entity: &Entity) -> Occupant {
+        Occupant {
             area: entity.body.area(entity.size()),
             position: entity.body.position,
             living: matches!(entity.behavior, Behavior::Mob(_)),
@@ -72,7 +82,12 @@ impl Game {
             part: false,
             arrow: matches!(entity.behavior, Behavior::Arrow(_)).then(|| self.online_source(vibration_source(entity))),
             cart: minecart::state(entity).map(|cart| CartOccupant { command_successes: cart.command.as_ref().map(|command| command.success_count), cargo: cart_cargo(entity) }),
-        });
+        }
+    }
+
+    fn count_occupants(&self, level: usize, filled: &mut Vec<Occupant>) {
+        let store = &self.entities[level];
+        let entities = store.all().filter(|entity| !entity.removed && !entity.ignores_block_triggers()).map(|entity| self.occupant(store, entity));
         let players = self
             .in_game()
             .filter(|(_, player)| player.level_index() == level && !player.is_spectator() && !player.is_removed())

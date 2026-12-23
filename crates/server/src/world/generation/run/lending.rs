@@ -16,7 +16,7 @@ fn a_chunk_lent_to_a_feature_step_keeps_the_sections_its_light_was_initialized_w
             if (x, z) == (0, 0) {
                 proto.chunk.set_block(8, 70, 8, state("minecraft:glowstone"));
             }
-            level.protos.insert((x, z), proto);
+            level.protos.insert((x, z), Box::new(proto));
             level.light_generated((x, z), true);
         }
     }
@@ -26,7 +26,7 @@ fn a_chunk_lent_to_a_feature_step_keeps_the_sections_its_light_was_initialized_w
     level.update_light();
     let sources = sky_light_sources(&proto.chunk);
     let blocks = LightBlocks::from_chunk(&proto.chunk);
-    level.protos.insert((0, 0), *proto);
+    level.protos.insert((0, 0), proto);
     level.light_returned((0, 0), LightEdits::default(), sources, blocks);
     level.light_step((0, 0));
     assert_eq!(level.brightness(LightLayer::Block, [8, 70, 8]), 15);

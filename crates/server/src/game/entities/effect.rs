@@ -277,9 +277,17 @@ pub struct Heard {
 pub struct Onlookers {
     pub presences: Vec<Presence>,
     pub glimpses: Vec<PlayerGlimpse>,
+    pub witnesses: Vec<[f64; 3]>,
     pub pushees: Vec<Pushee>,
     pub keepers: Vec<super::mob::Keeper>,
     pub strays: Vec<PlayerGlimpse>,
     pub veils: Vec<super::mob::Veil>,
+}
+
+impl Onlookers {
+    pub fn note_witnesses(&mut self) {
+        self.witnesses.clear();
+        self.witnesses.extend(self.glimpses.iter().filter(|player| !player.spectator).map(|player| player.glimpse.position));
+    }
 }
 

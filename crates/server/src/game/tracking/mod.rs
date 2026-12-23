@@ -19,7 +19,7 @@ use super::play::{Grounds, Leaver, Live, PlayListener, Scores, Watcher, chunk_of
 use super::{Game, Listener, Peer, send};
 use crate::messages::{Command, ConnectionId};
 use entity::{Audience, Pace, Synced};
-use roster::Roster;
+use roster::{Roster, Row};
 use signals::Lens;
 use waypoints::Waypoints;
 
@@ -288,30 +288,30 @@ impl Game {
                 player.update_chunks(commands, &mut self.shared);
             }
         }
-        let entities = self.tracked_ids(level);
+        let Sightlines { entities, roster, .. } = &mut self.sights[level];
+        let mut rows = roster.lend(entities);
         let mut moved = Vec::new();
-        for &entity in &entities {
-            let Some(tracked) = self.sights[level].entities.get(&entity) else {
+        for row in &mut rows {
+            let position = match row.owner {
+                Owner::Player(player) => self.player(player).map(|player| player.placement().0),
+                Owner::Entity => self.entities[level].spot_in_slot(row.id, row.slot).map(|spot| spot.position),
+            };
+            let Some(section) = position.map(section_of).filter(|&section| section != row.section) else {
                 continue;
             };
-            let (owner, last_section) = (tracked.owner, tracked.last_section);
-            let Some((position, _)) = self.placement_of(level, entity, owner) else {
-                continue;
-            };
-            let section = section_of(position);
-            if section != last_section {
-                for &viewer in &players {
-                    self.update_player(level, entity, viewer);
-                }
-                if let Owner::Player(player) = owner {
-                    moved.push(player);
-                }
-                if let Some(tracked) = self.sights[level].entities.get_mut(&entity) {
-                    tracked.last_section = section;
-                    tracked.section_changed = true;
-                }
+            for &viewer in &players {
+                self.update_player(level, row.id, viewer);
+            }
+            if let Owner::Player(player) = row.owner {
+                moved.push(player);
+            }
+            row.section = section;
+            if let Some(tracked) = self.sights[level].entities.get_mut(&row.id) {
+                tracked.last_section = section;
+                tracked.section_changed = true;
             }
         }
+        self.sights[level].roster.give_back(rows);
         for viewer in moved {
             self.update_viewer(level, viewer);
         }
@@ -319,10 +319,21 @@ impl Game {
 
     pub(super) fn send_entity_changes(&mut self, level: usize) {
         let minecart_steps = self.experimental_carts();
-        for entity in self.tracked_ids(level) {
-            let Some(tracked) = self.sights[level].entities.get(&entity) else {
+        let Sightlines { entities, roster, .. } = &mut self.sights[level];
+        let rows = roster.lend(entities);
+        for &Row { id: entity, slot, section: [x, _, z], owner, .. } in &rows {
+            let steady = owner == Owner::Entity && self.entities[level].facts_in_slot(entity, slot).is_some_and(|facts| facts.steady);
+            let ticking = steady && self.entity_ticking(level, (x, z));
+            let Some(tracked) = self.sights[level].entities.get_mut(&entity) else {
                 continue;
             };
+            if steady && !ticking && !tracked.section_changed {
+                continue;
+            }
+            if steady && tracked.synced.pass_steadily(tracked.interval) {
+                tracked.section_changed = false;
+                continue;
+            }
             let (owner, section_changed, [x, _, z], tick_count) = (tracked.owner, tracked.section_changed, tracked.last_section, tracked.synced.tick_count());
             let Some((_, needs_sync)) = self.placement_of(level, entity, owner) else {
                 continue;
@@ -334,6 +345,7 @@ impl Game {
                 self.send_changes(level, entity, minecart_steps);
             }
         }
+        self.sights[level].roster.give_back(rows);
     }
 
     pub(super) fn player_moved(&mut self, id: ConnectionId, delta: [f64; 3], others: &mut Vec<Vec<u8>>) {
@@ -550,8 +562,20 @@ impl Sight<'_> {
         dx * dx + dz * dz <= range * range
     }
 
-    fn in_view(&self, position: [f64; 3]) -> bool {
-        self.within(self.view_blocks(), position)
+    fn reach(&self, range: i32) -> i32 {
+        self.shared.scaled_tracking_range(range).min(self.view_blocks())
+    }
+
+    fn shows(&self, range: i32, [x, z]: [f64; 2]) -> bool {
+        let position = [x, 0.0, z];
+        self.within(self.reach(range), position) && !self.watcher.removed && self.watching.tracks_chunk(chunk_of(position))
+    }
+
+    fn is_beyond_view(&self, [x, z]: [f64; 2]) -> bool {
+        let range = f64::from(self.view_blocks());
+        let dx = self.watcher.position[0] - x;
+        let dz = self.watcher.position[2] - z;
+        dx * dx + dz * dz > range * range
     }
 }
 
@@ -576,7 +600,7 @@ fn refresh_sight(sight: &Sight, (level, entity, tracked): (usize, i32, &mut Trac
     };
     let watcher = &sight.watcher;
     let effective_range = if carrying { tracked.range.max(entities[level].widest_passenger_range(entity) * BLOCKS_PER_CHUNK) } else { tracked.range };
-    let near = sight.within(sight.shared.scaled_tracking_range(effective_range).min(sight.view_blocks()), position);
+    let near = sight.within(sight.reach(effective_range), position);
     let seen = if tracked.seen_by.is_empty() {
         false
     } else if tracked.seen_by.len() <= 4 {

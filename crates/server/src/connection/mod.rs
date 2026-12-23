@@ -2,6 +2,7 @@ mod authenticator;
 mod configuration;
 mod handshake;
 mod login;
+mod outgoing;
 mod play;
 
 use std::net::SocketAddr;
@@ -10,7 +11,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use calcite_protocol::crypto::Cipher;
 use calcite_protocol::legacy::{self, LegacyPing};
-use calcite_protocol::{Component, Compressor, Decompressor, MAX_UNCOMPRESSED, frame_into, frame_too_large, frame_uncompressed_into, split_frame};
+use calcite_protocol::{Component, Compressor, Decompressor, MAX_UNCOMPRESSED, frame_header_into, frame_into, frame_too_large, frame_uncompressed_into, split_frame};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::{Instant, MissedTickBehavior, interval, sleep_until};
@@ -20,10 +21,11 @@ use crate::messages::{Command, ConnectionId, EXCEEDED_RATE, Event, Link, SharedP
 use crate::network::NetworkState;
 use crate::outbox::Outbox;
 use login::LoginState;
-
+use outgoing::Outgoing;
 
 const RATE_PERIOD: std::time::Duration = std::time::Duration::from_secs(1);
 const KEPT_CAPACITY: usize = 16 * 1024;
+const SENT_IN_PLACE: usize = 2048;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Flow {
@@ -60,7 +62,7 @@ struct Connection<'a> {
     address: SocketAddr,
     state: &'a NetworkState,
     phase: Phase,
-    out: Vec<u8>,
+    out: Outgoing,
     scratch: Vec<u8>,
     decompressed: Vec<u8>,
     compression: Option<Compression>,
@@ -96,7 +98,7 @@ pub async fn run(
         address,
         state: &state,
         phase: Phase::Handshake,
-        out: Vec::new(),
+        out: Outgoing::default(),
         scratch: Vec::new(),
         decompressed: Vec::new(),
         compression: None,
@@ -185,11 +187,9 @@ impl Connection<'_> {
                 }
             };
             if !self.out.is_empty() {
-                if stream.write_all(&self.out).await.is_err() {
+                if self.out.write_to(&mut stream).await.is_err() {
                     return internal_exception(crate::log::connection_reset());
                 }
-                self.out.clear();
-                self.out.shrink_to(KEPT_CAPACITY);
                 self.scratch.shrink_to(KEPT_CAPACITY);
             }
             if flow == Flow::Close {
@@ -302,7 +302,7 @@ impl Connection<'_> {
                 }
             }
             Command::SendShared(packet) => {
-                if let Err(error) = self.send_shared(&packet) {
+                if let Err(error) = self.send_shared(packet) {
                     return self.fail(&error);
                 }
             }
@@ -354,7 +354,7 @@ impl Connection<'_> {
         pushed
     }
 
-    fn send_shared(&mut self, packet: &SharedPacket) -> Result<(), String> {
+    fn send_shared(&mut self, packet: Arc<SharedPacket>) -> Result<(), String> {
         let Some(compression) = &mut self.compression else {
             return self.push(packet.bytes());
         };
@@ -373,25 +373,30 @@ impl Connection<'_> {
             scratch.as_slice().into()
         });
         match encoded {
+            Some(body) if body.len() >= SENT_IN_PLACE && self.cipher.is_none() => {
+                frame_header_into(&mut self.out.bytes, body.len()).map_err(|_| frame_too_large(body.len()))?;
+                self.out.follow_with(packet);
+                Ok(())
+            }
             Some(body) => self.push(body),
             None => self.try_send(packet.bytes()),
         }
     }
 
     fn push(&mut self, body: &[u8]) -> Result<(), String> {
-        let start = self.out.len();
-        frame_into(&mut self.out, body).map_err(|_| frame_too_large(body.len()))?;
+        let start = self.out.bytes.len();
+        frame_into(&mut self.out.bytes, body).map_err(|_| frame_too_large(body.len()))?;
         if let Some(cipher) = &mut self.cipher {
-            cipher.encrypt(&mut self.out[start..]);
+            cipher.encrypt(&mut self.out.bytes[start..]);
         }
         Ok(())
     }
 
     fn push_uncompressed(&mut self, packet: &[u8]) -> Result<(), String> {
-        let start = self.out.len();
-        frame_uncompressed_into(&mut self.out, packet).map_err(|_| frame_too_large(packet.len() + 1))?;
+        let start = self.out.bytes.len();
+        frame_uncompressed_into(&mut self.out.bytes, packet).map_err(|_| frame_too_large(packet.len() + 1))?;
         if let Some(cipher) = &mut self.cipher {
-            cipher.encrypt(&mut self.out[start..]);
+            cipher.encrypt(&mut self.out.bytes[start..]);
         }
         Ok(())
     }

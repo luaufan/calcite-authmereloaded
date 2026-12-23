@@ -1,19 +1,14 @@
-use libmimalloc_sys::{mi_option_set, mi_option_t};
-use mimalloc::MiMalloc;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[path = "jemalloc.rs"]
+mod installed;
+#[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+#[path = "mimalloc.rs"]
+mod installed;
 
-#[global_allocator]
-static ALLOCATOR: MiMalloc = MiMalloc;
-
-const PURGE_DELAY: mi_option_t = 15;
-
-pub fn release_thread_frees() {
-    // SAFETY: mi_collect takes no pointers; it gathers the calling thread's heap and purges free arena pages, which any thread may do at any time.
-    unsafe { libmimalloc_sys::mi_collect(true) }
-}
+pub use installed::release_thread_frees;
 
 pub fn tune() {
     #[cfg(target_os = "linux")]
     let _ = rustix::thread::disable_transparent_huge_pages(true);
-    // SAFETY: mimalloc's options are plain integers it reads on every use; this runs first in main, before any other thread exists, as mi_option_set requires.
-    unsafe { mi_option_set(PURGE_DELAY, 0) }
+    installed::tune();
 }

@@ -25,6 +25,7 @@ mod stats_file;
 mod stopwatches;
 mod storage;
 mod ticking_ids;
+mod conductors;
 mod timeline;
 mod easing;
 mod trader_data;
@@ -38,7 +39,7 @@ pub use advancement_file::{
     AdvancementFile, AdvancementFileError, ProgressSnapshot, SavedProgress, advancements_path,
     load_advancements, save_advancements,
 };
-pub use chunk::{Chunk, HeightmapKind, Kept, Loaded, Recoverable, STATUS, Section, biome_registry, parse, parse_partial};
+pub use chunk::{Chunk, HeightmapKind, Kept, Loaded, PlannedTick, PlannedTicks, Recoverable, STATUS, Section, biome_registry, parse, parse_partial};
 pub use chunk_edit::SetBlock;
 pub use height_packing::HeightPacking;
 pub use chunk_save::{SavedParts, block_state, serialize};
@@ -51,6 +52,7 @@ pub use difficulty::{
 pub use attribute_tracks::{keyframe_lerp, sample_attribute_track, state_change_lerp};
 pub use attribute_values::{apply as apply_modifier, sanitize as sanitize_attribute};
 pub use easing::cubic_bezier;
+pub use ticking_ids::cell_of;
 pub use timeline::{lerp, sample_eased_track, sample_track, step};
 pub use container::{Container, Kind as ContainerKind, Palette, ceil_log2};
 pub use game_rules::{GAME_RULES_FILE, GameRules, RuleValue};

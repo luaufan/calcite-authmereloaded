@@ -48,7 +48,10 @@ impl Waypoints {
     }
 
     pub fn update_waypoint(&mut self, lookout: &Lookout, waypoint: Transmitter) {
-        if !self.tracks(waypoint) || !lookout.locator_bar {
+        let Ok(rank) = self.sorted.binary_search(&waypoint) else {
+            return;
+        };
+        if !lookout.locator_bar {
             return;
         }
         let Some(source) = (lookout.source)(waypoint) else {
@@ -63,7 +66,7 @@ impl Waypoints {
             let Some(receiver) = (lookout.receiver)(player) else {
                 continue;
             };
-            let connected = self.connections.get_mut(&player).is_some_and(|row| match row.find(&waypoint) {
+            let connected = self.connections.get_mut(&player).is_some_and(|row| match row.find_near(rank, &waypoint) {
                 Ok(at) => row.refresh(lookout, player, at, &source, &receiver),
                 Err(_) => false,
             });
@@ -235,6 +238,10 @@ struct Row {
 impl Row {
     fn find(&self, waypoint: &Transmitter) -> Result<usize, usize> {
         self.waypoints.binary_search(waypoint)
+    }
+
+    fn find_near(&self, rank: usize, waypoint: &Transmitter) -> Result<usize, usize> {
+        [rank, rank.wrapping_sub(1)].into_iter().find(|&at| self.waypoints.get(at) == Some(waypoint)).map_or_else(|| self.find(waypoint), Ok)
     }
 
     fn keys(&self) -> Vec<Transmitter> {

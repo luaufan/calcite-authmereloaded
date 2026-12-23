@@ -1,5 +1,3 @@
-use calcite_data::attribute_ids::GRAVITY;
-
 use super::{MobKind, mob_mut};
 use crate::game::entities::data::SILENT;
 use crate::game::entities::entity::Entity;
@@ -23,8 +21,8 @@ pub fn is_crouching(entity: &Entity) -> bool {
 
 pub fn gravity(entity: &Entity) -> f64 {
     entity.gravity(super::state(entity).map_or(0.0, |mob| match &mob.kind {
-        MobKind::Aquatic(aquatic) => aquatic.default_gravity().unwrap_or_else(|| mob.living.attributes.value(GRAVITY)),
-        _ => mob.living.attributes.value(GRAVITY),
+        MobKind::Aquatic(aquatic) => aquatic.default_gravity().unwrap_or_else(|| mob.living.attributes.gait().gravity),
+        _ => mob.living.attributes.gait().gravity,
     }))
 }
 

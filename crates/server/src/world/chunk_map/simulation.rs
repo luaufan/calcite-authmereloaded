@@ -66,6 +66,7 @@ pub struct SimulationTracker {
     first_queued: usize,
     computed: PosMap<i64, u8>,
     chunks: OpenHashMap<LongKey, u8>,
+    changes: u64,
 }
 
 type Source<'a> = &'a dyn Fn(ChunkPos) -> i32;
@@ -79,7 +80,12 @@ impl SimulationTracker {
             first_queued: level_count,
             computed: PosMap::default(),
             chunks: OpenHashMap::default(),
+            changes: 0,
         }
+    }
+
+    pub fn changes(&self) -> u64 {
+        self.changes
     }
 
     pub fn level(&self, pos: ChunkPos) -> u8 {
@@ -128,6 +134,7 @@ impl SimulationTracker {
     }
 
     fn set_level(&mut self, node: i64, level: i32) {
+        self.changes += 1;
         if level >= self.top() {
             self.chunks.remove(&LongKey(node));
         } else {

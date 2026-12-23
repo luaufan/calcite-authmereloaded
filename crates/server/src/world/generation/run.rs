@@ -10,7 +10,7 @@ use super::noise_source::NoiseSource;
 use super::{Generator, OriginalMobs, WorldgenEntities, flat};
 use super::worldgen::Worldgen;
 use crate::world::chunk_map::{ChunkPos, ChunkStatus, Step};
-use crate::world::light::{LightBlocks, light_edits, sky_light_sources};
+use crate::world::light::{LightBlocks, LightChange, light_edits, sky_light_sources};
 use crate::world::proto::{Draft, Proto};
 use crate::world::workers::{Generated, Job, Output, Returned};
 use crate::world::{Level, Slot};
@@ -33,7 +33,7 @@ impl Level {
         }
         match status {
             ChunkStatus::Spawn => {
-                if !self.protos.get(&pos).is_some_and(Proto::is_upgrading) {
+                if !self.protos.get(&pos).is_some_and(|proto| proto.is_upgrading()) {
                     self.spawn_original_mobs(pos, mobs);
                 }
                 self.set_status(pos, status);
@@ -41,7 +41,7 @@ impl Level {
             }
             ChunkStatus::Empty => {
                 let proto = Proto::empty(pos.0, pos.1, self.dimension_type);
-                self.protos.insert(pos, proto);
+                self.protos.insert(pos, Box::new(proto));
                 return Ran::Done;
             }
             ChunkStatus::Light => {
@@ -101,7 +101,7 @@ impl Level {
     pub(in crate::world) fn finish_generated(&mut self, Generated { step, output, .. }: Generated) -> bool {
         match output {
             Output::Starts(mut starts) => {
-                if self.protos.get(&step.pos).is_some_and(Proto::is_upgrading) {
+                if self.protos.get(&step.pos).is_some_and(|proto| proto.is_upgrading()) {
                     starts.retain(fits_upgrade);
                     self.structures.merge_starts(step.pos, starts);
                 } else {
@@ -118,7 +118,7 @@ impl Level {
             }
             Output::Proto(proto, sources, blocks) => {
                 self.lent_noise.returned(step.pos);
-                self.protos.insert(step.pos, *proto);
+                self.protos.insert(step.pos, proto);
                 self.light_precomputed(step.pos, *sources, blocks);
             }
             Output::Abandoned(chunks, _) => {
@@ -136,12 +136,15 @@ impl Level {
             match returned {
                 Returned::Draft(mut draft) => {
                     draft.proto.unsaved = true;
-                    self.drafts.insert(pos, *draft);
+                    self.drafts.insert(pos, draft);
                 }
-                Returned::Settled(mut proto, edits, sources, blocks) => {
+                Returned::Settled(mut proto, changed) => {
                     proto.unsaved = true;
-                    self.protos.insert(pos, *proto);
-                    self.light_returned(pos, edits, *sources, blocks);
+                    self.protos.insert(pos, proto);
+                    match changed {
+                        Some(LightChange { edits, sources, blocks }) => self.light_returned(pos, edits, *sources, blocks),
+                        None => self.light_untouched(pos),
+                    }
                 }
             }
         }
@@ -220,10 +223,10 @@ impl Level {
                         match (source, kept) {
                             (_, false) => {}
                             (Source::Proto(proto), true) => {
-                                self.protos.insert(other, *proto);
+                                self.protos.insert(other, proto);
                             }
                             (Source::Draft(draft), true) => {
-                                self.drafts.insert(other, *draft);
+                                self.drafts.insert(other, draft);
                             }
                         }
                     }
@@ -322,21 +325,21 @@ impl Level {
     fn take_source(&mut self, pos: ChunkPos) -> Option<Source> {
         if let Some(draft) = self.drafts.remove(&pos) {
             self.lent_noise.lend_draft(pos, &draft, self.min_y(), self.dimension_type.section_count());
-            return Some(Source::Draft(Box::new(draft)));
+            return Some(Source::Draft(draft));
         }
         let proto = self.protos.remove(&pos)?;
-        self.lent_noise.lend_proto(pos, &proto, self.min_y(), self.dimension_type.section_count());
-        Some(Source::Proto(Box::new(proto)))
+        self.lent_noise.lend_proto(pos, &proto);
+        Some(Source::Proto(proto))
     }
 
     fn region_source(&mut self, pos: ChunkPos) -> Option<(Source, bool)> {
         if let Some(draft) = self.drafts.remove(&pos) {
             self.lent_noise.lend_draft(pos, &draft, self.min_y(), self.dimension_type.section_count());
-            return Some((Source::Draft(Box::new(draft)), true));
+            return Some((Source::Draft(draft), true));
         }
         if let Some(proto) = self.protos.remove(&pos) {
-            self.lent_noise.lend_proto(pos, &proto, self.min_y(), self.dimension_type.section_count());
-            return Some((Source::Proto(Box::new(proto)), true));
+            self.lent_noise.lend_proto(pos, &proto);
+            return Some((Source::Proto(proto), true));
         }
         let Slot { chunk, .. } = self.chunks.get(&pos)?;
         Some((Source::Proto(Box::new(Proto::from_full(Chunk::clone(chunk)))), false))
@@ -344,7 +347,7 @@ impl Level {
 
     pub(in crate::world) fn settle(&mut self, pos: ChunkPos) {
         if let Some(draft) = self.drafts.remove(&pos) {
-            self.protos.insert(pos, draft.into_proto());
+            self.protos.insert(pos, Box::new(draft.into_proto()));
         }
     }
 
@@ -386,10 +389,12 @@ fn returned(draft: Draft) -> Returned {
         .map(|index| (index, draft.proto.chunk.sections[index].clone()))
         .collect();
     let proto = draft.into_proto();
-    let edits = light_edits(&before, &proto.chunk);
-    let sources = sky_light_sources(&proto.chunk);
-    let blocks = LightBlocks::from_chunk(&proto.chunk);
-    Returned::Settled(Box::new(proto), edits, Box::new(sources), blocks)
+    let changed = (!before.is_empty()).then(|| LightChange {
+        edits: light_edits(&before, &proto.chunk),
+        sources: Box::new(sky_light_sources(&proto.chunk)),
+        blocks: LightBlocks::from_chunk(&proto.chunk),
+    });
+    Returned::Settled(Box::new(proto), changed)
 }
 
 fn kept_chunks(meta: Vec<(ChunkPos, Proto, bool)>, raws: Vec<ProtoChunk>) -> Vec<(ChunkPos, Returned)> {

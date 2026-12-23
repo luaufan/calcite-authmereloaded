@@ -13,6 +13,7 @@ use super::state;
 use super::visibility::visibility_percent;
 use crate::game::entities::data::INVISIBLE_FLAG;
 use crate::game::entities::Entities;
+use crate::game::entities::kind_set::KindSet;
 use crate::game::entities::entity::Entity;
 use crate::game::entities::tick::Effect;
 use crate::game::play::{ATTACK_ANIMATION, AttackRange, MAIN_HAND, SwingAnimation, animation_of};
@@ -206,9 +207,8 @@ impl CombatView for MobCtx<'_> {
 
     fn combatants_of(&self, kinds: &'static [&'static str], inflate: f64) -> Vec<Combatant> {
         let area = self.nearby_box([inflate; 3]);
-        let types = calcite_data::entity_types();
         self.store
-            .search_kinds(&area, |kind| kinds.contains(&types[kind].name))
+            .search_kinds(&area, KindSet::named(kinds))
             .into_iter()
             .filter_map(|id| self.combatant_of_kinds(id, kinds))
             .collect()
@@ -218,7 +218,7 @@ impl CombatView for MobCtx<'_> {
         let area = self.nearby_box([inflate; 3]);
         let player = crate::game::entities::player_kind();
         self.store
-            .search_kinds(&area, |kind| kind != player && entity_is(kind, class))
+            .search_kinds(&area, KindSet::of_class(class).without(player))
             .into_iter()
             .filter_map(|id| self.store.get(id))
             .filter_map(|entity| mob_combatant(entity, Some(self.kind)))

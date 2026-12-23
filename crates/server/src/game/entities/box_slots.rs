@@ -2,7 +2,8 @@ use std::cell::Cell;
 
 use super::Entities;
 use super::cells::Footprint;
-use super::entity::Entity;
+use super::entity::{Behavior, Entity};
+use super::mob::requires_custom_persistence;
 use super::pushing::Bulk;
 use crate::physics::Aabb;
 
@@ -15,6 +16,32 @@ const EMPTY: Aabb = Aabb { min: [f64::INFINITY; 3], max: [f64::NEG_INFINITY; 3] 
 pub struct Spot {
     pub position: [f64; 3],
     pub carrying: bool,
+}
+
+impl Spot {
+    fn of(entity: &Entity) -> Spot {
+        Spot { position: entity.body.position, carrying: !entity.passengers.is_empty() }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Facts {
+    pub gone: bool,
+    pub mob: bool,
+    pub stays: bool,
+    pub steady: bool,
+}
+
+impl Facts {
+    fn of(entity: &Entity) -> Facts {
+        let (mob, stays, settled) = match &entity.behavior {
+            Behavior::Mob(mob) => (true, mob.persistence_required || requires_custom_persistence(entity), !mob.living.effects_dirty),
+            Behavior::Frame(_) => (false, false, false),
+            _ => (false, false, true),
+        };
+        let unsent = entity.data.is_dirty() || entity.body.needs_sync || entity.body.sync_position || entity.sync_velocity;
+        Facts { gone: entity.removed, mob, stays, steady: settled && !unsent && entity.passengers.is_empty() }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -31,6 +58,8 @@ const FULL_REBUILD: u64 = u64::MAX;
 pub struct Reaches {
     slots: Vec<Cell<Reach>>,
     spots: Vec<Cell<Option<(i32, Spot)>>>,
+    stirs: Cell<u64>,
+    facts: Vec<Cell<Option<(i32, Facts)>>>,
     bulks: Vec<Cell<Option<(i32, Bulk)>>>,
     groups: Vec<Cell<u32>>,
     positions: Vec<Cell<u16>>,
@@ -47,6 +76,7 @@ impl Reaches {
         }
         self.slots.push(Cell::new(Reach::Unknown));
         self.spots.push(Cell::new(None));
+        self.facts.push(Cell::new(None));
         self.bulks.push(Cell::new(None));
         self.groups.push(Cell::new(NO_GROUP));
         self.positions.push(Cell::new(NO_POSITION));
@@ -58,12 +88,18 @@ impl Reaches {
         if let Some(cell) = self.slots.get(slot as usize) {
             cell.set(Reach::Unknown);
             self.spots[slot as usize].set(None);
+            self.stir();
+            self.facts[slot as usize].set(None);
             self.bulks[slot as usize].set(None);
             self.groups[slot as usize].set(NO_GROUP);
             self.positions[slot as usize].set(NO_POSITION);
             self.footprints[slot as usize].set(Footprint::NONE);
             self.free.push(slot);
         }
+    }
+
+    fn stir(&self) {
+        self.stirs.set(self.stirs.get() + 1);
     }
 
     pub fn lent<'a>(&self, entity: &'a mut Entity) -> &'a mut Entity {
@@ -76,6 +112,11 @@ impl Reaches {
         if let Some(cell) = self.slots.get(entity.slot as usize) {
             let reach = if entity.removed { Reach::Gone } else { Reach::Area(entity.bounding_box()) };
             cell.set(reach);
+            self.facts[entity.slot as usize].set(Some((entity.id, Facts::of(entity))));
+            if !entity.removed {
+                self.spots[entity.slot as usize].set(Some((entity.id, Spot::of(entity))));
+                self.stir();
+            }
             self.widen(entity.slot, reach);
             if let Reach::Area(area) = reach
                 && !self.footprint(entity.slot).holds(&Footprint::of(&area, entity.section))
@@ -97,7 +138,15 @@ impl Reaches {
         if let Some(cell) = self.slots.get(slot as usize) {
             cell.set(Reach::Unknown);
             self.spots[slot as usize].set(None);
+            self.stir();
             self.bulks[slot as usize].set(None);
+        }
+        self.forget_facts(slot);
+    }
+
+    pub fn forget_facts(&self, slot: u32) {
+        if let Some(facts) = self.facts.get(slot as usize) {
+            facts.set(None);
         }
     }
 
@@ -168,8 +217,13 @@ impl Reaches {
 }
 
 impl Entities {
+    pub(in crate::game) fn stirs(&self) -> u64 {
+        self.reaches.stirs.get()
+    }
+
     pub(in crate::game) fn push(&mut self, id: i32, impulse: [f64; 3]) {
         if let Some(entity) = self.members.get_mut(&id) {
+            self.reaches.forget_facts(entity.slot);
             entity.push(impulse);
         }
     }
@@ -189,6 +243,21 @@ impl Entities {
         Some((entity, bulk))
     }
 
+    pub(in crate::game) fn facts_in_slot(&self, id: i32, slot: u32) -> Option<Facts> {
+        let cell = self.reaches.facts.get(slot as usize);
+        if let Some((owner, facts)) = cell.and_then(Cell::get)
+            && owner == id
+        {
+            return Some(facts);
+        }
+        let entity = self.members.get(&id)?;
+        let facts = Facts::of(entity);
+        if let Some(cell) = cell.filter(|_| entity.slot == slot) {
+            cell.set(Some((id, facts)));
+        }
+        Some(facts)
+    }
+
     pub(in crate::game) fn spot_in_slot(&self, id: i32, slot: u32) -> Option<Spot> {
         let cell = self.reaches.spots.get(slot as usize);
         if let Some((owner, spot)) = cell.and_then(Cell::get)
@@ -197,7 +266,7 @@ impl Entities {
             return Some(spot);
         }
         let entity = self.members.get(&id)?;
-        let spot = Spot { position: entity.body.position, carrying: !entity.passengers.is_empty() };
+        let spot = Spot::of(entity);
         if let Some(cell) = cell.filter(|_| entity.slot == slot) {
             cell.set(Some((id, spot)));
         }

@@ -13,6 +13,12 @@ pub struct LightEdits {
     pub(super) blocks: Vec<Pos>,
 }
 
+pub struct LightChange {
+    pub edits: LightEdits,
+    pub sources: Box<ChunkSkyLightSources>,
+    pub blocks: LightBlocks,
+}
+
 pub fn light_edits(before: &[(usize, Section)], after: &Chunk) -> LightEdits {
     let mut edits = LightEdits::default();
     let min_section = after.min_y >> 4;
@@ -76,6 +82,14 @@ impl Level {
         }
         let tasks = edits.sections.len() + edits.blocks.len();
         self.send_light(LightCmd::Returned { pos, blocks, sources, edits }, tasks, true);
+        self.retry_light_sync();
+    }
+
+    pub(in crate::world) fn light_untouched(&mut self, pos: (i32, i32)) {
+        if !self.light.status.contains_key(&pos) {
+            return;
+        }
+        self.send_light(LightCmd::Settled { pos }, 0, true);
         self.retry_light_sync();
     }
 

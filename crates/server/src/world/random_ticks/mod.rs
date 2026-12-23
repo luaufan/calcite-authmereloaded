@@ -3,6 +3,7 @@ mod attribute_parity;
 mod climate;
 #[cfg(test)]
 mod parity;
+mod plans;
 mod precipitation;
 
 use std::sync::LazyLock;
@@ -10,11 +11,13 @@ use std::sync::LazyLock;
 use calcite_data::game_rule_ids::{MAX_SNOW_ACCUMULATION_HEIGHT, RANDOM_TICK_SPEED, SPAWN_MOBS, SPAWN_MONSTERS, SPREAD_VINES};
 use calcite_data::{Block, BlockState, RandomTickRule};
 use calcite_random::RandomSource;
-use calcite_world::GameRules;
+use calcite_world::{GameRules, cell_of};
 
 use super::blocks::Pos;
 
 pub use climate::Precipitation;
+pub use plans::TickPlans;
+use plans::Plan;
 use super::{Level, Slot};
 
 const POSITION_MULTIPLIER: i32 = 3;
@@ -108,7 +111,13 @@ impl ChunkTickRules {
 }
 
 impl Level {
-    pub fn tick_chunk(&mut self, (chunk_x, chunk_z): (i32, i32), rules: &ChunkTickRules) {
+    #[cfg(test)]
+    pub fn tick_chunk(&mut self, chunk: (i32, i32), rules: &ChunkTickRules) {
+        self.tick_planned_chunk(&mut Plan::unread(chunk), rules);
+    }
+
+    fn tick_planned_chunk(&mut self, plan: &mut Plan, rules: &ChunkTickRules) {
+        let (chunk_x, chunk_z) = plan.pos;
         let (min_x, min_z) = (chunk_x << 4, chunk_z << 4);
         for _ in 0..rules.speed {
             if self.random.next_int_bounded(PRECIPITATION_CHANCE) == 0 {
@@ -120,12 +129,43 @@ impl Level {
             return;
         }
         let mut walk = SectionWalk { index: 0, remaining: None, sections: self.dimension_type.section_count(), min_section: self.min_y() >> 4, min_x, min_z };
+        if self.refresh_plan(plan) {
+            let Some((index, remaining)) = self.follow_plan(plan, rules, walk.min_section) else {
+                return;
+            };
+            walk.index = index;
+            walk.remaining = Some(remaining);
+        }
         while let Some(Slot { chunk, .. }) = self.chunks.get(&(chunk_x, chunk_z)) {
             let Some((state, pos)) = walk.next_ticking(chunk, &mut self.rand_value, rules.speed) else {
                 return;
             };
             self.random_tick(state, pos, rules);
         }
+    }
+
+    fn follow_plan(&mut self, plan: &Plan, rules: &ChunkTickRules, min_section: i32) -> Option<(usize, i32)> {
+        let (min_x, min_z) = (plan.pos.0 << 4, plan.pos.1 << 4);
+        for (index, cells) in plan.sections() {
+            let mut remaining = rules.speed;
+            while remaining > 0 {
+                remaining -= 1;
+                let [dx, dy, dz] = advance(&mut self.rand_value);
+                let at = ((dy as usize) << 8) | ((dz as usize) << 4) | (dx as usize);
+                if cells >> cell_of(at) & 1 == 0 {
+                    continue;
+                }
+                let Slot { chunk, .. } = self.chunks.get(&plan.pos)?;
+                let Some(state) = chunk.sections.get(index).and_then(|section| section.randomly_ticking_block(at)) else {
+                    continue;
+                };
+                self.random_tick(state, [min_x + dx, ((min_section + index as i32) << 4) + dy, min_z + dz], rules);
+                if !self.plan_holds(plan) {
+                    return Some((index, remaining));
+                }
+            }
+        }
+        None
     }
 
     pub fn block_random_pos(&mut self, [x, y, z]: Pos) -> Pos {

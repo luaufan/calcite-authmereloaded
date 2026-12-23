@@ -101,6 +101,12 @@ impl MoveToBlock {
         }
     }
 
+    pub fn reach<C: MobView>(&self, mob: &C) -> ([i32; 3], [i32; 3]) {
+        let [x, y, z] = mob.body().block_position();
+        let (across, up) = (self.search_range, self.vertical_search_range.max(self.vertical_search_start.abs()));
+        ([x - across, y - up - 1, z - across], [x + across, y + up, z + across])
+    }
+
     pub fn find_nearest_block<C: MobView>(&mut self, mob: &C, mut valid: impl FnMut(&C, [i32; 3]) -> bool) -> bool {
         let [mx, my, mz] = mob.body().block_position();
         let mut y = self.vertical_search_start;

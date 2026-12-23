@@ -1,3 +1,7 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use calcite_data::identifier;
 use calcite_java::float_to_string;
 use calcite_nbt::{Compound, Tag};
@@ -41,7 +45,7 @@ pub struct TrialSpawnerConfig {
 #[derive(Clone, Debug, PartialEq)]
 pub enum ConfigHolder {
     Reference(String),
-    Direct(TrialSpawnerConfig),
+    Direct(Arc<TrialSpawnerConfig>),
 }
 
 impl Default for TrialSpawnerConfig {
@@ -62,7 +66,7 @@ impl Default for TrialSpawnerConfig {
 
 impl Default for ConfigHolder {
     fn default() -> ConfigHolder {
-        ConfigHolder::Direct(TrialSpawnerConfig::default())
+        ConfigHolder::Direct(Arc::default())
     }
 }
 
@@ -279,7 +283,7 @@ impl ConfigHolder {
         match named {
             Some(id) if trial_spawner_config(&id).is_some() => Ok(ConfigHolder::Reference(id)),
             Some(id) => failed(format!("Failed to get element {id} from registry {REGISTRY}")),
-            None => TrialSpawnerConfig::decode(tag).map(ConfigHolder::Direct).map_err(|(partial, message)| (partial.map(ConfigHolder::Direct), message)),
+            None => TrialSpawnerConfig::decode(tag).map(ConfigHolder::direct).map_err(|(partial, message)| (partial.map(ConfigHolder::direct), message)),
         }
     }
 
@@ -294,15 +298,28 @@ impl ConfigHolder {
         *self == ConfigHolder::default()
     }
 
-    pub(super) fn value(&self) -> Option<TrialSpawnerConfig> {
-        match self {
-            ConfigHolder::Direct(config) => Some(config.clone()),
-            ConfigHolder::Reference(id) => TrialSpawnerConfig::decode(&trial_spawner_config(id)?).ok(),
-        }
+    fn direct(config: TrialSpawnerConfig) -> ConfigHolder {
+        ConfigHolder::Direct(Arc::new(config))
+    }
+
+    pub(super) fn value(&self) -> Option<Arc<TrialSpawnerConfig>> {
+        thread_local!(static REGISTERED: RefCell<HashMap<String, Option<Arc<TrialSpawnerConfig>>>> = RefCell::default());
+        let id = match self {
+            ConfigHolder::Direct(config) => return Some(Arc::clone(config)),
+            ConfigHolder::Reference(id) => id,
+        };
+        REGISTERED.with_borrow_mut(|registered| {
+            if let Some(known) = registered.get(id) {
+                return known.clone();
+            }
+            let config = trial_spawner_config(id).and_then(|config| TrialSpawnerConfig::decode(&config).ok()).map(Arc::new);
+            registered.insert(id.clone(), config.clone());
+            config
+        })
     }
 
     pub fn with_spawning(&self, entity: &Compound) -> Option<ConfigHolder> {
-        self.value().map(|config| ConfigHolder::Direct(config.with_spawning(entity)))
+        self.value().map(|config| ConfigHolder::direct(config.with_spawning(entity)))
     }
 }
 

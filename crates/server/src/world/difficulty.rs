@@ -28,7 +28,7 @@ impl Level {
     }
 
     pub fn effective_difficulty(&self, difficulty: u8, clocks: &Clocks, pos: [i32; 3]) -> f32 {
-        let inhabited = self.chunk_without_loading(pos[0] >> 4, pos[2] >> 4).map(|chunk| chunk.kept.inhabited_time);
+        let inhabited = self.inhabited_time((pos[0] >> 4, pos[2] >> 4));
         let moon = self.block_attribute(calcite_data::env_ids::MOON_PHASE, pos).moon_phase();
         effective_difficulty_at(difficulty, clocks, moon, inhabited)
     }

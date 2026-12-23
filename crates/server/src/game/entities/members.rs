@@ -32,6 +32,14 @@ pub fn player_kind() -> usize {
 pub(super) struct Listed {
     pub(super) id: i32,
     pub(super) kind: u32,
+    pub(super) slot: u32,
+}
+
+pub struct Passing<T> {
+    pub kind: usize,
+    pub wanted: T,
+    pub position: [f64; 3],
+    pub mob: bool,
 }
 
 pub struct Present {
@@ -46,7 +54,7 @@ impl Entities {
         }
         let section = section_key(block_of(position));
         self.sections.insert(section, id, super::box_slots::NO_SLOT, player_kind());
-        self.order.push(Listed { id, kind: player_kind() as u32 });
+        self.order.push(Listed { id, kind: player_kind() as u32, slot: super::box_slots::NO_SLOT });
         self.order_version += 1;
         self.tag_index.get_mut().appended((self.order_version - 1, self.order_version), id, None::<&Vec<String>>);
         self.player_order.push(id);
@@ -131,11 +139,16 @@ impl Entities {
     }
 
     pub fn members_in_order(&self) -> impl Iterator<Item = &super::Entity> + '_ {
-        self.members_of_kinds_in_order(|_| true)
+        self.order.iter().filter_map(|listed| self.members.get(&listed.id)).map(|entity| &**entity).filter(|entity| !entity.removed)
     }
 
-    pub fn members_of_kinds_in_order<'a>(&'a self, wanted: impl Fn(usize) -> bool + 'a) -> impl Iterator<Item = &'a super::Entity> + 'a {
-        self.order.iter().filter(move |listed| wanted(listed.kind as usize)).filter_map(|listed| self.members.get(&listed.id)).map(|entity| &**entity).filter(|entity| !entity.removed)
+    pub(in crate::game) fn passing_members<'a, T: 'a>(&'a self, wanted: impl Fn(usize) -> Option<T> + 'a) -> impl Iterator<Item = Passing<T>> + 'a {
+        self.order.iter().filter_map(move |listed| {
+            let wanted = wanted(listed.kind as usize)?;
+            let facts = self.facts_in_slot(listed.id, listed.slot).filter(|facts| !facts.gone && !facts.stays)?;
+            let position = self.spot_in_slot(listed.id, listed.slot)?.position;
+            Some(Passing { kind: listed.kind as usize, wanted, position, mob: facts.mob })
+        })
     }
 
     pub fn members_near(&self, area: &Aabb) -> Vec<Member> {

@@ -107,7 +107,7 @@ impl Level {
         let Some(Slot { chunk, packet, .. }) = self.chunks.get_mut(&(x >> 4, z >> 4)) else {
             return;
         };
-        Arc::make_mut(chunk).sections[index].set_block([(x & 15) as usize, (y & 15) as usize, (z & 15) as usize], state);
+        Arc::make_mut(&mut Arc::make_mut(chunk).sections)[index].set_block([(x & 15) as usize, (y & 15) as usize, (z & 15) as usize], state);
         *packet = None;
     }
 

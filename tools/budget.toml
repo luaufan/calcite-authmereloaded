@@ -23,17 +23,17 @@ quiet-wait-minutes = 60
 # much under its baseline the check says so: lower the baseline here in the same commit, because an
 # old one lets everything won since then be lost again without a word.
 [figures.average]
-baseline = 21.1
+baseline = 16.3
 worse-percent = 10
 
 [figures.p99]
-baseline = 36.9
+baseline = 30.5
 worse-percent = 25
 
 [figures.cpu]
-baseline = 85
+baseline = 67
 worse-percent = 10
 
 [figures.memory]
-baseline = 442
+baseline = 300
 worse-percent = 10

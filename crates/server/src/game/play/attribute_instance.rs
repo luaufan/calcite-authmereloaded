@@ -53,6 +53,14 @@ impl Instance {
         self.to_update = true;
     }
 
+    pub(super) fn is_settled(&self) -> bool {
+        !self.to_sync && !self.to_update
+    }
+
+    pub(super) fn has_modifier(&self, id: &str) -> bool {
+        self.modifiers.iter().any(|modifier| modifier.id == id)
+    }
+
     pub(super) fn put(&mut self, modifier: Modifier) {
         self.valued.set(None);
         if let Some(operation) = self.by_operation.get_mut(usize::from(modifier.operation)) {
@@ -133,10 +141,6 @@ impl Instances {
     pub(super) fn new(count: usize) -> Instances {
         assert!(count <= 64, "an entity has at most 64 attribute kinds");
         Instances { present: 0, index: vec![ABSENT; count], list: Vec::new() }
-    }
-
-    pub(super) fn len(&self) -> usize {
-        self.index.len()
     }
 
     #[inline]

@@ -45,7 +45,7 @@ impl Emission {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub enum StepSound {
     Block,
     Player,
@@ -62,13 +62,13 @@ pub struct Footstep {
     pub position: [f64; 3],
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct WingBeat {
     pub speed: f32,
     pub sound: Option<(u32, f32)>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Stride {
     move_dist: f32,
     next_step: f32,

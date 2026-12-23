@@ -73,13 +73,13 @@ impl LentNoise {
         self.0.insert(pos, lent);
     }
 
-    pub fn lend_proto(&mut self, pos: ChunkPos, proto: &Proto, min_y: i32, section_count: usize) {
+    pub fn lend_proto(&mut self, pos: ChunkPos, proto: &Proto) {
         if proto.status < ChunkStatus::NoiseBiomes {
             return;
         }
         let lent = match proto.noise_biomes() {
             Some(sections) => Lent::Sections(sections.to_vec(), proto.chunk.min_y),
-            None => Lent::Sampled(Sampled::of(&NoiseSource::Chunk(&proto.chunk), pos, min_y, section_count)),
+            None => Lent::Sections(proto.chunk.sections.iter().map(|section| section.biomes.clone()).collect(), proto.chunk.min_y),
         };
         self.0.insert(pos, lent);
     }

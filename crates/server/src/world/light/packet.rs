@@ -52,11 +52,7 @@ pub fn write_light_data(
     for list in layers {
         packet.varint(list.len() as i32);
         for layer in list {
-            packet.varint(LAYER_BYTES as i32);
-            match layer.raw() {
-                Some(bytes) => packet.bytes(bytes),
-                None => packet.bytes(&layer.to_bytes()),
-            };
+            packet.varint(LAYER_BYTES as i32).bytes(&layer.to_bytes());
         }
     }
 }

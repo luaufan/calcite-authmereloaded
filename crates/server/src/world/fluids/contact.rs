@@ -1,5 +1,6 @@
 use calcite_data::{Direction, FluidState, FluidType};
 use calcite_physics::SupportType;
+use calcite_world::Chunk;
 use calcite_worldgen::feature::LevelReader;
 
 use super::HORIZONTAL;
@@ -204,6 +205,27 @@ impl Level {
         has_fluid
     }
 
+    fn touches_fluid(&self, low: Pos, high: Pos) -> bool {
+        let fluid_in = |chunk: &Chunk, [chunk_x, chunk_z]: [i32; 2]| {
+            let columns = |axis: usize, chunk: i32| low[axis].max(chunk << 4)..=high[axis].min((chunk << 4) + 15);
+            (low[1].max(self.min_y())..=high[1].min(self.max_y())).any(|y| {
+                chunk.section_index(y).is_some_and(|index| chunk.sections[index].fluids > 0)
+                    && columns(2, chunk_z).any(|z| columns(0, chunk_x).any(|x| chunk.block((x & 15) as usize, y, (z & 15) as usize).has_fluid()))
+            })
+        };
+        let wet = (low[2] >> 4..=high[2] >> 4).any(|chunk_z| {
+            (low[0] >> 4..=high[0] >> 4).any(|chunk_x| self.chunks.get(&(chunk_x, chunk_z)).is_some_and(|Slot { chunk, .. }| fluid_in(chunk, [chunk_x, chunk_z])))
+        });
+        if !wet && low[1] <= self.max_y() && high[1] >= self.min_y() {
+            for x in low[0]..=high[0] {
+                for z in low[2]..=high[2] {
+                    self.touch_chunk((x >> 4, z >> 4));
+                }
+            }
+        }
+        wet
+    }
+
     pub fn update_fluid_contact(&self, contact: &mut FluidContact, area: Option<(&Aabb, f64)>, eye: [f64; 3], with_current: bool, memo: &mut FluidMemo) -> bool {
         contact.begin();
         let Some((area, entity_y)) = area else {
@@ -213,7 +235,7 @@ impl Level {
         let high = area.max.map(|axis| axis.ceil() as i32 - 1);
         let eye_block = [eye[0].floor() as i32, eye[2].floor() as i32];
         let around = ([low[0] - 1, low[1], low[2] - 1], [high[0] + 1, high[1], high[2] + 1]);
-        if !self.recall(memo, around, || self.has_fluid_and_loaded(around.0, around.1)) {
+        if !self.recall(memo, (low, high), || self.has_fluid_and_loaded(around.0, around.1) && self.touches_fluid(low, high)) {
             return false;
         }
         let mut any = false;

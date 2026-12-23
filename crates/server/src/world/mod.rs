@@ -37,6 +37,7 @@ mod chunk_packet;
 mod chunk_reads;
 pub mod recall;
 mod chunk_slots;
+pub mod chunk_stamps;
 pub mod clip;
 pub mod fire;
 pub mod containers;
@@ -104,6 +105,7 @@ mod proto;
 pub mod random_ticks;
 pub mod redstone;
 pub mod respawn;
+mod held_saves;
 mod save_pacing;
 mod workers;
 mod saving;
@@ -220,6 +222,7 @@ struct Slot {
     unsaved: bool,
     imposter: bool,
     worldgen_heights: worldgen_heights::WorldgenHeights,
+    inhabited_time: i64,
 }
 
 pub enum ChunkState<'a> {
@@ -254,6 +257,7 @@ pub struct Level {
     pub rewound: Option<reshaped::Rewound>,
     pub blocks: LevelBlocks,
     pub handling_tick: bool,
+    pub(in crate::world) tick_plans: random_ticks::TickPlans,
     pub world_hazard: std::cell::Cell<difficulty::WorldHazard>,
     pub piston_no_clip: std::cell::Cell<Option<calcite_data::Direction>>,
     pub empty_time: i32,
@@ -277,8 +281,8 @@ pub struct Level {
     drops: Drops,
     pub chunk_map: ChunkMap,
     generator: Generator,
-    protos: crate::world::pos_hash::PosMap<(i32, i32), Proto>,
-    drafts: crate::world::pos_hash::PosMap<(i32, i32), Draft>,
+    protos: crate::world::pos_hash::PosMap<(i32, i32), Box<Proto>>,
+    drafts: crate::world::pos_hash::PosMap<(i32, i32), Box<Draft>>,
     lent_noise: generation::LentNoise,
     blending: generation::BlendingCache,
     worldgen_entities: WorldgenEntities,
@@ -649,6 +653,7 @@ impl Level {
             sound_seeds: RefCell::new(LegacyRandom::new(unique_seed())),
             blocks: LevelBlocks::new(),
             handling_tick: false,
+            tick_plans: random_ticks::TickPlans::default(),
             piston_no_clip: std::cell::Cell::new(None),
             empty_time: 0,
             dragon_fight,
@@ -705,6 +710,10 @@ impl Level {
 
     pub fn increment_inhabited_time(&mut self, pos: (i32, i32)) {
         self.chunks.inhabit(&pos);
+    }
+
+    pub fn inhabited_time(&self, pos: (i32, i32)) -> Option<i64> {
+        self.chunks.get(&pos).map(|slot| slot.inhabited_time)
     }
 
     pub fn chunk_writes(&self) -> u64 {

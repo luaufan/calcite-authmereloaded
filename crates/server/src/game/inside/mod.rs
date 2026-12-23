@@ -13,12 +13,11 @@ use self::collector::{Action, Collector, Deferred, InsideEffect};
 use crate::game::freezing::frozen_for;
 use crate::game::play::{DamageSource, EffectInstance};
 use crate::game::play::body::{Body, Footstep, Place};
-use crate::physics::{Intersection, Movement, Walker};
+use crate::physics::{Footing, InsideMemo, Intersection, Movement, Walker};
 use crate::world::World;
 use crate::world::portal_kind::resets_player_fall;
 use crate::world::game_events::Source;
 
-const LEGACY_OFFSET: f32 = 0.2;
 const FIRE_IGNITE_TICKS: i32 = 160;
 const LAVA_IGNITE_TICKS: i32 = 300;
 const BLOCK_FREEZE_TICKS: i32 = 1;
@@ -185,36 +184,30 @@ pub struct Surroundings<'a> {
 }
 
 pub struct Survey {
-    effect_pos: [i32; 3],
-    effect_state: BlockState,
-    intersections: Vec<Intersection>,
+    footing: Footing,
     fall: Option<f64>,
 }
 
-pub fn survey(body: &Body, around: &Surroundings, movements: &[Movement], every_block: bool, accumulate: bool) -> Survey {
-    let effect_pos = body.on_pos_below(&around.place, LEGACY_OFFSET);
-    let effect_state = around.world.block_state(around.level, effect_pos);
+pub fn survey(body: &Body, around: &Surroundings, movements: &[Movement], memo: Option<&mut InsideMemo>, accumulate: bool) -> Survey {
     let fall = accumulate.then(|| movements.iter().fold(0.0, |y, movement| y + (movement.to[1] - movement.from[1])));
     let walker = Walker { world: around.world, level: around.level, size: around.place.size, context: around.context };
-    let intersections = match walker.quiet_chunk(movements) {
-        Some(chunk) if !every_block => {
-            around.world.levels[around.level].touch_chunk(chunk);
-            Vec::new()
-        }
-        _ => walker.intersections(movements),
+    let standing = (body.position, body.support());
+    let footing = match memo {
+        Some(memo) => walker.remembered_footing(standing, movements, memo),
+        None => walker.footing(standing, movements),
     };
-    Survey { effect_pos, effect_state, intersections, fall }
+    Survey { footing, fall }
 }
 
 pub fn apply_block_effects(insider: &mut impl Insider, around: &Surroundings, survey: Survey) {
     if insider.body().on_ground {
-        blocks::step_on(insider, around, survey.effect_pos, survey.effect_state);
+        blocks::step_on(insider, around, survey.footing.pos, survey.footing.state);
     }
     let was_on_fire = insider.on_fire();
     let was_freezing = insider.ticks_frozen() > 0;
     let previous_fire = insider.fire_ticks();
     let mut collector = Collector::default();
-    for intersection in survey.intersections {
+    for intersection in survey.footing.intersections {
         if !insider.alive() {
             break;
         }
@@ -227,7 +220,7 @@ pub fn apply_block_effects(insider: &mut impl Insider, around: &Surroundings, su
         apply(insider, around, action);
     }
     if let Some(movement_y) = survey.fall {
-        insider.accumulate_fall(movement_y, survey.effect_pos);
+        insider.accumulate_fall(movement_y, survey.footing.pos);
     }
     if in_rain(insider.body(), around) {
         clear_fire(insider);
